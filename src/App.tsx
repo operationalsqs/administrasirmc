@@ -35,6 +35,7 @@ import {ServicesView} from './components/views/ServicesView.tsx';
 import {UsersView} from './components/views/UsersView.tsx';
 import {
   clearGoogleAccessToken,
+  googleSignIn,
   googleSignOut,
   initGoogleAuth,
 } from './lib/firebaseAuth.ts';
@@ -56,8 +57,10 @@ import {
 import {fetchSqsAppData, getSqsAuthStatus} from './lib/sheetsService.ts';
 import {
   RMC_COMPANY,
+  ROLES,
   type AppDataPayload,
   type DocumentArchiveEntry,
+  type Role,
   type SessionUser,
 } from './types/sqs.ts';
 
@@ -82,6 +85,9 @@ const NAV_ITEMS: NavItem[] = [
 const SHEET_ID_KEY = 'rmc_spreadsheet_id';
 const SHEET_TITLE_KEY = 'rmc_spreadsheet_title';
 const APPS_SCRIPT_URL_KEY = 'rmc_apps_script_url';
+const SESSION_USER_KEY = 'rmc_session_user';
+const ACCESS_TOKEN_KEY = 'rmc_access_token';
+const ACTIVE_TAB_KEY = 'rmc_active_tab';
 
 function resolveInitialAppsScriptUrl(): string | null {
   try {
@@ -120,10 +126,58 @@ function resolveInitialSpreadsheetId(): string | null {
   return DEFAULT_SPREADSHEET_ID;
 }
 
+function resolveInitialAccessToken(): string | null {
+  try {
+    const stored = localStorage.getItem(ACCESS_TOKEN_KEY);
+    if (stored && stored.trim()) return stored.trim();
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function resolveInitialSessionUser(): SessionUser | null {
+  try {
+    const raw = localStorage.getItem(SESSION_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SessionUser>;
+    if (
+      parsed &&
+      typeof parsed.userId === 'string' &&
+      parsed.userId.trim() &&
+      typeof parsed.name === 'string' &&
+      typeof parsed.role === 'string' &&
+      ROLES.includes(parsed.role as Role)
+    ) {
+      return {
+        userId: parsed.userId.trim(),
+        name: parsed.name.trim() || parsed.userId.trim(),
+        role: parsed.role as Role,
+      };
+    }
+  } catch {
+    // ignore storage/parse errors
+  }
+  return null;
+}
+
+function resolveInitialActiveTab(): NavTab {
+  try {
+    const raw = localStorage.getItem(ACTIVE_TAB_KEY);
+    if (raw && NAV_ITEMS.some((item) => item.id === raw)) {
+      return raw as NavTab;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'dashboard';
+}
+
 export default function App() {
   const [googleUser, setGoogleUser] = useState<FirebaseUser | null>(null);
-  // Google OAuth access token is kept strictly in JS memory
-  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(
+    resolveInitialAccessToken
+  );
 
   // Non-sensitive Spreadsheet ID & title preference
   const [spreadsheetId, setSpreadsheetId] = useState<string | null>(
@@ -152,11 +206,15 @@ export default function App() {
   const [serverStatus, setServerStatus] = useState<RmcServerStatus>({
     serverMode: false,
   });
-  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(
+    resolveInitialSessionUser
+  );
+  const [oauthNeedsRefresh, setOauthNeedsRefresh] = useState(false);
+  const [refreshingGoogle, setRefreshingGoogle] = useState(false);
 
   const [appData, setAppData] = useState<AppDataPayload | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<NavTab>(resolveInitialActiveTab);
   const [preselectedQtnNo, setPreselectedQtnNo] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
@@ -389,6 +447,39 @@ export default function App() {
     };
   }, [spreadsheetId, appsScriptStatus.connected]);
 
+  // Persist accessToken, sessionUser, and activeTab so browser refresh keeps login active
+  useEffect(() => {
+    try {
+      if (accessToken) {
+        localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+      } else {
+        localStorage.removeItem(ACCESS_TOKEN_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    try {
+      if (sessionUser) {
+        localStorage.setItem(SESSION_USER_KEY, JSON.stringify(sessionUser));
+      } else {
+        localStorage.removeItem(SESSION_USER_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [sessionUser]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_TAB_KEY, activeTab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeTab]);
+
   useEffect(() => {
     const unsub = initGoogleAuth(
       (user, token) => {
@@ -396,11 +487,11 @@ export default function App() {
         setAccessToken((prev) =>
           isRemoteSessionToken(prev) ? prev : token
         );
+        setOauthNeedsRefresh(false);
       },
       () => {
-        setAccessToken((prev) =>
-          isRemoteSessionToken(prev) ? prev : null
-        );
+        // Keep persisted login session intact on page refresh;
+        // session only ends when the user explicitly clicks Logout.
       },
       (user) => {
         setGoogleUser(user);
@@ -434,6 +525,7 @@ export default function App() {
           status = await getSqsAuthStatus(spreadsheetId, accessToken);
         }
         if (!cancelled) {
+          setOauthNeedsRefresh(false);
           setSpreadsheetTitle(meta.properties.title);
           try {
             localStorage.setItem(SHEET_ID_KEY, spreadsheetId);
@@ -447,7 +539,11 @@ export default function App() {
         if (!cancelled) {
           if (err instanceof GoogleAuthExpiredError) {
             clearGoogleAccessToken();
-            setAccessToken(null);
+            if (sessionUser) {
+              setOauthNeedsRefresh(true);
+            } else {
+              setAccessToken(null);
+            }
           } else if (
             DEFAULT_SPREADSHEET_ID &&
             spreadsheetId === DEFAULT_SPREADSHEET_ID
@@ -455,7 +551,7 @@ export default function App() {
             setSheetError(
               'Akun Google ini belum memiliki akses ke Google Sheet Roblox Muslim Community. Pastikan sheet sudah dibagikan sebagai Editor ke email Google Anda, atau klik Ganti Akun Google.'
             );
-          } else {
+          } else if (!sessionUser) {
             // Saved spreadsheet inaccessible; reset so user can choose
             setSpreadsheetId(null);
             setSpreadsheetTitle(null);
@@ -477,7 +573,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, spreadsheetId]);
+  }, [accessToken, spreadsheetId, appsScriptStatus.connected, sessionUser]);
 
   const refreshData = useCallback(async () => {
     if (!accessToken || !spreadsheetId || !sessionUser) return;
@@ -488,13 +584,23 @@ export default function App() {
         accessToken,
         sessionUser
       );
+      setOauthNeedsRefresh(false);
       setAppData(payload);
     } catch (err) {
       if (err instanceof GoogleAuthExpiredError) {
-        clearGoogleAccessToken();
-        setAccessToken(null);
-        setSessionUser(null);
-        setAppData(null);
+        if (!isRemoteSessionToken(accessToken)) {
+          clearGoogleAccessToken();
+          setOauthNeedsRefresh(true);
+          setDataError(
+            'Akses Google OAuth perlu disegarkan agar bisa menyinkronkan data. Akun Anda tetap login — klik tombol "Segarkan Akses Google" di atas.'
+          );
+        } else {
+          setDataError(
+            err instanceof Error
+              ? err.message
+              : 'Sesi backend perlu diperbarui. Pastikan Code.gs sudah menggunakan versi terbaru.'
+          );
+        }
       } else {
         setDataError(
           err instanceof Error
@@ -549,9 +655,12 @@ export default function App() {
     setSpreadsheetTitle(null);
     setSessionUser(null);
     setAppData(null);
+    setOauthNeedsRefresh(false);
     try {
       localStorage.removeItem(SHEET_ID_KEY);
       localStorage.removeItem(SHEET_TITLE_KEY);
+      localStorage.removeItem(SESSION_USER_KEY);
+      localStorage.removeItem(ACTIVE_TAB_KEY);
     } catch {
       // ignore
     }
@@ -564,16 +673,55 @@ export default function App() {
     setAccessToken(null);
     setSessionUser(null);
     setAppData(null);
+    setOauthNeedsRefresh(false);
+    try {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      localStorage.removeItem(SESSION_USER_KEY);
+      localStorage.removeItem(ACTIVE_TAB_KEY);
+    } catch {
+      // ignore
+    }
   }
 
   function handleRmcLogout() {
-    if (isRemoteSessionToken(accessToken)) {
+    const wasRemote = isRemoteSessionToken(accessToken);
+    if (wasRemote) {
       setAccessToken(null);
     }
     setSessionUser(null);
     setAppData(null);
+    setDataError(null);
+    setOauthNeedsRefresh(false);
     setActiveTab('dashboard');
     setPreselectedQtnNo(null);
+    try {
+      localStorage.removeItem(SESSION_USER_KEY);
+      localStorage.removeItem(ACTIVE_TAB_KEY);
+      if (wasRemote) {
+        localStorage.removeItem(ACCESS_TOKEN_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleRefreshGoogleSession() {
+    setRefreshingGoogle(true);
+    try {
+      const res = await googleSignIn();
+      setGoogleUser(res.user);
+      setAccessToken(res.accessToken);
+      setOauthNeedsRefresh(false);
+      setDataError(null);
+    } catch (err) {
+      setDataError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyegarkan akses Google. Silakan coba lagi.'
+      );
+    } finally {
+      setRefreshingGoogle(false);
+    }
   }
 
   function handleSaveAppsScriptUrl(url: string) {
@@ -663,6 +811,7 @@ export default function App() {
     (item) => !item.adminOnly || sessionUser.role === 'Management'
   );
   const currentNav = visibleNav.find((n) => n.id === activeTab) ?? visibleNav[0];
+  const effectiveTab = currentNav.id;
 
   return (
     <div className="min-h-screen bg-[#060b08] bg-[radial-gradient(circle_at_top_left,rgba(0,152,70,0.16),transparent_42%),radial-gradient(circle_at_bottom_right,rgba(6,78,43,0.18),transparent_45%)] text-slate-100 lg:p-5 flex">
@@ -706,7 +855,7 @@ export default function App() {
           <nav className="flex-1 px-3 py-2 space-y-1.5 overflow-y-auto">
             {visibleNav.map((item) => {
               const Icon = item.icon;
-              const active = activeTab === item.id;
+              const active = effectiveTab === item.id;
               return (
                 <button
                   key={item.id}
@@ -858,7 +1007,7 @@ export default function App() {
             <div className="flex items-center justify-between md:justify-end gap-3 shrink-0">
               <div className="text-left md:text-right min-w-0">
                 <div className="text-sm font-bold text-white font-display truncate">
-                  {activeTab === 'dashboard'
+                  {effectiveTab === 'dashboard'
                     ? `Halo, ${sessionUser.name}`
                     : currentNav.label}
                 </div>
@@ -891,6 +1040,23 @@ export default function App() {
           </header>
 
           <main className="flex-1 px-5 lg:px-7 py-6 max-w-[1440px] w-full mx-auto">
+            {oauthNeedsRefresh && !isRemoteSessionToken(accessToken) && (
+              <div className="mb-6 rounded-2xl border border-amber-500/35 bg-amber-950/50 px-5 py-3.5 text-sm text-amber-100 flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  Akses Google OAuth perlu disegarkan agar data Google Sheets tetap sinkron. Akun Anda tetap login.
+                </span>
+                <button
+                  type="button"
+                  disabled={refreshingGoogle}
+                  onClick={() => void handleRefreshGoogleSession()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold px-3.5 py-2 text-xs transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  {refreshingGoogle ? 'Menyegarkan...' : 'Segarkan Akses Google'}
+                </button>
+              </div>
+            )}
+
             {dataError && (
               <div className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-950/60 px-5 py-3.5 text-sm text-rose-200">
                 {dataError}
@@ -898,12 +1064,28 @@ export default function App() {
             )}
 
             {!appData ? (
-              <div className="rounded-2xl border border-white/10 bg-[#14201a] p-12 text-center text-sm text-slate-400">
-                Membaca data dari Google Sheets...
+              <div className="rounded-2xl border border-white/10 bg-[#14201a] p-12 text-center text-sm text-slate-400 space-y-3">
+                <div>
+                  {oauthNeedsRefresh && !isRemoteSessionToken(accessToken)
+                    ? 'Akses Google OAuth perlu disegarkan terlebih dahulu. Klik tombol "Segarkan Akses Google" di atas.'
+                    : dataError
+                      ? 'Belum berhasil memuat data dari Google Sheets.'
+                      : 'Membaca data dari Google Sheets...'}
+                </div>
+                {dataError && !oauthNeedsRefresh && (
+                  <button
+                    type="button"
+                    onClick={() => void refreshData()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#00823b] hover:bg-[#009846] text-white font-semibold px-4 py-2 text-xs transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Coba Muat Ulang
+                  </button>
+                )}
               </div>
             ) : (
               <>
-                {activeTab === 'dashboard' && (
+                {effectiveTab === 'dashboard' && (
                   <DashboardView
                     data={appData}
                     onNavigate={setActiveTab}
@@ -911,7 +1093,7 @@ export default function App() {
                     onOpenArchiveDoc={setPreviewDoc}
                   />
                 )}
-                {activeTab === 'quotations' && (
+                {effectiveTab === 'quotations' && (
                   <QuotationView
                     data={appData}
                     accessToken={accessToken}
@@ -923,7 +1105,7 @@ export default function App() {
                     onConfirm={handleConfirmRequest}
                   />
                 )}
-                {activeTab === 'invoices' && (
+                {effectiveTab === 'invoices' && (
                   <InvoiceView
                     data={appData}
                     accessToken={accessToken}
@@ -935,7 +1117,7 @@ export default function App() {
                     onConfirm={handleConfirmRequest}
                   />
                 )}
-                {activeTab === 'finance' && (
+                {effectiveTab === 'finance' && (
                   <FinanceView
                     data={appData}
                     accessToken={accessToken}
@@ -944,7 +1126,7 @@ export default function App() {
                     onConfirm={handleConfirmRequest}
                   />
                 )}
-                {activeTab === 'services' && (
+                {effectiveTab === 'services' && (
                   <ServicesView
                     data={appData}
                     accessToken={accessToken}
@@ -953,7 +1135,7 @@ export default function App() {
                     onConfirm={handleConfirmRequest}
                   />
                 )}
-                {activeTab === 'database' && (
+                {effectiveTab === 'database' && (
                   <DatabaseView
                     data={appData}
                     accessToken={accessToken}
@@ -962,13 +1144,13 @@ export default function App() {
                     onConfirm={handleConfirmRequest}
                   />
                 )}
-                {activeTab === 'archive' && (
+                {effectiveTab === 'archive' && (
                   <ArchiveView
                     data={appData}
                     onOpenArchiveDoc={setPreviewDoc}
                   />
                 )}
-                {activeTab === 'users' &&
+                {effectiveTab === 'users' &&
                   sessionUser.role === 'Management' && (
                     <UsersView
                       accessToken={accessToken}

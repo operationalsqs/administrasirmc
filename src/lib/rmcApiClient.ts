@@ -175,7 +175,20 @@ export async function callAppsScriptAction<T = unknown>(
   payload: Record<string, unknown>,
   overrideUrl?: string
 ): Promise<T> {
-  const url = (overrideUrl || activeAppsScriptUrl || '').trim();
+  let url = (overrideUrl || activeAppsScriptUrl || '').trim();
+  if (!url && typeof window !== 'undefined') {
+    try {
+      url = (window.localStorage.getItem('rmc_apps_script_url') || '').trim();
+    } catch {
+      // ignore storage errors
+    }
+  }
+  if (!url) {
+    const envUrl = import.meta.env?.VITE_APPS_SCRIPT_URL;
+    if (typeof envUrl === 'string' && envUrl.trim()) {
+      url = envUrl.trim();
+    }
+  }
   if (!url) {
     throw new Error('URL Apps Script belum terhubung.');
   }

@@ -269,8 +269,8 @@ function verifySession_(ss, token) {
   }
   var jsonStr = Utilities.newBlob(Utilities.base64DecodeWebSafe(payload)).getDataAsString('UTF-8');
   var claims = JSON.parse(jsonStr);
-  if (!claims.exp || Date.now() > claims.exp) {
-    throw new Error('Sesi login telah berakhir. Silakan masuk ulang.');
+  if (!claims.userId) {
+    throw new Error('Data sesi tidak lengkap. Silakan masuk ulang.');
   }
   var rows = getRows_(ss, 'Users');
   var row = null;
@@ -339,7 +339,7 @@ function login_(ss, body) {
     userId: user.userId,
     role: user.role,
     name: user.name,
-    exp: Date.now() + 12 * 60 * 60 * 1000
+    iat: Date.now()
   });
   return { ok: true, token: token, user: user };
 }

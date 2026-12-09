@@ -41,7 +41,8 @@ interface ServerSessionClaims {
   role: Role;
   name: string;
   spreadsheetId: string;
-  exp: number;
+  iat?: number;
+  exp?: number;
 }
 
 export interface ApiRequestLike {
@@ -166,9 +167,6 @@ function verifySessionToken(
     base64UrlDecode(payload).toString('utf8')
   ) as ServerSessionClaims;
 
-  if (!parsed.exp || Date.now() > parsed.exp) {
-    throw new Error('Sesi login telah berakhir. Silakan masuk ulang.');
-  }
   if (!parsed.userId || !parsed.spreadsheetId) {
     throw new Error('Data sesi tidak lengkap.');
   }
@@ -421,7 +419,7 @@ export async function handleRmcApiRequest(
           role: user.role,
           name: user.name,
           spreadsheetId: sheetId,
-          exp: Date.now() + 12 * 60 * 60 * 1000,
+          iat: Date.now(),
         },
         creds
       );

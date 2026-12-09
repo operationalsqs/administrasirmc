@@ -119,13 +119,6 @@ export const SQS_TABLES: Record<string, string[]> = {
   ],
 };
 
-const DEFAULT_SERVICES_ROWS: Array<Array<string | number>> = [
-  ['RMC-PKT', 'Paket Program RMC', '1 Pack', 5000000, 'Paket utama'],
-  ['RMC-EVT', 'Event & Sponsorship RMC', 'Per event', 3000000, 'Program acara'],
-  ['RMC-MED', 'Publikasi & Media Partner', 'Per paket', 1500000, 'Media'],
-  ['RMC-KLS', 'Kelas & Workshop Komunitas', 'Per sesi', 2000000, 'Edukasi'],
-];
-
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 export class GoogleAuthExpiredError extends Error {
@@ -268,11 +261,8 @@ export async function setupSqsSchemaAndSeed(
     meta = await getSpreadsheetMeta(spreadsheetId, accessToken);
   }
 
-  // Read row 1 headers of all SQS sheets + Database Layanan row 2
-  const ranges = [
-    ...Object.keys(SQS_TABLES).map((name) => `'${name}'!1:1`),
-    `'Database Layanan'!A2:E5`,
-  ];
+  // Read row 1 headers of all SQS sheets
+  const ranges = Object.keys(SQS_TABLES).map((name) => `'${name}'!1:1`);
   const batchRes = await batchGetValues(spreadsheetId, ranges, accessToken);
 
   const valueUpdates: Array<{range: string; values: Array<Array<string | number>>}> = [];
@@ -335,15 +325,6 @@ export async function setupSqsSchemaAndSeed(
       );
     }
   });
-
-  // Seed default services if Database Layanan has no data rows yet
-  const svcDataRange = batchRes[Object.keys(SQS_TABLES).length];
-  if (!svcDataRange?.values || svcDataRange.values.length === 0) {
-    valueUpdates.push({
-      range: `'Database Layanan'!A2`,
-      values: DEFAULT_SERVICES_ROWS,
-    });
-  }
 
   if (valueUpdates.length > 0) {
     await sheetsFetch(

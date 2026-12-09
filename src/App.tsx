@@ -7,6 +7,7 @@ import {
   Copy,
   Database,
   FileSpreadsheet,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -30,6 +31,7 @@ import {DatabaseView} from './components/views/DatabaseView.tsx';
 import {FinanceView} from './components/views/FinanceView.tsx';
 import {InvoiceView} from './components/views/InvoiceView.tsx';
 import {QuotationView} from './components/views/QuotationView.tsx';
+import {ServicesView} from './components/views/ServicesView.tsx';
 import {UsersView} from './components/views/UsersView.tsx';
 import {
   clearGoogleAccessToken,
@@ -63,6 +65,7 @@ const NAV_ITEMS: NavItem[] = [
   {id: 'quotations', label: 'Quotation', icon: FileSpreadsheet},
   {id: 'invoices', label: 'Invoice / Tagihan', icon: Receipt},
   {id: 'finance', label: 'Keuangan', icon: Wallet},
+  {id: 'services', label: 'Layanan', icon: Layers},
   {id: 'database', label: 'Database Klien', icon: Database},
   {id: 'archive', label: 'Arsip Dokumen', icon: Archive},
   {id: 'users', label: 'Manajemen Akun', icon: Users, adminOnly: true},
@@ -134,7 +137,7 @@ export default function App() {
 
     const results: Array<{
       key: string;
-      kind: 'INVOICE' | 'QUOTATION' | 'KLIEN';
+      kind: 'INVOICE' | 'QUOTATION' | 'LAYANAN' | 'KLIEN';
       title: string;
       subtitle: string;
       onSelect: () => void;
@@ -192,6 +195,26 @@ export default function App() {
             } else {
               setActiveTab('quotations');
             }
+          },
+        });
+      }
+    }
+
+    for (const s of appData.services) {
+      if (results.length >= 6) break;
+      if (
+        s.code.toLowerCase().includes(q) ||
+        s.name.toLowerCase().includes(q) ||
+        s.note.toLowerCase().includes(q)
+      ) {
+        results.push({
+          key: `svc-${s.code}`,
+          kind: 'LAYANAN',
+          title: `${s.code} · ${s.name}`,
+          subtitle: `${s.unit || 'Per Paket'} · Rp ${Math.round(s.price).toLocaleString('id-ID')}`,
+          onSelect: () => {
+            setGlobalSearch('');
+            setActiveTab('services');
           },
         });
       }
@@ -606,7 +629,7 @@ export default function App() {
                     type="text"
                     value={globalSearch}
                     onChange={(e) => setGlobalSearch(e.target.value)}
-                    placeholder="Cari quotation, invoice, atau klien..."
+                    placeholder="Cari quotation, invoice, layanan, atau klien..."
                     className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
                   />
                   <span className="h-7 w-7 rounded-full bg-[#1f3328] text-emerald-300 flex items-center justify-center shrink-0">
@@ -718,6 +741,15 @@ export default function App() {
                 )}
                 {activeTab === 'finance' && (
                   <FinanceView
+                    data={appData}
+                    accessToken={accessToken}
+                    spreadsheetId={spreadsheetId}
+                    onRefresh={refreshData}
+                    onConfirm={handleConfirmRequest}
+                  />
+                )}
+                {activeTab === 'services' && (
+                  <ServicesView
                     data={appData}
                     accessToken={accessToken}
                     spreadsheetId={spreadsheetId}

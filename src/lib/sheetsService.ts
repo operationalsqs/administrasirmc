@@ -727,14 +727,20 @@ export async function createSqsService(
     throw new Error('Akses ditolak untuk menambah layanan.');
   }
   const code = payload.code.trim().toUpperCase();
+  const name = payload.name.trim();
+  const unit = payload.unit.trim() || 'Per Paket';
+  const price = Math.max(0, money(payload.price));
+  if (!code) throw new Error('Kode layanan wajib diisi.');
+  if (!name) throw new Error('Nama layanan wajib diisi.');
+
   const rows = await getSheetRows(spreadsheetId, 'Database Layanan', accessToken);
-  if (rows.some((r) => String(r[0] ?? '').toUpperCase() === code)) {
+  if (rows.some((r) => String(r[0] ?? '').trim().toUpperCase() === code)) {
     throw new Error('Kode layanan sudah terdaftar.');
   }
   await appendSheetRows(
     spreadsheetId,
     'Database Layanan',
-    [[code, payload.name.trim(), payload.unit.trim(), money(payload.price), payload.note.trim()]],
+    [[code, name, unit, price, payload.note.trim()]],
     accessToken
   );
 }
@@ -749,13 +755,50 @@ export async function updateSqsService(
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk mengubah layanan.');
   }
+  const normalizedCode = code.trim().toUpperCase();
+  const name = payload.name.trim();
+  const unit = payload.unit.trim() || 'Per Paket';
+  const price = Math.max(0, money(payload.price));
+  if (!name) throw new Error('Nama layanan wajib diisi.');
+
   const rows = await getSheetRows(spreadsheetId, 'Database Layanan', accessToken);
-  const idx = rows.findIndex((r) => String(r[0] ?? '') === code);
+  const idx = rows.findIndex(
+    (r) => String(r[0] ?? '').trim().toUpperCase() === normalizedCode
+  );
   if (idx < 0) throw new Error('Layanan tidak ditemukan.');
   await updateSheetRange(
     spreadsheetId,
     `'Database Layanan'!A${idx + 2}:E${idx + 2}`,
-    [[code, payload.name.trim(), payload.unit.trim(), money(payload.price), payload.note.trim()]],
+    [[normalizedCode, name, unit, price, payload.note.trim()]],
+    accessToken
+  );
+}
+
+export async function deleteSqsService(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  code: string
+): Promise<void> {
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+    throw new Error('Akses ditolak untuk menghapus layanan.');
+  }
+  const normalizedCode = code.trim().toUpperCase();
+  const rows = await getSheetRows(spreadsheetId, 'Database Layanan', accessToken);
+  const matchingIndices = rows
+    .map((r, i) =>
+      String(r[0] ?? '').trim().toUpperCase() === normalizedCode ? i : -1
+    )
+    .filter((i) => i >= 0);
+
+  if (matchingIndices.length === 0) {
+    throw new Error('Layanan tidak ditemukan di Google Sheets.');
+  }
+
+  await deleteSheetDataRows(
+    spreadsheetId,
+    'Database Layanan',
+    matchingIndices,
     accessToken
   );
 }

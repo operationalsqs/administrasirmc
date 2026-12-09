@@ -23,6 +23,7 @@ export type NavTab =
   | 'quotations'
   | 'invoices'
   | 'finance'
+  | 'services'
   | 'database'
   | 'archive'
   | 'users';
@@ -148,7 +149,7 @@ export function DashboardView({
     {
       id: 'svc',
       label: 'Layanan',
-      tab: 'database',
+      tab: 'services',
       icon: Layers,
       tint: 'text-emerald-200',
     },

@@ -1,20 +1,16 @@
 import {useMemo, useState, type FormEvent} from 'react';
 import {CalendarPlus, MessageSquareText, Pencil, Plus, Search, X} from 'lucide-react';
-import {formatDateIndo, formatRupiah, todayYmd} from '../../lib/format.ts';
+import {formatDateIndo, todayYmd} from '../../lib/format.ts';
 import {
   createSqsMitra,
-  createSqsService,
   updateSqsMitra,
-  updateSqsService,
 } from '../../lib/sheetsService.ts';
 import type {
   AppDataPayload,
   CooperationStatus,
   Mitra,
-  ServiceItem,
 } from '../../types/sqs.ts';
 import type {ConfirmRequest} from '../ConfirmDialog.tsx';
-import {RupiahInput} from '../RupiahInput.tsx';
 
 interface DatabaseViewProps {
   data: AppDataPayload;
@@ -61,7 +57,6 @@ export function DatabaseView({
     data.user.role === 'Sekretaris' ||
     data.user.role === 'Bendahara';
 
-  const [subTab, setSubTab] = useState<'mitra' | 'services'>('mitra');
   const [mitraSearch, setMitraSearch] = useState('');
   const [coopFilter, setCoopFilter] = useState<'Semua' | CooperationStatus>(
     'Semua'
@@ -86,14 +81,6 @@ export function DatabaseView({
   const [mCommHistory, setMCommHistory] = useState('');
   const [mCoopStatus, setMCoopStatus] =
     useState<CooperationStatus>('Prospek');
-
-  const [showSvcForm, setShowSvcForm] = useState(false);
-  const [editingSvc, setEditingSvc] = useState<ServiceItem | null>(null);
-  const [sCode, setSCode] = useState('');
-  const [sName, setSName] = useState('');
-  const [sUnit, setSUnit] = useState('1 Pack');
-  const [sPrice, setSPrice] = useState(0);
-  const [sNote, setSNote] = useState('');
 
   const filteredMitra = useMemo(() => {
     const q = mitraSearch.trim().toLowerCase();
@@ -204,80 +191,6 @@ export function DatabaseView({
     });
   }
 
-  function openNewSvc() {
-    setEditingSvc(null);
-    setSCode('');
-    setSName('');
-    setSUnit('1 Pack');
-    setSPrice(0);
-    setSNote('');
-    setShowSvcForm(true);
-  }
-
-  function openEditSvc(s: ServiceItem) {
-    setEditingSvc(s);
-    setSCode(s.code);
-    setSName(s.name);
-    setSUnit(s.unit);
-    setSPrice(s.price);
-    setSNote(s.note);
-    setShowSvcForm(true);
-  }
-
-  function handleSaveService(e: FormEvent) {
-    e.preventDefault();
-    setFeedback(null);
-    const code = (editingSvc ? editingSvc.code : sCode).trim().toUpperCase();
-
-    onConfirm({
-      title: editingSvc
-        ? `Perbarui Layanan ${code}`
-        : 'Tambah Layanan ke Google Sheets',
-      description: `Layanan "${sName.trim()}" (${code} · ${formatRupiah(sPrice)}) akan ${editingSvc ? 'diperbarui' : 'ditambahkan'} pada tab "Database Layanan" di Google Sheets. Lanjutkan?`,
-      confirmLabel: 'Simpan ke Google Sheets',
-      onConfirm: async () => {
-        setSubmitting(true);
-        try {
-          if (editingSvc) {
-            await updateSqsService(
-              spreadsheetId,
-              accessToken,
-              data.user,
-              editingSvc.code,
-              {name: sName, unit: sUnit, price: sPrice, note: sNote}
-            );
-            setFeedback({
-              type: 'success',
-              text: `Layanan ${editingSvc.code} diperbarui di Google Sheets.`,
-            });
-          } else {
-            await createSqsService(spreadsheetId, accessToken, data.user, {
-              code,
-              name: sName,
-              unit: sUnit,
-              price: sPrice,
-              note: sNote,
-            });
-            setFeedback({
-              type: 'success',
-              text: `Layanan ${code} berhasil ditambahkan ke Google Sheets.`,
-            });
-          }
-          await onRefresh();
-          setShowSvcForm(false);
-        } catch (err) {
-          setFeedback({
-            type: 'error',
-            text:
-              err instanceof Error ? err.message : 'Gagal menyimpan layanan.',
-          });
-        } finally {
-          setSubmitting(false);
-        }
-      },
-    });
-  }
-
   return (
     <div className="space-y-6">
       {feedback && (
@@ -293,32 +206,17 @@ export function DatabaseView({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
-          <button
-            type="button"
-            onClick={() => setSubTab('mitra')}
-            className={`px-4 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
-              subTab === 'mitra'
-                ? 'bg-[#00823b] text-white font-semibold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
+        <div>
+          <h2 className="text-base font-bold text-white font-display">
             Database Klien ({data.mitra.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('services')}
-            className={`px-4 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
-              subTab === 'services'
-                ? 'bg-[#00823b] text-white font-semibold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Database Layanan ({data.services.length})
-          </button>
+          </h2>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Daftar klien, komunitas, dan mitra kerja sama untuk pembuatan
+            Quotation serta Invoice.
+          </p>
         </div>
 
-        {canEdit && subTab === 'mitra' && (
+        {canEdit && (
           <button
             type="button"
             onClick={() =>
@@ -339,31 +237,9 @@ export function DatabaseView({
             )}
           </button>
         )}
-
-        {canEdit && subTab === 'services' && (
-          <button
-            type="button"
-            onClick={() => (showSvcForm ? setShowSvcForm(false) : openNewSvc())}
-            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
-          >
-            {showSvcForm ? (
-              <>
-                <X className="h-4 w-4" />
-                Tutup
-              </>
-            ) : (
-              <>
-                <Plus className="h-4 w-4" />
-                Tambah Layanan
-              </>
-            )}
-          </button>
-        )}
       </div>
 
-      {subTab === 'mitra' && (
-        <>
-          {showMitraForm && canEdit && (
+      {showMitraForm && canEdit && (
             <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
               <div className="flex items-center justify-between mb-4">
                 <div>
@@ -713,153 +589,6 @@ export function DatabaseView({
               </div>
             )}
           </section>
-        </>
-      )}
-
-      {subTab === 'services' && (
-        <>
-          {showSvcForm && canEdit && (
-            <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
-              <h2 className="text-base font-bold text-white font-display mb-4">
-                {editingSvc
-                  ? `Edit Layanan ${editingSvc.code}`
-                  : 'Tambah Layanan Baru'}
-              </h2>
-              <form
-                onSubmit={handleSaveService}
-                className="grid grid-cols-1 md:grid-cols-5 gap-4"
-              >
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Kode Layanan
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={Boolean(editingSvc)}
-                    value={sCode}
-                    onChange={(e) => setSCode(e.target.value)}
-                    placeholder="RMC-XXX"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 disabled:opacity-50 focus:border-[#009846] focus:outline-none"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Nama Layanan
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={sName}
-                    onChange={(e) => setSName(e.target.value)}
-                    placeholder="Nama program atau add-on"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Satuan
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={sUnit}
-                    onChange={(e) => setSUnit(e.target.value)}
-                    placeholder="1 Pack / Per hari"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Harga (Rp)
-                  </label>
-                  <RupiahInput
-                    min={1}
-                    required
-                    value={sPrice}
-                    onChange={setSPrice}
-                    align="left"
-                    ariaLabel="Harga layanan"
-                  />
-                </div>
-                <div className="md:col-span-4">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Catatan
-                  </label>
-                  <input
-                    type="text"
-                    value={sNote}
-                    onChange={(e) => setSNote(e.target.value)}
-                    placeholder="Paket utama / Add-on / keterangan"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
-                  />
-                </div>
-                <div className="flex items-end justify-end gap-2">
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
-                  >
-                    {submitting ? 'Menyimpan...' : 'Simpan Layanan'}
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
-
-          <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Kode Layanan</th>
-                    <th className="px-4 py-3 font-medium">Nama Layanan</th>
-                    <th className="px-4 py-3 font-medium">Satuan</th>
-                    <th className="px-4 py-3 font-medium text-right">
-                      Harga (Rp)
-                    </th>
-                    <th className="px-4 py-3 font-medium">Catatan</th>
-                    {canEdit && (
-                      <th className="px-4 py-3 font-medium text-right">Aksi</th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.08]">
-                  {data.services.map((s) => (
-                    <tr key={s.code} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-mono font-semibold text-emerald-300 whitespace-nowrap">
-                        {s.code}
-                      </td>
-                      <td className="px-4 py-3 font-medium text-white">
-                        {s.name}
-                      </td>
-                      <td className="px-4 py-3 text-slate-300">{s.unit}</td>
-                      <td className="px-4 py-3 text-right font-mono text-slate-100 whitespace-nowrap">
-                        {formatRupiah(s.price)}
-                      </td>
-                      <td className="px-4 py-3 text-slate-400">
-                        {s.note || '-'}
-                      </td>
-                      {canEdit && (
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openEditSvc(s)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            Edit
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
-      )}
     </div>
   );
 }

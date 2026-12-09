@@ -57,9 +57,11 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
     }
   }
 
+  const hasSecondPage = parsedNotes.length > 0;
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] overflow-y-auto p-4 sm:p-8 flex justify-center items-start"
+      className="print-modal-root fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] overflow-y-auto p-4 sm:p-8 flex justify-center items-start"
       role="dialog"
       aria-modal="true"
       aria-label={`Pratinjau ${doc.type} ${doc.no}`}
@@ -72,7 +74,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
               {isInv ? (isPaidOff ? 'INVOICE · LUNAS' : 'INVOICE / TAGIHAN') : 'QUOTATION'} · {doc.no}
             </div>
             <div className="text-xs text-slate-500">
-              {entry.versionLabel} · Diarsipkan {entry.date} oleh{' '}
+              {entry.versionLabel} · {hasSecondPage ? '2 Halaman · ' : ''}Diarsipkan {entry.date} oleh{' '}
               {entry.createdBy}
             </div>
           </div>
@@ -115,8 +117,8 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           </div>
         </div>
 
-        {/* Printable A4 Sheet */}
-        <div className="p-8 sm:p-12 text-[#1e3528] text-[13px] leading-relaxed bg-white">
+        {/* Printable A4 Sheet - Page 1 */}
+        <div className="p-8 sm:p-12 print:p-0 text-[#1e3528] text-[13px] leading-relaxed bg-white">
           {/* Letterhead */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b-4 border-[#009846]">
             <RmcLogo className="h-14 sm:h-16 w-auto max-w-[260px] shrink-0" />
@@ -384,35 +386,6 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
             )
           )}
 
-          {parsedNotes.length > 0 && (
-            <div className="mt-5 rounded-lg border border-slate-200/70 border-l-4 border-l-[#009846]/45 bg-slate-50/45 px-4 py-3 text-[11px] leading-relaxed text-slate-600 opacity-70">
-              <div className="font-semibold uppercase tracking-wider text-[10px] text-slate-500 mb-1.5">
-                Note · Catatan
-              </div>
-              <div className="space-y-1.5">
-                {parsedNotes.map((item, idx) =>
-                  item.kind === 'heading' ? (
-                    <div
-                      key={idx}
-                      className="font-semibold text-slate-700 pt-0.5"
-                    >
-                      {item.text}
-                    </div>
-                  ) : item.kind === 'point' ? (
-                    <div key={idx} className="flex items-start gap-2">
-                      <span className="font-semibold text-slate-500 shrink-0 min-w-[16px]">
-                        {item.marker}
-                      </span>
-                      <span>{item.text}</span>
-                    </div>
-                  ) : (
-                    <div key={idx}>{item.text}</div>
-                  )
-                )}
-              </div>
-            </div>
-          )}
-
           {/* Signature with RMC Stamp */}
           <div className="mt-10 flex justify-end">
             <div className="w-72 text-center text-xs">
@@ -430,11 +403,81 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
             </div>
           </div>
 
-          {/* Footer */}
-          <div className="mt-8 pt-3 border-t border-[#009846] text-center text-[11px] text-slate-500">
-            Dokumen diterbitkan melalui sistem {RMC_COMPANY.COMPANY}.
+          {/* Footer Page 1 */}
+          <div className="mt-8 pt-3 border-t border-[#009846] flex items-center justify-between text-[11px] text-slate-500">
+            <span>
+              Dokumen diterbitkan melalui sistem {RMC_COMPANY.COMPANY}.
+            </span>
+            {hasSecondPage && (
+              <span className="font-mono text-slate-400">Halaman 1 dari 2</span>
+            )}
           </div>
         </div>
+
+        {/* Printable A4 Sheet - Page 2 (Terms & Conditions / Notes) */}
+        {hasSecondPage && (
+          <>
+            <div className="no-print bg-slate-200/80 border-y border-slate-300 px-6 py-2.5 flex items-center justify-center gap-3 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+              <span>Halaman 2 · Syarat &amp; Ketentuan / Catatan</span>
+            </div>
+
+            <div className="print-page-break p-8 sm:p-12 print:p-0 text-[#1e3528] text-[13px] leading-relaxed bg-white min-h-[540px] print:min-h-[252mm] flex flex-col justify-between">
+              <div>
+                {/* Compact Header Page 2 */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b-2 border-[#009846]">
+                  <RmcLogo className="h-10 w-auto max-w-[190px] shrink-0" />
+                  <div className="sm:text-right text-xs text-slate-600">
+                    <div className="font-bold text-[#064e2b] font-display">
+                      {isInv ? 'INVOICE' : 'QUOTATION'} ·{' '}
+                      <span className="font-mono">{doc.no}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {doc.company} · {formatDateIndo(doc.date)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Note / Terms & Conditions Content */}
+                <div className="mt-6 rounded-xl border border-slate-200/70 border-l-4 border-l-[#009846]/45 bg-slate-50/45 px-5 py-4 text-xs leading-relaxed text-slate-600 opacity-75">
+                  <div className="font-semibold uppercase tracking-wider text-[11px] text-slate-500 mb-3">
+                    Note · Catatan &amp; Ketentuan
+                  </div>
+                  <div className="space-y-2.5">
+                    {parsedNotes.map((item, idx) =>
+                      item.kind === 'heading' ? (
+                        <div
+                          key={idx}
+                          className="font-semibold text-slate-700 pt-1 text-[12px]"
+                        >
+                          {item.text}
+                        </div>
+                      ) : item.kind === 'point' ? (
+                        <div key={idx} className="flex items-start gap-2.5">
+                          <span className="font-semibold text-slate-500 shrink-0 min-w-[18px]">
+                            {item.marker}
+                          </span>
+                          <span>{item.text}</span>
+                        </div>
+                      ) : (
+                        <div key={idx}>{item.text}</div>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer Page 2 */}
+              <div className="mt-10 pt-3 border-t border-[#009846] flex items-center justify-between text-[11px] text-slate-500">
+                <span>
+                  {RMC_COMPANY.COMPANY} · {RMC_COMPANY.EMAIL}
+                </span>
+                <span className="font-mono text-slate-400">
+                  Halaman 2 dari 2
+                </span>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ import {
   formatRupiah,
   todayYmd,
 } from '../../lib/format.ts';
+import {ROLE_PERMISSIONS} from '../../lib/rbac.ts';
 import {
   deleteSqsInvoice,
   saveSqsInvoice,
@@ -55,10 +56,9 @@ export function InvoiceView({
   onOpenArchiveDoc,
   onConfirm,
 }: InvoiceViewProps) {
-  const canEdit =
-    data.user.role === 'Management' ||
-    data.user.role === 'Sekretaris' ||
-    data.user.role === 'Bendahara';
+  const canCreateDraft = ROLE_PERMISSIONS.canCreateInvoiceDraft(data.user.role);
+  const canVerifyPayment = ROLE_PERMISSIONS.canVerifyInvoicePayment(data.user.role);
+  const canDelete = ROLE_PERMISSIONS.canDeleteInvoice(data.user.role);
 
   const [showBuilder, setShowBuilder] = useState(false);
   const [search, setSearch] = useState('');
@@ -125,13 +125,13 @@ export function InvoiceView({
   );
 
   const computedInitialPaid = useMemo(() => {
-    if (!activeQtn) return 0;
+    if (!activeQtn || !canVerifyPayment) return 0;
     if (initialPaidMode === 'persen') {
       const pct = Math.max(0, Math.min(100, Number(initialPaidInput) || 0));
       return Math.round((activeQtn.total * pct) / 100);
     }
     return Math.max(0, Math.min(activeQtn.total, Math.round(Number(initialPaidInput) || 0)));
-  }, [activeQtn, initialPaidMode, initialPaidInput]);
+  }, [activeQtn, canVerifyPayment, initialPaidMode, initialPaidInput]);
 
   const computedEditedPaid = useMemo(() => {
     if (!editingInv) return 0;
@@ -449,7 +449,7 @@ export function InvoiceView({
           </div>
         </div>
 
-        {canEdit && (
+        {canCreateDraft && (
           <button
             type="button"
             onClick={() => {
@@ -471,14 +471,14 @@ export function InvoiceView({
             ) : (
               <>
                 <Plus className="h-4 w-4" />
-                Buat Invoice Tagihan
+                {canVerifyPayment ? 'Buat Invoice Tagihan' : 'Buat Draft Invoice'}
               </>
             )}
           </button>
         )}
       </div>
 
-      {showBuilder && canEdit && (
+      {showBuilder && canCreateDraft && (
         <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
           <h2 className="text-base font-bold text-white font-display mb-1">
             Terbitkan Invoice Tagihan dari Quotation
@@ -636,50 +636,60 @@ export function InvoiceView({
                   </div>
 
                   <div className="lg:col-span-4">
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      DP / Sudah Dibayar Awal (biarkan 0 untuk tagihan penuh)
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={initialPaidMode}
-                        onChange={(e) => {
-                          setInitialPaidMode(
-                            e.target.value as 'nominal' | 'persen'
-                          );
-                          setInitialPaidInput(0);
-                        }}
-                        className="rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-2 text-xs font-medium text-slate-100"
-                      >
-                        <option value="nominal">Rp</option>
-                        <option value="persen">%</option>
-                      </select>
-                      {initialPaidMode === 'nominal' ? (
-                        <RupiahInput
-                          value={initialPaidInput}
-                          max={activeQtn.total}
-                          onChange={setInitialPaidInput}
-                          align="left"
-                          className="w-full"
-                          ariaLabel="DP atau sudah dibayar awal"
-                        />
-                      ) : (
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={initialPaidInput}
-                          onChange={(e) =>
-                            setInitialPaidInput(
-                              Math.max(0, Math.min(100, Number(e.target.value) || 0))
-                            )
-                          }
-                          className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100"
-                        />
-                      )}
-                    </div>
-                    {initialPaidMode === 'persen' && initialPaidInput > 0 && (
-                      <div className="mt-1 text-[11px] text-slate-400 font-mono">
-                        Setara {formatRupiah(computedInitialPaid)}
+                    {canVerifyPayment ? (
+                      <>
+                        <label className="block text-xs font-medium text-slate-300 mb-1">
+                          DP / Sudah Dibayar Awal (biarkan 0 untuk tagihan penuh)
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={initialPaidMode}
+                            onChange={(e) => {
+                              setInitialPaidMode(
+                                e.target.value as 'nominal' | 'persen'
+                              );
+                              setInitialPaidInput(0);
+                            }}
+                            className="rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-2 text-xs font-medium text-slate-100"
+                          >
+                            <option value="nominal">Rp</option>
+                            <option value="persen">%</option>
+                          </select>
+                          {initialPaidMode === 'nominal' ? (
+                            <RupiahInput
+                              value={initialPaidInput}
+                              max={activeQtn.total}
+                              onChange={setInitialPaidInput}
+                              align="left"
+                              className="w-full"
+                              ariaLabel="DP atau sudah dibayar awal"
+                            />
+                          ) : (
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={initialPaidInput}
+                              onChange={(e) =>
+                                setInitialPaidInput(
+                                  Math.max(0, Math.min(100, Number(e.target.value) || 0))
+                                )
+                              }
+                              className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100"
+                            />
+                          )}
+                        </div>
+                        {initialPaidMode === 'persen' && initialPaidInput > 0 && (
+                          <div className="mt-1 text-[11px] text-slate-400 font-mono">
+                            Setara {formatRupiah(computedInitialPaid)}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="rounded-xl border border-amber-500/25 bg-amber-950/30 px-3.5 py-2.5 text-[11px] text-amber-200">
+                        Mode Draft Sekretaris: Invoice diterbitkan dengan status{' '}
+                        <strong>Belum Dibayar</strong>. Konfirmasi pembayaran
+                        dilakukan oleh Bendahara / Management.
                       </div>
                     )}
                   </div>
@@ -1185,42 +1195,42 @@ export function InvoiceView({
                           <FileText className="h-3.5 w-3.5" />
                           PDF
                         </button>
-                        {canEdit && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingInv(inv);
-                                setEditPaidMode('nominal');
-                                setEditPaidInput(inv.paid);
-                                const isIso = /^\d{4}-\d{2}-\d{2}$/.test(
-                                  inv.dueDate || ''
-                                );
-                                setEditDueDateMode(isIso ? 'date' : 'custom');
-                                setEditDueDate(
-                                  isIso ? inv.dueDate : todayYmd()
-                                );
-                                setEditDueDateCustom(
-                                  isIso ? '' : inv.dueDate || ''
-                                );
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
-                            >
-                              <CreditCard className="h-3.5 w-3.5" />
-                              Edit / Bayar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleDeleteInvoice(inv.no, inv.company)
-                              }
-                              title={`Hapus ${inv.no}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer whitespace-nowrap"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Hapus
-                            </button>
-                          </>
+                        {canVerifyPayment && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingInv(inv);
+                              setEditPaidMode('nominal');
+                              setEditPaidInput(inv.paid);
+                              const isIso = /^\d{4}-\d{2}-\d{2}$/.test(
+                                inv.dueDate || ''
+                              );
+                              setEditDueDateMode(isIso ? 'date' : 'custom');
+                              setEditDueDate(
+                                isIso ? inv.dueDate : todayYmd()
+                              );
+                              setEditDueDateCustom(
+                                isIso ? '' : inv.dueDate || ''
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" />
+                            Edit / Bayar
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleDeleteInvoice(inv.no, inv.company)
+                            }
+                            title={`Hapus ${inv.no}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer whitespace-nowrap"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Hapus
+                          </button>
                         )}
                       </div>
                     </td>

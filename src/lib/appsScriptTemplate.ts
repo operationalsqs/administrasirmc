@@ -32,16 +32,39 @@ var TABLES = {
     'Diskon Tipe', 'Diskon Nilai', 'Total Baris', 'Urutan'
   ],
   'Transaksi Keuangan': [
-    'ID Transaksi', 'Tanggal', 'Jenis', 'Kategori', 'Keterangan', 'Mitra', 'Nominal', 'Metode', 'No Referensi'
+    'ID Transaksi', 'Tanggal', 'Jenis', 'Kategori', 'Keterangan', 'Mitra', 'Nominal', 'Metode', 'No Referensi',
+    'Division ID', 'Bukti URL / Catatan', 'Dicatat Oleh'
   ],
-  'Users': ['User ID', 'Password Hash', 'Salt', 'Role', 'Status', 'Dibuat Pada', 'Nama'],
+  'Users': ['User ID', 'Password Hash', 'Salt', 'Role', 'Status', 'Dibuat Pada', 'Nama', 'Division ID', 'Login Terakhir'],
   'Document Archive': ['Tanggal', 'Jenis Dokumen', 'Nomor Dokumen', 'Nama Mitra', 'Drive File ID', 'URL PDF', 'Dibuat Oleh'],
-  'Approval Log': ['Waktu', 'Jenis Dokumen', 'Nomor Dokumen', 'Aksi', 'Oleh', 'Catatan']
+  'Approval Log': ['Waktu', 'Jenis Dokumen', 'Nomor Dokumen', 'Aksi', 'Oleh', 'Catatan'],
+  'Divisions': ['Division ID', 'Nama Divisi', 'Kode', 'Deskripsi', 'Status', 'Ketua Divisi'],
+  'Pengurus': ['ID Pengurus', 'Nama', 'Jabatan', 'Division ID', 'Email / Kontak', 'Periode', 'Status', 'Catatan'],
+  'Program Kegiatan': ['ID Program', 'Division ID', 'Nama Program', 'Penanggung Jawab', 'Tanggal Mulai', 'Tanggal Selesai', 'Status', 'Anggaran', 'Capaian (%)', 'Deskripsi'],
+  'Pengajuan Dana': ['ID Pengajuan', 'Division ID', 'ID Program', 'Judul Pengajuan', 'Nominal', 'Tanggal Ajuan', 'Diajukan Oleh', 'Status', 'Diproses Oleh', 'Waktu Proses', 'Catatan', 'Bukti Pencairan'],
+  'Anggaran Divisi': ['ID Anggaran', 'Division ID', 'Periode', 'Pagu Anggaran', 'Terpakai', 'Catatan'],
+  'Surat Menyurat': ['No Surat', 'Jenis', 'Perihal', 'Tujuan / Mitra', 'Tanggal', 'File / Link', 'Status', 'Dibuat Oleh', 'Division ID'],
+  'Agenda Rapat': ['ID Agenda', 'Judul Rapat', 'Tanggal', 'Waktu / Tempat', 'Peserta / Divisi', 'Status', 'Notulen / Hasil', 'Dibuat Oleh'],
+  'Division Tasks': ['ID Task', 'Division ID', 'ID Program', 'Judul Tugas', 'Assignee', 'Deadline', 'Prioritas', 'Status', 'Catatan'],
+  'Audit Log': ['Waktu', 'User ID', 'Role', 'Division ID', 'Aksi', 'Target', 'Detail']
 };
 
-var RMC_SCRIPT_VERSION = '2026-12-09-v4';
+var RMC_DIVISIONS = [
+  { id: 'DIV-01', code: 'SPI', name: 'Strategic Program & Innovation', description: 'Perumusan strategi program unggulan, riset inisiatif, dan inovasi komunitas.' },
+  { id: 'DIV-02', code: 'PAC', name: 'Program & Community', description: 'Penyelenggaraan event komunitas, kajian rutin, dan pembinaan anggota RMC.' },
+  { id: 'DIV-03', code: 'MDP', name: 'Media & Publikasi', description: 'Produksi konten kreatif, dokumentasi acara, branding, dan manajemen media sosial.' },
+  { id: 'DIV-04', code: 'BWE', name: 'Business & Wealth Empowerment', description: 'Pengembangan kemitraan komersial, sponsor, dan pemberdayaan ekonomi komunitas.' },
+  { id: 'DIV-05', code: 'STD', name: 'Studio & Tech Development', description: 'Pengembangan game Roblox, aset 3D, scripting, sistem teknis, dan infrastruktur digital.' },
+  { id: 'DIV-06', code: 'SNH', name: 'Social & Humanity', description: 'Aksi sosial, program kemanusiaan, penggalangan donasi, dan dakwah kemasyarakatan.' }
+];
+
+var RMC_SCRIPT_VERSION = '2026-12-09-v5';
 var ROLES = ['Management', 'Ketua Divisi', 'Sekretaris', 'Bendahara'];
-var ADMIN_WRITE_ROLES = ['Management', 'Sekretaris', 'Bendahara'];
+var MITRA_WRITE_ROLES = ['Management', 'Sekretaris'];
+var SERVICE_WRITE_ROLES = ['Management', 'Sekretaris'];
+var QUOTATION_WRITE_ROLES = ['Management', 'Sekretaris'];
+var INVOICE_CREATE_ROLES = ['Management', 'Sekretaris', 'Bendahara'];
+var INVOICE_PAYMENT_ROLES = ['Management', 'Bendahara'];
 var FINANCE_WRITE_ROLES = ['Management', 'Bendahara'];
 
 function doGet(e) {
@@ -106,6 +129,12 @@ function doPost(e) {
       case 'createUser':
         createUser_(ss, actor, body.payload || {});
         return jsonOut_({ ok: true });
+      case 'updateUser':
+        updateUser_(ss, actor, String(body.targetUserId || ''), body.payload || {});
+        return jsonOut_({ ok: true });
+      case 'resetUserPassword':
+        resetUserPassword_(ss, actor, String(body.targetUserId || ''), String(body.newPassword || ''));
+        return jsonOut_({ ok: true });
       case 'setUserStatus':
         setUserStatus_(ss, actor, String(body.targetUserId || ''), String(body.status || 'Aktif'));
         return jsonOut_({ ok: true });
@@ -139,12 +168,51 @@ function doPost(e) {
         return jsonOut_(updateInvoicePayment_(ss, actor, String(body.no || ''), body.paid, body.dueDate));
       case 'recordTransaction':
         return jsonOut_(recordTransaction_(ss, actor, body.payload || {}));
+      case 'submitDivisionExpenseProof':
+        return jsonOut_(submitDivisionExpenseProof_(ss, actor, body.payload || {}));
       case 'updateTransaction':
         updateTransaction_(ss, actor, String(body.id || ''), body.payload || {});
         return jsonOut_({ ok: true });
       case 'deleteTransaction':
         deleteTransaction_(ss, actor, String(body.id || ''));
         return jsonOut_({ ok: true });
+      case 'saveDivision':
+        saveDivision_(ss, actor, body.payload || {});
+        return jsonOut_({ ok: true });
+      case 'savePengurus':
+        return jsonOut_(savePengurus_(ss, actor, body.payload || {}));
+      case 'deletePengurus':
+        deletePengurus_(ss, actor, String(body.id || ''));
+        return jsonOut_({ ok: true });
+      case 'saveProgram':
+        return jsonOut_(saveProgram_(ss, actor, body.payload || {}));
+      case 'deleteProgram':
+        deleteProgram_(ss, actor, String(body.id || ''));
+        return jsonOut_({ ok: true });
+      case 'saveDivisionBudget':
+        return jsonOut_(saveDivisionBudget_(ss, actor, body.payload || {}));
+      case 'submitFundRequest':
+        return jsonOut_(submitFundRequest_(ss, actor, body.payload || {}));
+      case 'processFundRequest':
+        processFundRequest_(ss, actor, String(body.id || ''), String(body.status || ''), body.notes, body.disbursementProof);
+        return jsonOut_({ ok: true });
+      case 'saveLetter':
+        return jsonOut_(saveLetter_(ss, actor, body.payload || {}));
+      case 'deleteLetter':
+        deleteLetter_(ss, actor, String(body.no || ''));
+        return jsonOut_({ ok: true });
+      case 'saveAgenda':
+        return jsonOut_(saveAgenda_(ss, actor, body.payload || {}));
+      case 'deleteAgenda':
+        deleteAgenda_(ss, actor, String(body.id || ''));
+        return jsonOut_({ ok: true });
+      case 'saveDivisionTask':
+        return jsonOut_(saveDivisionTask_(ss, actor, body.payload || {}));
+      case 'deleteDivisionTask':
+        deleteDivisionTask_(ss, actor, String(body.id || ''));
+        return jsonOut_({ ok: true });
+      case 'listAuditLogs':
+        return jsonOut_({ ok: true, logs: listAuditLogs_(ss, actor, body.filterUserId) });
       default:
         return jsonOut_({ ok: false, error: 'Aksi tidak dikenal: ' + action });
     }
@@ -184,6 +252,14 @@ function ensureSchema_(ss) {
       }
     }
   }
+  var divRows = getRows_(ss, 'Divisions').filter(function(r) { return String(r[0] || '').trim(); });
+  if (divRows.length === 0) {
+    var divSheet = ss.getSheetByName('Divisions');
+    var seedValues = RMC_DIVISIONS.map(function(d) {
+      return [d.id, d.name, d.code, d.description, 'Aktif', ''];
+    });
+    divSheet.getRange(2, 1, seedValues.length, 6).setValues(seedValues);
+  }
 }
 
 function getRows_(ss, sheetName) {
@@ -191,6 +267,29 @@ function getRows_(ss, sheetName) {
   if (!sheet || sheet.getLastRow() < 2) return [];
   var lastCol = Math.max(sheet.getLastColumn(), TABLES[sheetName] ? TABLES[sheetName].length : 1);
   return sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();
+}
+
+function getDivName_(divId) {
+  var clean = String(divId || '').trim();
+  if (!clean) return undefined;
+  for (var i = 0; i < RMC_DIVISIONS.length; i++) {
+    if (RMC_DIVISIONS[i].id === clean) return RMC_DIVISIONS[i].name;
+  }
+  return clean;
+}
+
+function appendAudit_(ss, actor, action, target, detail) {
+  try {
+    ss.getSheetByName('Audit Log').appendRow([
+      nowDateTime_(),
+      actor.userId || '-',
+      actor.role || '-',
+      actor.divisionId || '-',
+      action,
+      target,
+      detail || ''
+    ]);
+  } catch (e) {}
 }
 
 function cellStr_(v) {
@@ -303,10 +402,13 @@ function verifySession_(ss, token) {
   if (!row) {
     throw new Error('Akun sudah dinonaktifkan atau tidak ditemukan.');
   }
+  var divId = String(row[7] || '').trim() || undefined;
   return {
     userId: String(row[0] || claims.userId).trim(),
     role: normalizeRole_(row[3]),
-    name: String(row[6] || row[0] || claims.name).trim()
+    name: String(row[6] || row[0] || claims.name).trim(),
+    divisionId: divId,
+    divisionName: divId ? getDivName_(divId) : undefined
   };
 }
 
@@ -324,7 +426,8 @@ function setupAdmin_(ss, body) {
   }
   var salt = Utilities.getUuid();
   var hash = sha256Hex_(salt + password);
-  ss.getSheetByName('Users').appendRow([userId, hash, salt, 'Management', 'Aktif', nowDateTime_(), name]);
+  var nowStr = nowDateTime_();
+  ss.getSheetByName('Users').appendRow([userId, hash, salt, 'Management', 'Aktif', nowStr, name, '', nowStr]);
 }
 
 function login_(ss, body) {
@@ -332,12 +435,14 @@ function login_(ss, body) {
   var password = String(body.password || '');
   var rows = getRows_(ss, 'Users');
   var row = null;
+  var rowIdx = -1;
   for (var i = 0; i < rows.length; i++) {
     if (
       String(rows[i][0] || '').trim().toLowerCase() === cleanId.toLowerCase() &&
       String(rows[i][4] || '').trim().toLowerCase() === 'aktif'
     ) {
       row = rows[i];
+      rowIdx = i;
       break;
     }
   }
@@ -347,15 +452,21 @@ function login_(ss, body) {
   if (sha256Hex_(salt + password) !== expectedHash) {
     throw new Error('User ID atau password salah.');
   }
+  var divId = String(row[7] || '').trim() || undefined;
   var user = {
     userId: String(row[0] || cleanId).trim(),
     role: normalizeRole_(row[3]),
-    name: String(row[6] || row[0] || cleanId).trim()
+    name: String(row[6] || row[0] || cleanId).trim(),
+    divisionId: divId,
+    divisionName: divId ? getDivName_(divId) : undefined
   };
+  ss.getSheetByName('Users').getRange(rowIdx + 2, 9).setValue(nowDateTime_());
+  appendAudit_(ss, user, 'LOGIN', user.userId, 'Login berhasil (' + user.role + (divId ? ' · ' + divId : '') + ')');
   var token = signToken_({
     userId: user.userId,
     role: user.role,
     name: user.name,
+    divisionId: user.divisionId,
     iat: Date.now()
   });
   return { ok: true, token: token, user: user };
@@ -363,13 +474,17 @@ function login_(ss, body) {
 
 function listUsers_(ss, actor) {
   if (actor.role !== 'Management') throw new Error('Akses ditolak.');
-  return getRows_(ss, 'Users').map(function(r) {
+  return getRows_(ss, 'Users').filter(function(r) { return String(r[0] || '').trim(); }).map(function(r) {
+    var divId = String(r[7] || '').trim() || undefined;
     return {
       userId: cellStr_(r[0]),
       role: normalizeRole_(r[3]),
       status: String(r[4] || 'Aktif').trim() === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
       created: cellDateTimeStr_(r[5]),
-      name: cellStr_(r[6])
+      name: cellStr_(r[6]),
+      divisionId: divId,
+      divisionName: divId ? getDivName_(divId) : undefined,
+      lastLogin: cellDateTimeStr_(r[8]) || undefined
     };
   });
 }
@@ -380,9 +495,11 @@ function createUser_(ss, actor, payload) {
   var password = String(payload.password || '');
   var role = String(payload.role || 'Sekretaris');
   var name = String(payload.name || '').trim() || id;
+  var divId = String(payload.divisionId || '').trim();
   if (!/^[a-zA-Z0-9._-]{4,30}$/.test(id)) throw new Error('User ID 4-30 karakter, gunakan huruf/angka/titik/strip.');
   if (password.length < 10) throw new Error('Password minimal 10 karakter.');
   if (ROLES.indexOf(role) < 0) throw new Error('Role tidak valid.');
+  if (role === 'Ketua Divisi' && !divId) throw new Error('Pilih salah satu dari 6 divisi RMC untuk akun Ketua Divisi.');
   var rows = getRows_(ss, 'Users');
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][0] || '').trim().toLowerCase() === id.toLowerCase()) {
@@ -391,7 +508,46 @@ function createUser_(ss, actor, payload) {
   }
   var salt = Utilities.getUuid();
   var hash = sha256Hex_(salt + password);
-  ss.getSheetByName('Users').appendRow([id, hash, salt, role, 'Aktif', nowDateTime_(), name]);
+  ss.getSheetByName('Users').appendRow([id, hash, salt, role, 'Aktif', nowDateTime_(), name, role === 'Ketua Divisi' ? divId : divId, '']);
+  appendAudit_(ss, actor, 'CREATE_USER', id, 'Role: ' + role + (divId ? ' · Divisi: ' + divId : ''));
+}
+
+function updateUser_(ss, actor, targetUserId, payload) {
+  if (actor.role !== 'Management') throw new Error('Akses ditolak.');
+  var role = String(payload.role || '');
+  if (ROLES.indexOf(role) < 0) throw new Error('Role tidak valid.');
+  if (targetUserId === actor.userId && role !== 'Management') throw new Error('Tidak dapat menurunkan role akun Anda sendiri.');
+  var divId = String(payload.divisionId || '').trim();
+  if (role === 'Ketua Divisi' && !divId) throw new Error('Pilih divisi RMC untuk akun Ketua Divisi.');
+  var sheet = ss.getSheetByName('Users');
+  var rows = getRows_(ss, 'Users');
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === targetUserId) {
+      var cleanName = String(payload.name || '').trim() || String(rows[i][6] || targetUserId);
+      sheet.getRange(i + 2, 4).setValue(role);
+      sheet.getRange(i + 2, 7, 1, 2).setValues([[cleanName, divId]]);
+      appendAudit_(ss, actor, 'UPDATE_USER', targetUserId, 'Nama: ' + cleanName + ' · Role: ' + role + (divId ? ' · ' + divId : ''));
+      return;
+    }
+  }
+  throw new Error('Akun tidak ditemukan.');
+}
+
+function resetUserPassword_(ss, actor, targetUserId, newPassword) {
+  if (actor.role !== 'Management') throw new Error('Akses ditolak.');
+  if (String(newPassword || '').length < 10) throw new Error('Password baru minimal 10 karakter.');
+  var sheet = ss.getSheetByName('Users');
+  var rows = getRows_(ss, 'Users');
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === targetUserId) {
+      var salt = Utilities.getUuid();
+      var hash = sha256Hex_(salt + newPassword);
+      sheet.getRange(i + 2, 2, 1, 2).setValues([[hash, salt]]);
+      appendAudit_(ss, actor, 'RESET_PASSWORD', targetUserId, 'Password direset oleh Management');
+      return;
+    }
+  }
+  throw new Error('Akun tidak ditemukan.');
 }
 
 function setUserStatus_(ss, actor, targetUserId, status) {
@@ -403,6 +559,7 @@ function setUserStatus_(ss, actor, targetUserId, status) {
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][0] || '').trim() === targetUserId) {
       ss.getSheetByName('Users').getRange(i + 2, 5).setValue(status);
+      appendAudit_(ss, actor, 'SET_USER_STATUS', targetUserId, 'Status -> ' + status);
       return;
     }
   }
@@ -418,32 +575,28 @@ function buildAppData_(ss, user) {
   var invLineRows = getRows_(ss, 'Invoice Lines').filter(function(r) { return String(r[0] || '').trim(); });
   var trxRows = getRows_(ss, 'Transaksi Keuangan').filter(function(r) { return String(r[0] || '').trim(); });
   var archiveRows = getRows_(ss, 'Document Archive').filter(function(r) { return String(r[2] || '').trim(); });
+  var divRows = getRows_(ss, 'Divisions').filter(function(r) { return String(r[0] || '').trim(); });
+  var pengurusRows = getRows_(ss, 'Pengurus').filter(function(r) { return String(r[0] || '').trim(); });
+  var programRows = getRows_(ss, 'Program Kegiatan').filter(function(r) { return String(r[0] || '').trim(); });
+  var reqRows = getRows_(ss, 'Pengajuan Dana').filter(function(r) { return String(r[0] || '').trim(); });
+  var budgetRows = getRows_(ss, 'Anggaran Divisi').filter(function(r) { return String(r[0] || '').trim(); });
+  var letterRows = getRows_(ss, 'Surat Menyurat').filter(function(r) { return String(r[0] || '').trim(); });
+  var agendaRows = getRows_(ss, 'Agenda Rapat').filter(function(r) { return String(r[0] || '').trim(); });
+  var taskRows = getRows_(ss, 'Division Tasks').filter(function(r) { return String(r[0] || '').trim(); });
+  var auditRows = getRows_(ss, 'Audit Log').filter(function(r) { return String(r[0] || '').trim(); });
 
   var validCoop = ['Prospek', 'Negosiasi', 'Aktif', 'Nonaktif'];
   var mitra = mitraRows.map(function(r) {
     var st = String(r[9] || '').trim();
     return {
-      id: cellStr_(r[0]),
-      name: cellStr_(r[1]),
-      address: cellStr_(r[2]),
-      pic: cellStr_(r[3]),
-      email: cellStr_(r[4]),
-      phone: cellStr_(r[5]),
-      legalName: cellStr_(r[6]),
-      directorName: cellStr_(r[7]),
-      commHistory: cellStr_(r[8]),
-      cooperationStatus: validCoop.indexOf(st) >= 0 ? st : 'Aktif'
+      id: cellStr_(r[0]), name: cellStr_(r[1]), address: cellStr_(r[2]), pic: cellStr_(r[3]),
+      email: cellStr_(r[4]), phone: cellStr_(r[5]), legalName: cellStr_(r[6]), directorName: cellStr_(r[7]),
+      commHistory: cellStr_(r[8]), cooperationStatus: validCoop.indexOf(st) >= 0 ? st : 'Aktif'
     };
   });
 
   var services = serviceRows.map(function(r) {
-    return {
-      code: cellStr_(r[0]),
-      name: cellStr_(r[1]),
-      unit: cellStr_(r[2]),
-      price: money_(r[3]),
-      note: cellStr_(r[4])
-    };
+    return { code: cellStr_(r[0]), name: cellStr_(r[1]), unit: cellStr_(r[2]), price: money_(r[3]), note: cellStr_(r[4]) };
   });
 
   var qtnLinesMap = {};
@@ -451,14 +604,9 @@ function buildAppData_(ss, user) {
     var no = cellStr_(r[0]);
     if (!qtnLinesMap[no]) qtnLinesMap[no] = [];
     qtnLinesMap[no].push({
-      code: cellStr_(r[1]),
-      description: cellStr_(r[2]),
-      qty: Number(r[3]) || 1,
-      price: money_(r[4]),
-      discountType: String(r[5] || 'nominal') === 'persen' ? 'persen' : 'nominal',
-      discountValue: Number(r[6]) || 0,
-      total: money_(r[7]),
-      order: Number(r[8]) || 0
+      code: cellStr_(r[1]), description: cellStr_(r[2]), qty: Number(r[3]) || 1,
+      price: money_(r[4]), discountType: String(r[5] || 'nominal') === 'persen' ? 'persen' : 'nominal',
+      discountValue: Number(r[6]) || 0, total: money_(r[7]), order: Number(r[8]) || 0
     });
   });
 
@@ -467,36 +615,20 @@ function buildAppData_(ss, user) {
     var no = cellStr_(r[0]);
     if (!invLinesMap[no]) invLinesMap[no] = [];
     invLinesMap[no].push({
-      code: cellStr_(r[1]),
-      description: cellStr_(r[2]),
-      qty: Number(r[3]) || 1,
-      price: money_(r[4]),
-      discountType: String(r[5] || 'nominal') === 'persen' ? 'persen' : 'nominal',
-      discountValue: Number(r[6]) || 0,
-      total: money_(r[7]),
-      order: Number(r[8]) || 0
+      code: cellStr_(r[1]), description: cellStr_(r[2]), qty: Number(r[3]) || 1,
+      price: money_(r[4]), discountType: String(r[5] || 'nominal') === 'persen' ? 'persen' : 'nominal',
+      discountValue: Number(r[6]) || 0, total: money_(r[7]), order: Number(r[8]) || 0
     });
   });
 
   var quotations = qtnRows.map(function(r) {
     return {
-      no: cellStr_(r[0]),
-      company: cellStr_(r[1]),
-      pic: cellStr_(r[2]),
-      address: cellStr_(r[3]),
-      email: cellStr_(r[4]),
-      date: cellStr_(r[5]),
-      validUntil: cellStr_(r[6]),
-      subtotal: money_(r[7]),
+      no: cellStr_(r[0]), company: cellStr_(r[1]), pic: cellStr_(r[2]), address: cellStr_(r[3]), email: cellStr_(r[4]),
+      date: cellStr_(r[5]), validUntil: cellStr_(r[6]), subtotal: money_(r[7]),
       discountType: String(r[8] || 'nominal') === 'persen' ? 'persen' : 'nominal',
-      discountValue: Number(r[9]) || 0,
-      discount: money_(r[10]),
-      taxLabel: cellStr_(r[17]).trim() || undefined,
-      taxRate: Number(r[18]) || 0,
-      taxAmount: money_(r[19]),
-      total: money_(r[11]),
-      status: cellStr_(r[12] || 'Terbit'),
-      notes: cellStr_(r[13])
+      discountValue: Number(r[9]) || 0, discount: money_(r[10]),
+      taxLabel: cellStr_(r[17]).trim() || undefined, taxRate: Number(r[18]) || 0, taxAmount: money_(r[19]),
+      total: money_(r[11]), status: cellStr_(r[12] || 'Terbit'), notes: cellStr_(r[13])
     };
   }).reverse();
 
@@ -518,85 +650,58 @@ function buildAppData_(ss, user) {
     var hasTaxRate = r[20] !== undefined && r[20] !== '';
     var hasTaxAmt = r[21] !== undefined && r[21] !== '';
     return {
-      no: cellStr_(r[0]),
-      qtnNo: qtnNo,
-      company: company,
-      pic: cellStr_(r[3]),
-      address: cellStr_(r[4]),
-      email: (partner && partner.email) || (linkedQtn && linkedQtn.email) || '',
-      phone: (partner && partner.phone) || '',
-      date: cellStr_(r[5]),
-      dueDate: cellStr_(r[6]),
-      subtotal: money_(r[7]),
-      discount: money_(r[10]),
+      no: cellStr_(r[0]), qtnNo: qtnNo, company: company, pic: cellStr_(r[3]), address: cellStr_(r[4]),
+      email: (partner && partner.email) || (linkedQtn && linkedQtn.email) || '', phone: (partner && partner.phone) || '',
+      date: cellStr_(r[5]), dueDate: cellStr_(r[6]), subtotal: money_(r[7]), discount: money_(r[10]),
       taxLabel: rawTaxLabel || (linkedQtn && linkedQtn.taxLabel) || undefined,
       taxRate: hasTaxRate ? (Number(r[20]) || 0) : ((linkedQtn && linkedQtn.taxRate) || 0),
       taxAmount: hasTaxAmt ? money_(r[21]) : ((linkedQtn && linkedQtn.taxAmount) || 0),
-      total: total,
-      paid: paid,
-      due: due,
-      status: status,
-      notes: (linkedQtn && linkedQtn.notes) || ''
+      total: total, paid: paid, due: due, status: status, notes: (linkedQtn && linkedQtn.notes) || ''
     };
   }).reverse();
 
-  var transactions = trxRows.map(function(r) {
+  var allTransactions = trxRows.map(function(r) {
     return {
-      id: cellStr_(r[0]),
-      date: cellStr_(r[1]),
+      id: cellStr_(r[0]), date: cellStr_(r[1]),
       type: String(r[2] || '') === 'Pengeluaran' ? 'Pengeluaran' : 'Pemasukan',
-      category: cellStr_(r[3] || 'Umum'),
-      description: cellStr_(r[4]),
-      partner: cellStr_(r[5]),
-      amount: money_(r[6]),
-      method: cellStr_(r[7]),
-      reference: cellStr_(r[8])
+      category: cellStr_(r[3] || 'Umum'), description: cellStr_(r[4]), partner: cellStr_(r[5]),
+      amount: money_(r[6]), method: cellStr_(r[7]), reference: cellStr_(r[8]),
+      divisionId: cellStr_(r[9]).trim() || undefined,
+      proofUrl: cellStr_(r[10]).trim() || undefined,
+      recordedBy: cellStr_(r[11]).trim() || undefined
     };
   }).reverse();
 
   var invMap = {};
   invoices.forEach(function(i) { invMap[i.no] = i; });
-  var archive = [];
+  var allArchive = [];
 
   archiveRows.forEach(function(r, idx) {
     var type = String(r[1] || '').toUpperCase() === 'INVOICE' ? 'INVOICE' : 'QUOTATION';
     var num = cellStr_(r[2]);
     if (type === 'QUOTATION' && qtnMap[num]) {
       var q = qtnMap[num];
-      archive.push({
-        id: 'ARC-' + idx + '-' + num,
-        date: cellDateTimeStr_(r[0]),
-        type: 'QUOTATION',
-        number: num,
-        company: q.company,
-        createdBy: cellStr_(r[6] || 'RMC'),
-        versionLabel: 'FINAL',
+      allArchive.push({
+        id: 'ARC-' + idx + '-' + num, date: cellDateTimeStr_(r[0]), type: 'QUOTATION', number: num,
+        company: q.company, createdBy: cellStr_(r[6] || 'RMC'), versionLabel: 'FINAL',
         snapshot: {
           type: 'QUOTATION', no: q.no, company: q.company, pic: q.pic,
           address: q.address, email: q.email, date: q.date, validUntil: q.validUntil,
-          subtotal: q.subtotal, discount: q.discount,
-          taxLabel: q.taxLabel, taxRate: q.taxRate, taxAmount: q.taxAmount,
+          subtotal: q.subtotal, discount: q.discount, taxLabel: q.taxLabel, taxRate: q.taxRate, taxAmount: q.taxAmount,
           total: q.total, notes: q.notes,
           items: (qtnLinesMap[num] || []).sort(function(a, b) { return a.order - b.order; })
         }
       });
     } else if (type === 'INVOICE' && invMap[num]) {
       var inv = invMap[num];
-      archive.push({
-        id: 'ARC-' + idx + '-' + num,
-        date: cellDateTimeStr_(r[0]),
-        type: 'INVOICE',
-        number: num,
-        company: inv.company,
-        createdBy: cellStr_(r[6] || 'RMC'),
-        versionLabel: inv.status.toUpperCase(),
+      allArchive.push({
+        id: 'ARC-' + idx + '-' + num, date: cellDateTimeStr_(r[0]), type: 'INVOICE', number: num,
+        company: inv.company, createdBy: cellStr_(r[6] || 'RMC'), versionLabel: inv.status.toUpperCase(),
         snapshot: {
           type: 'INVOICE', no: inv.no, qtnNo: inv.qtnNo, company: inv.company, pic: inv.pic,
           address: inv.address, email: inv.email, phone: inv.phone, date: inv.date, dueDate: inv.dueDate,
-          subtotal: inv.subtotal, discount: inv.discount,
-          taxLabel: inv.taxLabel, taxRate: inv.taxRate, taxAmount: inv.taxAmount,
-          total: inv.total,
-          paid: inv.paid, due: inv.due, paymentStatus: inv.status, notes: inv.notes,
+          subtotal: inv.subtotal, discount: inv.discount, taxLabel: inv.taxLabel, taxRate: inv.taxRate, taxAmount: inv.taxAmount,
+          total: inv.total, paid: inv.paid, due: inv.due, paymentStatus: inv.status, notes: inv.notes,
           items: (invLinesMap[num] || []).sort(function(a, b) { return a.order - b.order; })
         }
       });
@@ -604,17 +709,16 @@ function buildAppData_(ss, user) {
   });
 
   var seenArc = {};
-  archive.forEach(function(a) { seenArc[a.type + ':' + a.number] = true; });
+  allArchive.forEach(function(a) { seenArc[a.type + ':' + a.number] = true; });
   quotations.forEach(function(q, i) {
     if (!seenArc['QUOTATION:' + q.no]) {
-      archive.push({
+      allArchive.push({
         id: 'QTN-ARC-' + i, date: q.date, type: 'QUOTATION', number: q.no,
         company: q.company, createdBy: 'RMC', versionLabel: 'FINAL',
         snapshot: {
           type: 'QUOTATION', no: q.no, company: q.company, pic: q.pic,
           address: q.address, email: q.email, date: q.date, validUntil: q.validUntil,
-          subtotal: q.subtotal, discount: q.discount,
-          taxLabel: q.taxLabel, taxRate: q.taxRate, taxAmount: q.taxAmount,
+          subtotal: q.subtotal, discount: q.discount, taxLabel: q.taxLabel, taxRate: q.taxRate, taxAmount: q.taxAmount,
           total: q.total, notes: q.notes,
           items: (qtnLinesMap[q.no] || []).sort(function(a, b) { return a.order - b.order; })
         }
@@ -623,54 +727,177 @@ function buildAppData_(ss, user) {
   });
   invoices.forEach(function(inv, i) {
     if (!seenArc['INVOICE:' + inv.no]) {
-      archive.push({
+      allArchive.push({
         id: 'INV-ARC-' + i, date: inv.date, type: 'INVOICE', number: inv.no,
         company: inv.company, createdBy: 'RMC', versionLabel: inv.status.toUpperCase(),
         snapshot: {
           type: 'INVOICE', no: inv.no, qtnNo: inv.qtnNo, company: inv.company, pic: inv.pic,
           address: inv.address, email: inv.email, phone: inv.phone, date: inv.date, dueDate: inv.dueDate,
-          subtotal: inv.subtotal, discount: inv.discount,
-          taxLabel: inv.taxLabel, taxRate: inv.taxRate, taxAmount: inv.taxAmount,
-          total: inv.total,
-          paid: inv.paid, due: inv.due, paymentStatus: inv.status, notes: inv.notes,
+          subtotal: inv.subtotal, discount: inv.discount, taxLabel: inv.taxLabel, taxRate: inv.taxRate, taxAmount: inv.taxAmount,
+          total: inv.total, paid: inv.paid, due: inv.due, paymentStatus: inv.status, notes: inv.notes,
           items: (invLinesMap[inv.no] || []).sort(function(a, b) { return a.order - b.order; })
         }
       });
     }
   });
+  allArchive.reverse();
 
-  archive.reverse();
+  var divisions = divRows.map(function(r) {
+    return {
+      id: cellStr_(r[0]).trim(), name: cellStr_(r[1]).trim(), code: cellStr_(r[2]).trim(),
+      description: cellStr_(r[3]).trim(),
+      status: String(r[4] || 'Aktif').trim() === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+      headUserId: cellStr_(r[5]).trim()
+    };
+  });
 
-  var income = transactions.filter(function(t) { return t.type === 'Pemasukan'; })
-    .reduce(function(s, t) { return s + t.amount; }, 0);
-  var expense = transactions.filter(function(t) { return t.type === 'Pengeluaran'; })
-    .reduce(function(s, t) { return s + t.amount; }, 0);
+  var allPengurus = pengurusRows.map(function(r) {
+    return {
+      id: cellStr_(r[0]).trim(), name: cellStr_(r[1]).trim(), position: cellStr_(r[2]).trim(),
+      divisionId: cellStr_(r[3]).trim(), contact: cellStr_(r[4]).trim(), period: cellStr_(r[5]).trim(),
+      status: String(r[6] || 'Aktif').trim() === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+      notes: cellStr_(r[7]).trim()
+    };
+  }).reverse();
+
+  var allPrograms = programRows.map(function(r) {
+    return {
+      id: cellStr_(r[0]).trim(), divisionId: cellStr_(r[1]).trim(), name: cellStr_(r[2]).trim(),
+      pic: cellStr_(r[3]).trim(), startDate: cellStr_(r[4]), endDate: cellStr_(r[5]),
+      status: cellStr_(r[6] || 'Direncanakan'), budget: money_(r[7]),
+      progress: Math.max(0, Math.min(100, Number(r[8]) || 0)), description: cellStr_(r[9]).trim()
+    };
+  }).reverse();
+
+  var allFundRequests = reqRows.map(function(r) {
+    return {
+      id: cellStr_(r[0]).trim(), divisionId: cellStr_(r[1]).trim(), programId: cellStr_(r[2]).trim(),
+      title: cellStr_(r[3]).trim(), amount: money_(r[4]), requestDate: cellStr_(r[5]),
+      requestedBy: cellStr_(r[6]).trim(), status: cellStr_(r[7] || 'Menunggu'),
+      processedBy: cellStr_(r[8]).trim(), processedAt: cellDateTimeStr_(r[9]),
+      notes: cellStr_(r[10]).trim(), disbursementProof: cellStr_(r[11]).trim()
+    };
+  }).reverse();
+
+  var allBudgets = budgetRows.map(function(r) {
+    return {
+      id: cellStr_(r[0]).trim(), divisionId: cellStr_(r[1]).trim(), period: cellStr_(r[2]).trim(),
+      allocated: money_(r[3]), spent: money_(r[4]), notes: cellStr_(r[5]).trim()
+    };
+  });
+
+  var allLetters = letterRows.map(function(r) {
+    return {
+      no: cellStr_(r[0]).trim(), kind: cellStr_(r[1] || 'Surat Keluar'), subject: cellStr_(r[2]).trim(),
+      recipient: cellStr_(r[3]).trim(), date: cellStr_(r[4]), fileUrl: cellStr_(r[5]).trim(),
+      status: cellStr_(r[6] || 'Draft'), createdBy: cellStr_(r[7]).trim(), divisionId: cellStr_(r[8]).trim()
+    };
+  }).reverse();
+
+  var allAgendas = agendaRows.map(function(r) {
+    return {
+      id: cellStr_(r[0]).trim(), title: cellStr_(r[1]).trim(), date: cellStr_(r[2]),
+      timePlace: cellStr_(r[3]).trim(), participants: cellStr_(r[4]).trim(),
+      status: cellStr_(r[5] || 'Terjadwal'), minutes: cellStr_(r[6]).trim(), createdBy: cellStr_(r[7]).trim()
+    };
+  }).reverse();
+
+  var allTasks = taskRows.map(function(r) {
+    return {
+      id: cellStr_(r[0]).trim(), divisionId: cellStr_(r[1]).trim(), programId: cellStr_(r[2]).trim(),
+      title: cellStr_(r[3]).trim(), assignee: cellStr_(r[4]).trim(), deadline: cellStr_(r[5]),
+      priority: cellStr_(r[6] || 'Sedang'), status: cellStr_(r[7] || 'Todo'), notes: cellStr_(r[8]).trim()
+    };
+  }).reverse();
+
+  var allAuditLogs = auditRows.map(function(r) {
+    return {
+      timestamp: cellDateTimeStr_(r[0]), userId: cellStr_(r[1]).trim(), role: cellStr_(r[2]).trim(),
+      divisionId: cellStr_(r[3]).trim(), action: cellStr_(r[4]).trim(), target: cellStr_(r[5]).trim(), detail: cellStr_(r[6]).trim()
+    };
+  }).reverse().slice(0, 300);
+
+  if (user.role === 'Ketua Divisi') {
+    var divId = String(user.divisionId || '').trim() || '__UNASSIGNED__';
+    var divTrx = allTransactions.filter(function(t) { return (t.divisionId || '').trim() === divId; }).slice(0, 100);
+    var divInc = divTrx.filter(function(t) { return t.type === 'Pemasukan'; }).reduce(function(s, t) { return s + t.amount; }, 0);
+    var divExp = divTrx.filter(function(t) { return t.type === 'Pengeluaran'; }).reduce(function(s, t) { return s + t.amount; }, 0);
+    return {
+      ok: true, user: user, mitra: [], services: [], quotations: [], invoices: [],
+      transactions: divTrx, archive: [],
+      divisions: divisions.filter(function(d) { return d.id === divId; }),
+      pengurus: allPengurus.filter(function(p) { return p.divisionId === divId; }),
+      programs: allPrograms.filter(function(p) { return p.divisionId === divId; }),
+      fundRequests: allFundRequests.filter(function(f) { return f.divisionId === divId; }),
+      divisionBudgets: allBudgets.filter(function(b) { return b.divisionId === divId; }),
+      letters: allLetters.filter(function(l) { return l.divisionId === divId; }),
+      agendas: [],
+      tasks: allTasks.filter(function(t) { return t.divisionId === divId; }),
+      auditLogs: [],
+      stats: {
+        quotationCount: 0, invoiceCount: 0, quotationValue: 0, invoiceValue: 0,
+        unpaidInvoiceCount: 0, outstandingDue: 0, income: divInc, expense: divExp, balance: divInc - divExp
+      }
+    };
+  }
+
+  if (user.role === 'Sekretaris') {
+    return {
+      ok: true, user: user, mitra: mitra, services: services, quotations: quotations, invoices: invoices,
+      transactions: [], archive: allArchive, divisions: divisions, pengurus: allPengurus,
+      programs: [], fundRequests: [], divisionBudgets: [], letters: allLetters, agendas: allAgendas, tasks: [], auditLogs: [],
+      stats: {
+        quotationCount: quotations.length, invoiceCount: invoices.length,
+        quotationValue: quotations.reduce(function(s, q) { return s + q.total; }, 0),
+        invoiceValue: invoices.reduce(function(s, i) { return s + i.total; }, 0),
+        unpaidInvoiceCount: invoices.filter(function(i) { return i.due > 0; }).length,
+        outstandingDue: invoices.reduce(function(s, i) { return s + i.due; }, 0),
+        income: 0, expense: 0, balance: 0
+      }
+    };
+  }
+
+  if (user.role === 'Bendahara') {
+    var bIncome = allTransactions.filter(function(t) { return t.type === 'Pemasukan'; }).reduce(function(s, t) { return s + t.amount; }, 0);
+    var bExpense = allTransactions.filter(function(t) { return t.type === 'Pengeluaran'; }).reduce(function(s, t) { return s + t.amount; }, 0);
+    return {
+      ok: true, user: user, mitra: mitra, services: [], quotations: [], invoices: invoices,
+      transactions: allTransactions.slice(0, 100),
+      archive: allArchive.filter(function(a) { return a.type === 'INVOICE'; }),
+      divisions: divisions, pengurus: [], programs: allPrograms,
+      fundRequests: allFundRequests, divisionBudgets: allBudgets, letters: [], agendas: [], tasks: [], auditLogs: [],
+      stats: {
+        quotationCount: 0, invoiceCount: invoices.length, quotationValue: 0,
+        invoiceValue: invoices.reduce(function(s, i) { return s + i.total; }, 0),
+        unpaidInvoiceCount: invoices.filter(function(i) { return i.due > 0; }).length,
+        outstandingDue: invoices.reduce(function(s, i) { return s + i.due; }, 0),
+        income: bIncome, expense: bExpense, balance: bIncome - bExpense
+      }
+    };
+  }
+
+  var income = allTransactions.filter(function(t) { return t.type === 'Pemasukan'; }).reduce(function(s, t) { return s + t.amount; }, 0);
+  var expense = allTransactions.filter(function(t) { return t.type === 'Pengeluaran'; }).reduce(function(s, t) { return s + t.amount; }, 0);
 
   return {
-    ok: true,
-    user: user,
-    mitra: mitra,
-    services: services,
-    quotations: quotations,
-    invoices: invoices,
-    transactions: transactions,
-    archive: archive,
+    ok: true, user: user, mitra: mitra, services: services, quotations: quotations, invoices: invoices,
+    transactions: allTransactions.slice(0, 100), archive: allArchive,
+    divisions: divisions, pengurus: allPengurus, programs: allPrograms,
+    fundRequests: allFundRequests, divisionBudgets: allBudgets,
+    letters: allLetters, agendas: allAgendas, tasks: allTasks, auditLogs: allAuditLogs,
     stats: {
-      quotationCount: quotations.length,
-      invoiceCount: invoices.length,
+      quotationCount: quotations.length, invoiceCount: invoices.length,
       quotationValue: quotations.reduce(function(s, q) { return s + q.total; }, 0),
       invoiceValue: invoices.reduce(function(s, i) { return s + i.total; }, 0),
       unpaidInvoiceCount: invoices.filter(function(i) { return i.due > 0; }).length,
       outstandingDue: invoices.reduce(function(s, i) { return s + i.due; }, 0),
-      income: income,
-      expense: expense,
-      balance: income - expense
+      income: income, expense: expense, balance: income - expense
     }
   };
 }
 
 function createMitra_(ss, actor, payload) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk menambah data klien.');
+  if (MITRA_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk menambah data klien.');
   var rows = getRows_(ss, 'Database Mitra');
   var maxNum = rows.reduce(function(m, r) {
     var match = String(r[0] || '').match(/(?:MTR|KLN)-(\\d+)/i);
@@ -679,15 +906,10 @@ function createMitra_(ss, actor, payload) {
   }, rows.length);
   var id = 'KLN-' + ('000' + (maxNum + 1)).slice(-3);
   var item = {
-    id: id,
-    name: String(payload.name || '').trim(),
-    legalName: String(payload.legalName || '').trim(),
-    address: String(payload.address || '').trim(),
-    directorName: String(payload.directorName || '').trim(),
-    pic: String(payload.pic || '').trim(),
-    email: String(payload.email || '').trim(),
-    phone: String(payload.phone || '').trim(),
-    commHistory: String(payload.commHistory || '').trim(),
+    id: id, name: String(payload.name || '').trim(), legalName: String(payload.legalName || '').trim(),
+    address: String(payload.address || '').trim(), directorName: String(payload.directorName || '').trim(),
+    pic: String(payload.pic || '').trim(), email: String(payload.email || '').trim(),
+    phone: String(payload.phone || '').trim(), commHistory: String(payload.commHistory || '').trim(),
     cooperationStatus: String(payload.cooperationStatus || 'Prospek')
   };
   ss.getSheetByName('Database Mitra').appendRow([
@@ -699,22 +921,16 @@ function createMitra_(ss, actor, payload) {
 }
 
 function updateMitra_(ss, actor, id, payload) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
+  if (MITRA_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk mengubah data klien.');
   var sheet = ss.getSheetByName('Database Mitra');
   var rows = getRows_(ss, 'Database Mitra');
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][0] || '') === id) {
       sheet.getRange(i + 2, 1, 1, 10).setValues([[
-        id,
-        String(payload.name || '').trim(),
-        String(payload.address || '').trim(),
-        String(payload.pic || '').trim(),
-        String(payload.email || '').trim(),
-        String(payload.phone || '').trim(),
-        String(payload.legalName || '').trim(),
-        String(payload.directorName || '').trim(),
-        String(payload.commHistory || '').trim(),
-        String(payload.cooperationStatus || 'Prospek')
+        id, String(payload.name || '').trim(), String(payload.address || '').trim(),
+        String(payload.pic || '').trim(), String(payload.email || '').trim(), String(payload.phone || '').trim(),
+        String(payload.legalName || '').trim(), String(payload.directorName || '').trim(),
+        String(payload.commHistory || '').trim(), String(payload.cooperationStatus || 'Prospek')
       ]]);
       return;
     }
@@ -723,7 +939,7 @@ function updateMitra_(ss, actor, id, payload) {
 }
 
 function createService_(ss, actor, payload) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk menambah layanan.');
+  if (SERVICE_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk menambah layanan.');
   var code = String(payload.code || '').trim().toUpperCase();
   var name = String(payload.name || '').trim();
   var unit = String(payload.unit || '').trim() || 'Per Paket';
@@ -732,15 +948,13 @@ function createService_(ss, actor, payload) {
   if (!name) throw new Error('Nama layanan wajib diisi.');
   var rows = getRows_(ss, 'Database Layanan');
   for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i][0] || '').trim().toUpperCase() === code) {
-      throw new Error('Kode layanan sudah terdaftar.');
-    }
+    if (String(rows[i][0] || '').trim().toUpperCase() === code) throw new Error('Kode layanan sudah terdaftar.');
   }
   ss.getSheetByName('Database Layanan').appendRow([code, name, unit, price, String(payload.note || '').trim()]);
 }
 
 function updateService_(ss, actor, code, payload) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
+  if (SERVICE_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
   var normalized = code.trim().toUpperCase();
   var name = String(payload.name || '').trim();
   var unit = String(payload.unit || '').trim() || 'Per Paket';
@@ -758,7 +972,7 @@ function updateService_(ss, actor, code, payload) {
 }
 
 function deleteService_(ss, actor, code) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
+  if (SERVICE_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
   var normalized = code.trim().toUpperCase();
   var sheet = ss.getSheetByName('Database Layanan');
   var rows = getRows_(ss, 'Database Layanan');
@@ -785,7 +999,7 @@ function generateDocNumber_(prefix, existingNumbers) {
 }
 
 function saveQuotation_(ss, actor, payload) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk membuat quotation.');
+  if (QUOTATION_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk membuat quotation.');
   var mitraRows = getRows_(ss, 'Database Mitra');
   var qtnRows = getRows_(ss, 'Quotation Register');
   var partner = null;
@@ -846,14 +1060,14 @@ function saveQuotation_(ss, actor, payload) {
   var lineSheet = ss.getSheetByName('Quotation Lines');
   lineSheet.getRange(lineSheet.getLastRow() + 1, 1, lineRows.length, 9).setValues(lineRows);
   ss.getSheetByName('Document Archive').appendRow([nowDateTime_(), 'QUOTATION', no, cellStr_(partner[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
+  appendAudit_(ss, actor, 'CREATE_QUOTATION', no, cellStr_(partner[1]) + ' · Rp ' + total);
   return { ok: true, no: no, subtotal: subtotal, discount: totalDiscount, tax: taxAmount, total: total };
 }
 
 function updateQuotation_(ss, actor, originalNo, payload) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk mengubah quotation.');
+  if (QUOTATION_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk mengubah quotation.');
   var origTrim = String(originalNo || '').trim();
   if (!origTrim) throw new Error('Nomor quotation asal tidak valid.');
-
   var mitraRows = getRows_(ss, 'Database Mitra');
   var qtnSheet = ss.getSheetByName('Quotation Register');
   var qtnRows = getRows_(ss, 'Quotation Register');
@@ -863,13 +1077,11 @@ function updateQuotation_(ss, actor, originalNo, payload) {
     if (String(qtnRows[qi][0] || '').trim() === origTrim) { qtnIdx = qi; break; }
   }
   if (qtnIdx < 0) throw new Error('Quotation ' + origTrim + ' tidak ditemukan.');
-
   var partner = null;
   for (var pi = 0; pi < mitraRows.length; pi++) {
     if (String(mitraRows[pi][0] || '') === String(payload.partnerId || '')) { partner = mitraRows[pi]; break; }
   }
   if (!partner) throw new Error('Data klien tidak ditemukan.');
-
   var items = payload.items || [];
   if (!items.length) throw new Error('Isi minimal satu layanan.');
 
@@ -938,22 +1150,21 @@ function updateQuotation_(ss, actor, originalNo, payload) {
   if (!updatedArc) {
     arcSheet.appendRow([nowDateTime_(), 'QUOTATION', newNo, cellStr_(partner[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
   }
-
   if (newNo !== origTrim) {
     var invSheet = ss.getSheetByName('Invoice Register');
     var invRows = getRows_(ss, 'Invoice Register');
     for (var ii = 0; ii < invRows.length; ii++) {
-      if (String(invRows[ii][1] || '').trim() === origTrim) {
-        invSheet.getRange(ii + 2, 2).setValue(newNo);
-      }
+      if (String(invRows[ii][1] || '').trim() === origTrim) invSheet.getRange(ii + 2, 2).setValue(newNo);
     }
   }
-
   return { ok: true, no: newNo, subtotal: subtotal, discount: totalDiscount, tax: taxAmount, total: total };
 }
 
 function saveInvoice_(ss, actor, payload) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk membuat invoice.');
+  if (INVOICE_CREATE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk membuat invoice.');
+  if (actor.role === 'Sekretaris' && money_(payload.paid || 0) > 0) {
+    throw new Error('Akses ditolak: Sekretaris hanya membuat draft invoice tanpa mengonfirmasi pembayaran.');
+  }
   var qtnRows = getRows_(ss, 'Quotation Register');
   var qtnLineRows = getRows_(ss, 'Quotation Lines');
   var invRows = getRows_(ss, 'Invoice Register');
@@ -972,7 +1183,6 @@ function saveInvoice_(ss, actor, payload) {
   var paid = Math.max(0, Math.min(total, money_(payload.paid || 0)));
   var due = Math.max(0, total - paid);
   var paymentStatus = due === 0 ? 'Lunas' : paid > 0 ? 'Dibayar Sebagian' : 'Belum Dibayar';
-
   var taxLabel = cellStr_(q[17]).trim();
   var taxRate = Number(q[18]) || 0;
   var taxAmount = money_(q[19]);
@@ -999,7 +1209,9 @@ function saveInvoice_(ss, actor, payload) {
 }
 
 function updateInvoicePayment_(ss, actor, no, paid, dueDate) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk memperbarui pembayaran.');
+  if (INVOICE_PAYMENT_ROLES.indexOf(actor.role) < 0) {
+    throw new Error('Akses ditolak: Hanya Bendahara atau Management yang dapat memverifikasi pembayaran.');
+  }
   var sheet = ss.getSheetByName('Invoice Register');
   var rows = getRows_(ss, 'Invoice Register');
   for (var i = 0; i < rows.length; i++) {
@@ -1013,6 +1225,7 @@ function updateInvoicePayment_(ss, actor, no, paid, dueDate) {
       if (typeof dueDate === 'string' && dueDate.trim()) {
         sheet.getRange(i + 2, 7).setValue(dueDate.trim());
       }
+      appendAudit_(ss, actor, 'UPDATE_INVOICE_PAYMENT', no, 'Dibayar Rp ' + newPaid + ' · ' + status);
       return { ok: true, due: due, status: status };
     }
   }
@@ -1029,8 +1242,31 @@ function recordTransaction_(ss, actor, payload) {
     id, String(payload.date || todayYmd_()), String(payload.type || 'Pemasukan'),
     String(payload.category || '').trim() || 'Umum', desc,
     String(payload.partner || '').trim(), amt,
-    String(payload.method || '').trim(), String(payload.reference || '').trim()
+    String(payload.method || '').trim(), String(payload.reference || '').trim(),
+    String(payload.divisionId || '').trim(), String(payload.proofUrl || '').trim(), actor.userId
   ]);
+  appendAudit_(ss, actor, 'CREATE_TRANSACTION', id, String(payload.type || 'Pemasukan') + ' Rp ' + amt);
+  return { ok: true, id: id };
+}
+
+function submitDivisionExpenseProof_(ss, actor, payload) {
+  if (actor.role !== 'Ketua Divisi' && actor.role !== 'Management') {
+    throw new Error('Akses ditolak untuk mengunggah bukti pengeluaran divisi.');
+  }
+  var divId = String(actor.divisionId || '').trim();
+  if (actor.role === 'Ketua Divisi' && !divId) throw new Error('Akun Ketua Divisi belum terhubung ke divisi RMC.');
+  var amt = money_(payload.amount);
+  var desc = String(payload.description || '').trim();
+  var proof = String(payload.proofUrl || '').trim();
+  if (!desc || amt <= 0 || !proof) throw new Error('Lengkapi keterangan, nominal, dan link/referensi bukti pengeluaran.');
+  var id = 'BKT-' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd-HHmmss');
+  ss.getSheetByName('Transaksi Keuangan').appendRow([
+    id, String(payload.date || todayYmd_()), 'Pengeluaran',
+    String(payload.category || '').trim() || 'Pengeluaran Divisi', desc,
+    divId || 'RMC', amt, 'Bukti Divisi', String(payload.reference || '').trim(),
+    divId, proof, actor.userId
+  ]);
+  appendAudit_(ss, actor, 'UPLOAD_EXPENSE_PROOF', id, divId + ' · Rp ' + amt + ' · ' + desc);
   return { ok: true, id: id };
 }
 
@@ -1043,12 +1279,16 @@ function updateTransaction_(ss, actor, id, payload) {
   var rows = getRows_(ss, 'Transaksi Keuangan');
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][0] || '').trim() === id) {
-      sheet.getRange(i + 2, 1, 1, 9).setValues([[
+      sheet.getRange(i + 2, 1, 1, 12).setValues([[
         id, String(payload.date || todayYmd_()), String(payload.type || 'Pemasukan'),
         String(payload.category || '').trim() || 'Umum', desc,
         String(payload.partner || '').trim(), amt,
-        String(payload.method || '').trim(), String(payload.reference || '').trim()
+        String(payload.method || '').trim(), String(payload.reference || '').trim(),
+        payload.divisionId !== undefined ? String(payload.divisionId).trim() : String(rows[i][9] || ''),
+        payload.proofUrl !== undefined ? String(payload.proofUrl).trim() : String(rows[i][10] || ''),
+        String(rows[i][11] || '') || actor.userId
       ]]);
+      appendAudit_(ss, actor, 'UPDATE_TRANSACTION', id, String(payload.type || '') + ' Rp ' + amt);
       return;
     }
   }
@@ -1067,6 +1307,7 @@ function deleteTransaction_(ss, actor, id) {
     }
   }
   if (!deleted) throw new Error('Transaksi ' + id + ' tidak ditemukan.');
+  appendAudit_(ss, actor, 'DELETE_TRANSACTION', id, 'Transaksi dihapus');
 }
 
 function deleteByColMatch_(ss, sheetName, colIdx, matchVal, extraColIdx, extraMatchVal) {
@@ -1087,7 +1328,7 @@ function deleteByColMatch_(ss, sheetName, colIdx, matchVal, extraColIdx, extraMa
 }
 
 function deleteQuotation_(ss, actor, qtnNo) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
+  if (QUOTATION_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
   var invRows = getRows_(ss, 'Invoice Register');
   for (var i = 0; i < invRows.length; i++) {
     if (String(invRows[i][1] || '').trim() === qtnNo) {
@@ -1101,10 +1342,342 @@ function deleteQuotation_(ss, actor, qtnNo) {
 }
 
 function deleteInvoice_(ss, actor, invNo) {
-  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
+  if (INVOICE_CREATE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
   var removed = deleteByColMatch_(ss, 'Invoice Register', 0, invNo);
   if (!removed) throw new Error('Invoice ' + invNo + ' tidak ditemukan.');
   deleteByColMatch_(ss, 'Invoice Lines', 0, invNo);
   deleteByColMatch_(ss, 'Document Archive', 2, invNo, 1, 'INVOICE');
+}
+
+function resolveScopeDiv_(actor, reqDivId) {
+  if (actor.role === 'Ketua Divisi') {
+    var d = String(actor.divisionId || '').trim();
+    if (!d) throw new Error('Akun Ketua Divisi belum dihubungkan ke divisi RMC.');
+    if (reqDivId && String(reqDivId).trim() !== d) throw new Error('Akses ditolak: Data milik divisi lain.');
+    return d;
+  }
+  var clean = String(reqDivId || '').trim();
+  if (!clean) throw new Error('Pilih divisi RMC terlebih dahulu.');
+  return clean;
+}
+
+function saveDivision_(ss, actor, payload) {
+  if (actor.role !== 'Management') throw new Error('Akses ditolak.');
+  var id = String(payload.id || '').trim().toUpperCase();
+  var name = String(payload.name || '').trim();
+  if (!id || !name) throw new Error('ID dan nama divisi wajib diisi.');
+  var sheet = ss.getSheetByName('Divisions');
+  var rows = getRows_(ss, 'Divisions');
+  var vals = [id, name, String(payload.code || id).trim().toUpperCase(), String(payload.description || '').trim(), String(payload.status || 'Aktif') === 'Nonaktif' ? 'Nonaktif' : 'Aktif', String(payload.headUserId || '').trim()];
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim().toUpperCase() === id) {
+      sheet.getRange(i + 2, 1, 1, 6).setValues([vals]);
+      appendAudit_(ss, actor, 'UPDATE_DIVISION', id, name);
+      return;
+    }
+  }
+  sheet.appendRow(vals);
+  appendAudit_(ss, actor, 'CREATE_DIVISION', id, name);
+}
+
+function savePengurus_(ss, actor, payload) {
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris' && actor.role !== 'Ketua Divisi') throw new Error('Akses ditolak.');
+  var divId = actor.role === 'Ketua Divisi' ? resolveScopeDiv_(actor, payload.divisionId) : (String(payload.divisionId || '').trim() || 'UMUM');
+  var name = String(payload.name || '').trim();
+  var position = String(payload.position || '').trim();
+  if (!name || !position) throw new Error('Nama dan jabatan wajib diisi.');
+  var sheet = ss.getSheetByName('Pengurus');
+  var rows = getRows_(ss, 'Pengurus');
+  var existingId = String(payload.id || '').trim();
+  var idx = -1;
+  for (var i = 0; i < rows.length; i++) {
+    if (existingId && String(rows[i][0] || '').trim() === existingId) { idx = i; break; }
+  }
+  if (idx >= 0 && actor.role === 'Ketua Divisi' && String(rows[idx][3] || '').trim() !== actor.divisionId) {
+    throw new Error('Akses ditolak: Anggota divisi lain.');
+  }
+  var maxNum = rows.reduce(function(m, r) {
+    var match = String(r[0] || '').match(/PGR-(\\d+)/i);
+    var num = match ? Number(match[1]) : 0;
+    return isFinite(num) && num > m ? num : m;
+  }, rows.length);
+  var id = existingId || ('PGR-' + ('000' + (maxNum + 1)).slice(-3));
+  var status = String(payload.status || 'Aktif') === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+  var vals = [id, name, position, divId, String(payload.contact || '').trim(), String(payload.period || '2026').trim(), status, String(payload.notes || '').trim()];
+  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 8).setValues([vals]);
+  else sheet.appendRow(vals);
+  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_PENGURUS' : 'CREATE_PENGURUS', id, name + ' · ' + position);
+  return { ok: true, id: id, name: name, position: position, divisionId: divId, contact: vals[4], period: vals[5], status: status, notes: vals[7] };
+}
+
+function deletePengurus_(ss, actor, id) {
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris' && actor.role !== 'Ketua Divisi') throw new Error('Akses ditolak.');
+  var rows = getRows_(ss, 'Pengurus');
+  var sheet = ss.getSheetByName('Pengurus');
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === id) {
+      if (actor.role === 'Ketua Divisi' && String(rows[i][3] || '').trim() !== actor.divisionId) throw new Error('Akses ditolak.');
+      sheet.deleteRow(i + 2);
+      appendAudit_(ss, actor, 'DELETE_PENGURUS', id, String(rows[i][1] || ''));
+      return;
+    }
+  }
+  throw new Error('Data pengurus tidak ditemukan.');
+}
+
+function saveProgram_(ss, actor, payload) {
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') throw new Error('Akses ditolak.');
+  var divId = resolveScopeDiv_(actor, payload.divisionId);
+  var name = String(payload.name || '').trim();
+  if (!name) throw new Error('Nama program wajib diisi.');
+  var sheet = ss.getSheetByName('Program Kegiatan');
+  var rows = getRows_(ss, 'Program Kegiatan');
+  var existingId = String(payload.id || '').trim();
+  var idx = -1;
+  for (var i = 0; i < rows.length; i++) {
+    if (existingId && String(rows[i][0] || '').trim() === existingId) { idx = i; break; }
+  }
+  if (idx >= 0 && actor.role === 'Ketua Divisi' && String(rows[idx][1] || '').trim() !== actor.divisionId) {
+    throw new Error('Akses ditolak: Program divisi lain.');
+  }
+  var maxNum = rows.reduce(function(m, r) {
+    var match = String(r[0] || '').match(/PRG-(\\d+)/i);
+    var num = match ? Number(match[1]) : 0;
+    return isFinite(num) && num > m ? num : m;
+  }, rows.length);
+  var id = existingId || ('PRG-' + ('000' + (maxNum + 1)).slice(-3));
+  var budget = Math.max(0, money_(payload.budget));
+  var progress = Math.max(0, Math.min(100, Math.round(Number(payload.progress) || 0)));
+  var status = String(payload.status || 'Direncanakan');
+  var vals = [id, divId, name, String(payload.pic || '').trim() || actor.name, String(payload.startDate || todayYmd_()), String(payload.endDate || todayYmd_()), status, budget, progress, String(payload.description || '').trim()];
+  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 10).setValues([vals]);
+  else sheet.appendRow(vals);
+  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_PROGRAM' : 'CREATE_PROGRAM', id, name + ' (' + divId + ')');
+  return { ok: true, id: id, divisionId: divId, name: name, pic: vals[3], startDate: vals[4], endDate: vals[5], status: status, budget: budget, progress: progress, description: vals[9] };
+}
+
+function deleteProgram_(ss, actor, id) {
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') throw new Error('Akses ditolak.');
+  var rows = getRows_(ss, 'Program Kegiatan');
+  var sheet = ss.getSheetByName('Program Kegiatan');
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === id) {
+      if (actor.role === 'Ketua Divisi' && String(rows[i][1] || '').trim() !== actor.divisionId) throw new Error('Akses ditolak.');
+      sheet.deleteRow(i + 2);
+      appendAudit_(ss, actor, 'DELETE_PROGRAM', id, String(rows[i][2] || ''));
+      return;
+    }
+  }
+  throw new Error('Program tidak ditemukan.');
+}
+
+function saveDivisionBudget_(ss, actor, payload) {
+  if (actor.role !== 'Management' && actor.role !== 'Bendahara') throw new Error('Akses ditolak.');
+  var divId = String(payload.divisionId || '').trim();
+  var period = String(payload.period || todayYmd_().slice(0, 4)).trim();
+  if (!divId) throw new Error('Pilih divisi RMC.');
+  var sheet = ss.getSheetByName('Anggaran Divisi');
+  var rows = getRows_(ss, 'Anggaran Divisi');
+  var idx = -1;
+  for (var i = 0; i < rows.length; i++) {
+    if ((payload.id && String(rows[i][0] || '').trim() === payload.id) || (String(rows[i][1] || '').trim() === divId && String(rows[i][2] || '').trim() === period)) {
+      idx = i; break;
+    }
+  }
+  var maxNum = rows.reduce(function(m, r) {
+    var match = String(r[0] || '').match(/ANG-(\\d+)/i);
+    var num = match ? Number(match[1]) : 0;
+    return isFinite(num) && num > m ? num : m;
+  }, rows.length);
+  var id = idx >= 0 ? String(rows[idx][0] || '') : (String(payload.id || '').trim() || ('ANG-' + ('000' + (maxNum + 1)).slice(-3)));
+  var allocated = Math.max(0, money_(payload.allocated));
+  var spent = payload.spent !== undefined ? Math.max(0, money_(payload.spent)) : (idx >= 0 ? money_(rows[idx][4]) : 0);
+  var vals = [id, divId, period, allocated, spent, String(payload.notes || '').trim()];
+  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 6).setValues([vals]);
+  else sheet.appendRow(vals);
+  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_BUDGET' : 'CREATE_BUDGET', divId + ' (' + period + ')', 'Pagu Rp ' + allocated);
+  return { ok: true, id: id, divisionId: divId, period: period, allocated: allocated, spent: spent, notes: vals[5] };
+}
+
+function submitFundRequest_(ss, actor, payload) {
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') throw new Error('Akses ditolak.');
+  var divId = resolveScopeDiv_(actor, payload.divisionId);
+  var title = String(payload.title || '').trim();
+  var amt = money_(payload.amount);
+  if (!title || amt <= 0) throw new Error('Isi judul pengajuan dan nominal dana yang valid.');
+  var rows = getRows_(ss, 'Pengajuan Dana');
+  var maxNum = rows.reduce(function(m, r) {
+    var match = String(r[0] || '').match(/REQ-(\\d+)/i);
+    var num = match ? Number(match[1]) : 0;
+    return isFinite(num) && num > m ? num : m;
+  }, rows.length);
+  var id = 'REQ-' + ('000' + (maxNum + 1)).slice(-3);
+  var reqDate = todayYmd_();
+  ss.getSheetByName('Pengajuan Dana').appendRow([id, divId, String(payload.programId || '').trim(), title, amt, reqDate, actor.userId, 'Menunggu', '', '', String(payload.notes || '').trim(), '']);
+  appendAudit_(ss, actor, 'SUBMIT_FUND_REQUEST', id, title + ' (' + divId + ') · Rp ' + amt);
+  return { ok: true, id: id, divisionId: divId, programId: String(payload.programId || '').trim(), title: title, amount: amt, requestDate: reqDate, requestedBy: actor.userId, status: 'Menunggu', processedBy: '', processedAt: '', notes: String(payload.notes || '').trim(), disbursementProof: '' };
+}
+
+function processFundRequest_(ss, actor, id, status, notes, disbursementProof) {
+  if (actor.role !== 'Management' && actor.role !== 'Bendahara') {
+    throw new Error('Akses ditolak: Hanya Management atau Bendahara yang dapat menyetujui pengajuan dana.');
+  }
+  var sheet = ss.getSheetByName('Pengajuan Dana');
+  var rows = getRows_(ss, 'Pengajuan Dana');
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === id) {
+      var requestedBy = String(rows[i][6] || '').trim();
+      if (requestedBy.toLowerCase() === actor.userId.toLowerCase() && actor.role !== 'Management') {
+        throw new Error('Akses ditolak: Anda tidak dapat menyetujui pengajuan dana sendiri.');
+      }
+      var prevStatus = String(rows[i][7] || 'Menunggu');
+      var nowStr = nowDateTime_();
+      var nextNotes = (typeof notes === 'string' && notes.trim()) ? notes.trim() : String(rows[i][10] || '');
+      var nextProof = typeof disbursementProof === 'string' ? disbursementProof.trim() : String(rows[i][11] || '');
+      sheet.getRange(i + 2, 8, 1, 5).setValues([[status, actor.userId, nowStr, nextNotes, nextProof]]);
+      if (status === 'Dicairkan' && prevStatus !== 'Dicairkan') {
+        var divId = String(rows[i][1] || '').trim();
+        var title = String(rows[i][3] || '').trim();
+        var amt = money_(rows[i][4]);
+        ss.getSheetByName('Transaksi Keuangan').appendRow([
+          'TRX-REQ-' + id, todayYmd_(), 'Pengeluaran', 'Pencairan Dana Divisi', title + ' (' + id + ')',
+          divId, amt, 'Transfer Bank', id, divId, nextProof, actor.userId
+        ]);
+        var bSheet = ss.getSheetByName('Anggaran Divisi');
+        var bRows = getRows_(ss, 'Anggaran Divisi');
+        var yr = todayYmd_().slice(0, 4);
+        for (var bi = 0; bi < bRows.length; bi++) {
+          if (String(bRows[bi][1] || '').trim() === divId && String(bRows[bi][2] || '').trim() === yr) {
+            bSheet.getRange(bi + 2, 5).setValue(money_(bRows[bi][4]) + amt);
+            break;
+          }
+        }
+      }
+      appendAudit_(ss, actor, 'FUND_REQUEST_' + status.toUpperCase(), id, String(rows[i][3] || '') + ' -> ' + status);
+      return;
+    }
+  }
+  throw new Error('Pengajuan tidak ditemukan.');
+}
+
+function saveLetter_(ss, actor, payload) {
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') throw new Error('Akses ditolak.');
+  var subject = String(payload.subject || '').trim();
+  var recipient = String(payload.recipient || '').trim();
+  if (!subject || !recipient) throw new Error('Perihal dan tujuan/mitra wajib diisi.');
+  var sheet = ss.getSheetByName('Surat Menyurat');
+  var rows = getRows_(ss, 'Surat Menyurat');
+  var date = String(payload.date || todayYmd_());
+  var year = date.slice(0, 4);
+  var origNo = String(payload.originalNo || '').trim();
+  var idx = -1;
+  for (var i = 0; i < rows.length; i++) {
+    if (origNo && String(rows[i][0] || '').trim() === origNo) { idx = i; break; }
+  }
+  var maxNum = rows.reduce(function(m, r) {
+    var match = String(r[0] || '').match(/\\/(\\d+)\\/\\d{4}$/);
+    var num = match ? Number(match[1]) : 0;
+    return isFinite(num) && num > m ? num : m;
+  }, rows.length);
+  var no = String(payload.no || '').trim() || origNo || ('SRT/RMC/' + ('000' + (maxNum + 1)).slice(-3) + '/' + year);
+  var vals = [no, String(payload.kind || 'Surat Keluar'), subject, recipient, date, String(payload.fileUrl || '').trim(), String(payload.status || 'Draft'), actor.userId, String(payload.divisionId || '').trim()];
+  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 9).setValues([vals]);
+  else sheet.appendRow(vals);
+  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_LETTER' : 'CREATE_LETTER', no, subject);
+  return { ok: true, no: no, kind: vals[1], subject: subject, recipient: recipient, date: date, fileUrl: vals[5], status: vals[6], createdBy: actor.userId, divisionId: vals[8] };
+}
+
+function deleteLetter_(ss, actor, no) {
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') throw new Error('Akses ditolak.');
+  if (!deleteByColMatch_(ss, 'Surat Menyurat', 0, no)) throw new Error('Surat tidak ditemukan.');
+  appendAudit_(ss, actor, 'DELETE_LETTER', no, 'Surat dihapus');
+}
+
+function saveAgenda_(ss, actor, payload) {
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') throw new Error('Akses ditolak.');
+  var title = String(payload.title || '').trim();
+  if (!title) throw new Error('Judul rapat wajib diisi.');
+  var sheet = ss.getSheetByName('Agenda Rapat');
+  var rows = getRows_(ss, 'Agenda Rapat');
+  var existingId = String(payload.id || '').trim();
+  var idx = -1;
+  for (var i = 0; i < rows.length; i++) {
+    if (existingId && String(rows[i][0] || '').trim() === existingId) { idx = i; break; }
+  }
+  var maxNum = rows.reduce(function(m, r) {
+    var match = String(r[0] || '').match(/AGD-(\\d+)/i);
+    var num = match ? Number(match[1]) : 0;
+    return isFinite(num) && num > m ? num : m;
+  }, rows.length);
+  var id = existingId || ('AGD-' + ('000' + (maxNum + 1)).slice(-3));
+  var vals = [id, title, String(payload.date || todayYmd_()), String(payload.timePlace || '').trim(), String(payload.participants || '').trim(), String(payload.status || 'Terjadwal'), String(payload.minutes || '').trim(), actor.userId];
+  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 8).setValues([vals]);
+  else sheet.appendRow(vals);
+  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_AGENDA' : 'CREATE_AGENDA', id, title);
+  return { ok: true, id: id, title: title, date: vals[2], timePlace: vals[3], participants: vals[4], status: vals[5], minutes: vals[6], createdBy: actor.userId };
+}
+
+function deleteAgenda_(ss, actor, id) {
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') throw new Error('Akses ditolak.');
+  if (!deleteByColMatch_(ss, 'Agenda Rapat', 0, id)) throw new Error('Agenda tidak ditemukan.');
+  appendAudit_(ss, actor, 'DELETE_AGENDA', id, 'Agenda dihapus');
+}
+
+function saveDivisionTask_(ss, actor, payload) {
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') throw new Error('Akses ditolak.');
+  var divId = resolveScopeDiv_(actor, payload.divisionId);
+  var title = String(payload.title || '').trim();
+  if (!title) throw new Error('Judul tugas wajib diisi.');
+  var sheet = ss.getSheetByName('Division Tasks');
+  var rows = getRows_(ss, 'Division Tasks');
+  var existingId = String(payload.id || '').trim();
+  var idx = -1;
+  for (var i = 0; i < rows.length; i++) {
+    if (existingId && String(rows[i][0] || '').trim() === existingId) { idx = i; break; }
+  }
+  if (idx >= 0 && actor.role === 'Ketua Divisi' && String(rows[idx][1] || '').trim() !== actor.divisionId) {
+    throw new Error('Akses ditolak: Tugas divisi lain.');
+  }
+  var maxNum = rows.reduce(function(m, r) {
+    var match = String(r[0] || '').match(/TSK-(\\d+)/i);
+    var num = match ? Number(match[1]) : 0;
+    return isFinite(num) && num > m ? num : m;
+  }, rows.length);
+  var id = existingId || ('TSK-' + ('000' + (maxNum + 1)).slice(-3));
+  var vals = [id, divId, String(payload.programId || '').trim(), title, String(payload.assignee || '').trim() || '-', String(payload.deadline || todayYmd_()), String(payload.priority || 'Sedang'), String(payload.status || 'Todo'), String(payload.notes || '').trim()];
+  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 9).setValues([vals]);
+  else sheet.appendRow(vals);
+  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_TASK' : 'CREATE_TASK', id, title);
+  return { ok: true, id: id, divisionId: divId, programId: vals[2], title: title, assignee: vals[4], deadline: vals[5], priority: vals[6], status: vals[7], notes: vals[8] };
+}
+
+function deleteDivisionTask_(ss, actor, id) {
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') throw new Error('Akses ditolak.');
+  var rows = getRows_(ss, 'Division Tasks');
+  var sheet = ss.getSheetByName('Division Tasks');
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === id) {
+      if (actor.role === 'Ketua Divisi' && String(rows[i][1] || '').trim() !== actor.divisionId) throw new Error('Akses ditolak.');
+      sheet.deleteRow(i + 2);
+      appendAudit_(ss, actor, 'DELETE_TASK', id, String(rows[i][3] || ''));
+      return;
+    }
+  }
+  throw new Error('Tugas tidak ditemukan.');
+}
+
+function listAuditLogs_(ss, actor, filterUserId) {
+  if (actor.role !== 'Management') throw new Error('Akses ditolak.');
+  var all = getRows_(ss, 'Audit Log').filter(function(r) { return String(r[0] || '').trim(); }).map(function(r) {
+    return {
+      timestamp: cellDateTimeStr_(r[0]), userId: cellStr_(r[1]).trim(), role: cellStr_(r[2]).trim(),
+      divisionId: cellStr_(r[3]).trim(), action: cellStr_(r[4]).trim(), target: cellStr_(r[5]).trim(), detail: cellStr_(r[6]).trim()
+    };
+  }).reverse();
+  if (filterUserId && String(filterUserId).trim()) {
+    var q = String(filterUserId).trim().toLowerCase();
+    return all.filter(function(l) { return l.userId.toLowerCase() === q; });
+  }
+  return all.slice(0, 300);
 }
 `;

@@ -1,15 +1,80 @@
-export type Role = 'Management' | 'Ketua Divisi' | 'Sekretaris' | 'Bendahara';
+export type Role = 'Management' | 'Sekretaris' | 'Bendahara' | 'Ketua Divisi';
 export type UserStatus = 'Aktif' | 'Nonaktif';
 export type DiscountType = 'nominal' | 'persen';
 export type TaxMode = 'add' | 'deduct';
 export type PaymentStatus = 'Lunas' | 'Dibayar Sebagian' | 'Belum Dibayar';
 export type TransactionType = 'Pemasukan' | 'Pengeluaran';
 
+export type NavTab =
+  | 'dashboard'
+  | 'quotations'
+  | 'invoices'
+  | 'finance'
+  | 'services'
+  | 'database'
+  | 'archive'
+  | 'divisions'
+  | 'pengurus'
+  | 'programs'
+  | 'budgets'
+  | 'correspondence'
+  | 'agendas'
+  | 'tasks'
+  | 'reports'
+  | 'audit'
+  | 'users';
+
 export const ROLES: Role[] = [
   'Management',
-  'Ketua Divisi',
   'Sekretaris',
   'Bendahara',
+  'Ketua Divisi',
+];
+
+export interface OfficialDivisionSeed {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+}
+
+export const RMC_DIVISIONS: OfficialDivisionSeed[] = [
+  {
+    id: 'DIV-01',
+    code: 'SPI',
+    name: 'Strategic Program & Innovation',
+    description: 'Perumusan strategi program unggulan, riset inisiatif, dan inovasi komunitas.',
+  },
+  {
+    id: 'DIV-02',
+    code: 'PAC',
+    name: 'Program & Community',
+    description: 'Penyelenggaraan event komunitas, kajian rutin, dan pembinaan anggota RMC.',
+  },
+  {
+    id: 'DIV-03',
+    code: 'MDP',
+    name: 'Media & Publikasi',
+    description: 'Produksi konten kreatif, dokumentasi acara, branding, dan manajemen media sosial.',
+  },
+  {
+    id: 'DIV-04',
+    code: 'BWE',
+    name: 'Business & Wealth Empowerment',
+    description: 'Pengembangan kemitraan komersial, sponsor, dan pemberdayaan ekonomi komunitas.',
+  },
+  {
+    id: 'DIV-05',
+    code: 'STD',
+    name: 'Studio & Tech Development',
+    description: 'Pengembangan game Roblox, aset 3D, scripting, sistem teknis, dan infrastruktur digital.',
+  },
+  {
+    id: 'DIV-06',
+    code: 'SNH',
+    name: 'Social & Humanity',
+    description: 'Aksi sosial, program kemanusiaan, penggalangan donasi, dan dakwah kemasyarakatan.',
+  },
 ];
 
 export const RMC_COMPANY = {
@@ -32,6 +97,8 @@ export interface SessionUser {
   userId: string;
   role: Role;
   name: string;
+  divisionId?: string;
+  divisionName?: string;
 }
 
 export interface UserSummary {
@@ -40,6 +107,9 @@ export interface UserSummary {
   status: UserStatus;
   created: string;
   name: string;
+  divisionId?: string;
+  divisionName?: string;
+  lastLogin?: string;
 }
 
 export type CooperationStatus = 'Prospek' | 'Negosiasi' | 'Aktif' | 'Nonaktif';
@@ -128,6 +198,9 @@ export interface TransactionRecord {
   amount: number;
   method: string;
   reference: string;
+  divisionId?: string;
+  proofUrl?: string;
+  recordedBy?: string;
 }
 
 export interface ArchivedDocumentSnapshot {
@@ -166,6 +239,120 @@ export interface DocumentArchiveEntry {
   snapshot: ArchivedDocumentSnapshot;
 }
 
+export interface DivisionRecord {
+  id: string;
+  name: string;
+  code: string;
+  description: string;
+  status: UserStatus;
+  headUserId: string;
+}
+
+export interface PengurusRecord {
+  id: string;
+  name: string;
+  position: string;
+  divisionId: string;
+  contact: string;
+  period: string;
+  status: UserStatus;
+  notes: string;
+}
+
+export type ProgramStatus = 'Direncanakan' | 'Berjalan' | 'Selesai' | 'Ditunda';
+
+export interface ProgramRecord {
+  id: string;
+  divisionId: string;
+  name: string;
+  pic: string;
+  startDate: string;
+  endDate: string;
+  status: ProgramStatus;
+  budget: number;
+  progress: number;
+  description: string;
+}
+
+export type FundRequestStatus = 'Menunggu' | 'Disetujui' | 'Ditolak' | 'Dicairkan';
+
+export interface FundRequestRecord {
+  id: string;
+  divisionId: string;
+  programId: string;
+  title: string;
+  amount: number;
+  requestDate: string;
+  requestedBy: string;
+  status: FundRequestStatus;
+  processedBy: string;
+  processedAt: string;
+  notes: string;
+  disbursementProof: string;
+}
+
+export interface DivisionBudgetRecord {
+  id: string;
+  divisionId: string;
+  period: string;
+  allocated: number;
+  spent: number;
+  notes: string;
+}
+
+export type LetterKind = 'Surat Keluar' | 'Surat Masuk' | 'MoU / Kerja Sama' | 'SK / Surat Tugas';
+export type LetterStatus = 'Draft' | 'Terkirim' | 'Disetujui' | 'Arsip';
+
+export interface LetterRecord {
+  no: string;
+  kind: LetterKind;
+  subject: string;
+  recipient: string;
+  date: string;
+  fileUrl: string;
+  status: LetterStatus;
+  createdBy: string;
+  divisionId: string;
+}
+
+export type AgendaStatus = 'Terjadwal' | 'Berlangsung' | 'Selesai' | 'Dibatalkan';
+
+export interface AgendaRecord {
+  id: string;
+  title: string;
+  date: string;
+  timePlace: string;
+  participants: string;
+  status: AgendaStatus;
+  minutes: string;
+  createdBy: string;
+}
+
+export type TaskPriority = 'Rendah' | 'Sedang' | 'Tinggi';
+export type TaskStatus = 'Todo' | 'Dikerjakan' | 'Review' | 'Selesai';
+
+export interface DivisionTaskRecord {
+  id: string;
+  divisionId: string;
+  programId: string;
+  title: string;
+  assignee: string;
+  deadline: string;
+  priority: TaskPriority;
+  status: TaskStatus;
+  notes: string;
+}
+
+export interface AuditLogRecord {
+  timestamp: string;
+  userId: string;
+  role: string;
+  divisionId: string;
+  action: string;
+  target: string;
+  detail: string;
+}
+
 export interface DashboardStats {
   quotationCount: number;
   invoiceCount: number;
@@ -187,4 +374,13 @@ export interface AppDataPayload {
   transactions: TransactionRecord[];
   archive: DocumentArchiveEntry[];
   stats: DashboardStats;
+  divisions?: DivisionRecord[];
+  pengurus?: PengurusRecord[];
+  programs?: ProgramRecord[];
+  fundRequests?: FundRequestRecord[];
+  divisionBudgets?: DivisionBudgetRecord[];
+  letters?: LetterRecord[];
+  agendas?: AgendaRecord[];
+  tasks?: DivisionTaskRecord[];
+  auditLogs?: AuditLogRecord[];
 }

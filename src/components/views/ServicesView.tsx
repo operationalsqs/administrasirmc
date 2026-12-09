@@ -1,6 +1,7 @@
 import {useMemo, useState, type FormEvent} from 'react';
 import {Layers, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
 import {formatRupiah} from '../../lib/format.ts';
+import {ROLE_PERMISSIONS} from '../../lib/rbac.ts';
 import {
   createSqsService,
   deleteSqsService,
@@ -46,10 +47,7 @@ export function ServicesView({
   onRefresh,
   onConfirm,
 }: ServicesViewProps) {
-  const canEdit =
-    data.user.role === 'Management' ||
-    data.user.role === 'Sekretaris' ||
-    data.user.role === 'Bendahara';
+  const canEdit = ROLE_PERMISSIONS.canEditServices(data.user.role);
 
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);

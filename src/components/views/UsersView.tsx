@@ -3,20 +3,29 @@ import {
   Check,
   Code2,
   Copy,
+  History,
+  KeyRound,
   Link2,
+  Pencil,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
 import {RMC_APPS_SCRIPT_CODE} from '../../lib/appsScriptTemplate.ts';
+import {getDivisionNameById} from '../../lib/rbac.ts';
 import {fetchAppsScriptStatus} from '../../lib/rmcApiClient.ts';
+import {listSqsAuditLogs} from '../../lib/rmcOperationsService.ts';
 import {
   createSqsUser,
   listSqsUsers,
+  resetSqsUserPassword,
   setSqsUserStatus,
+  updateSqsUser,
 } from '../../lib/sheetsService.ts';
 import {
+  RMC_DIVISIONS,
   ROLES,
+  type AuditLogRecord,
   type Role,
   type SessionUser,
   type UserStatus,
@@ -58,8 +67,25 @@ export function UsersView({
   const [userId, setUserId] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('Sekretaris');
+  const [divisionId, setDivisionId] = useState<string>(RMC_DIVISIONS[0].id);
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Edit account modal state
+  const [editingUser, setEditingUser] = useState<UserSummary | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editRole, setEditRole] = useState<Role>('Sekretaris');
+  const [editDivisionId, setEditDivisionId] = useState('');
+
+  // Reset password modal state
+  const [resetTarget, setResetTarget] = useState<UserSummary | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+
+  // Activity history modal state
+  const [historyTarget, setHistoryTarget] = useState<UserSummary | null>(null);
+  const [historyLogs, setHistoryLogs] = useState<AuditLogRecord[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   const [scriptInput, setScriptInput] = useState(appsScriptUrl ?? '');
   const [testingScript, setTestingScript] = useState(false);
@@ -99,9 +125,19 @@ export function UsersView({
     e.preventDefault();
     setFeedback(null);
     const cleanId = userId.trim();
+    const chosenDivision = role === 'Ketua Divisi' ? divisionId : divisionId || undefined;
+    if (role === 'Ketua Divisi' && !chosenDivision) {
+      setFeedback({
+        type: 'error',
+        text: 'Pilih salah satu dari 6 divisi resmi RMC untuk akun Ketua Divisi.',
+      });
+      return;
+    }
+
+    const divLabel = chosenDivision ? ` (${getDivisionNameById(chosenDivision)})` : '';
     onConfirm({
       title: `Buat Akun ${cleanId}`,
-      description: `Akun baru "${cleanId}" dengan role ${role} akan ditambahkan ke tab "Users" pada Google Sheets Anda. Lanjutkan?`,
+      description: `Akun baru "${cleanId}" dengan role ${role}${divLabel} akan ditambahkan ke tab "Users" pada Google Sheets Anda. Lanjutkan?`,
       confirmLabel: 'Buat Akun',
       onConfirm: async () => {
         setSubmitting(true);
@@ -111,15 +147,17 @@ export function UsersView({
             password,
             role,
             name: name.trim(),
+            divisionId: role === 'Ketua Divisi' ? divisionId : divisionId || undefined,
           });
           await loadUsers();
           setShowForm(false);
           setUserId('');
           setName('');
           setPassword('');
+          setDivisionId(RMC_DIVISIONS[0].id);
           setFeedback({
             type: 'success',
-            text: `Akun ${cleanId} (${role}) berhasil ditambahkan ke Google Sheets.`,
+            text: `Akun ${cleanId} (${role}${divLabel}) berhasil ditambahkan ke Google Sheets.`,
           });
         } catch (err) {
           setFeedback({
@@ -131,6 +169,146 @@ export function UsersView({
         }
       },
     });
+  }
+
+  function openEditModal(target: UserSummary) {
+    setFeedback(null);
+    setEditingUser(target);
+    setEditName(target.name);
+    setEditRole(target.role);
+    setEditDivisionId(target.divisionId || (target.role === 'Ketua Divisi' ? RMC_DIVISIONS[0].id : ''));
+  }
+
+  function handleSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingUser) return;
+    if (editRole === 'Ketua Divisi' && !editDivisionId) {
+      setFeedback({
+        type: 'error',
+        text: 'Pilih divisi RMC untuk akun Ketua Divisi.',
+      });
+      return;
+    }
+    const targetId = editingUser.userId;
+    const cleanDiv = editRole === 'Ketua Divisi' ? editDivisionId : editDivisionId.trim();
+    onConfirm({
+      title: `Perbarui Akun ${targetId}`,
+      description: `Perubahan nama, role (${editRole}), dan penempatan divisi untuk akun "${targetId}" akan disimpan ke Google Sheets. Lanjutkan?`,
+      confirmLabel: 'Simpan Perubahan',
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          await updateSqsUser(
+            spreadsheetId,
+            accessToken,
+            currentUser,
+            targetId,
+            {
+              name: editName.trim(),
+              role: editRole,
+              divisionId: cleanDiv || undefined,
+            }
+          );
+          await loadUsers();
+          setEditingUser(null);
+          setFeedback({
+            type: 'success',
+            text: `Data akun ${targetId} berhasil diperbarui.`,
+          });
+        } catch (err) {
+          setFeedback({
+            type: 'error',
+            text: err instanceof Error ? err.message : 'Gagal memperbarui akun.',
+          });
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
+  }
+
+  function openResetModal(target: UserSummary) {
+    setFeedback(null);
+    setResetTarget(target);
+    setNewPassword('');
+    setConfirmNewPassword('');
+  }
+
+  function handleSubmitResetPassword(e: FormEvent) {
+    e.preventDefault();
+    if (!resetTarget) return;
+    if (newPassword.length < 10) {
+      setFeedback({
+        type: 'error',
+        text: 'Password baru minimal 10 karakter.',
+      });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setFeedback({
+        type: 'error',
+        text: 'Konfirmasi password baru tidak cocok.',
+      });
+      return;
+    }
+    const targetId = resetTarget.userId;
+    onConfirm({
+      title: `Reset Password ${targetId}`,
+      description: `Password akun "${targetId}" akan diatur ulang. Password lama tidak lagi dapat digunakan. Lanjutkan?`,
+      confirmLabel: 'Reset Password',
+      variant: 'danger',
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          await resetSqsUserPassword(
+            spreadsheetId,
+            accessToken,
+            currentUser,
+            targetId,
+            newPassword
+          );
+          setResetTarget(null);
+          setNewPassword('');
+          setConfirmNewPassword('');
+          setFeedback({
+            type: 'success',
+            text: `Password akun ${targetId} berhasil diatur ulang.`,
+          });
+        } catch (err) {
+          setFeedback({
+            type: 'error',
+            text: err instanceof Error ? err.message : 'Gagal mereset password.',
+          });
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
+  }
+
+  async function openHistoryModal(target: UserSummary) {
+    setHistoryTarget(target);
+    setHistoryLogs([]);
+    setLoadingHistory(true);
+    try {
+      const logs = await listSqsAuditLogs(
+        spreadsheetId,
+        accessToken,
+        currentUser,
+        target.userId
+      );
+      setHistoryLogs(logs);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Gagal memuat riwayat aktivitas akun.',
+      });
+    } finally {
+      setLoadingHistory(false);
+    }
   }
 
   function handleToggleStatus(target: UserSummary) {
@@ -175,7 +353,7 @@ export function UsersView({
     } catch {
       setFeedback({
         type: 'error',
-        text: 'Gagal menyalin otomatis. Klik "Lihat Kode Code.gs" lalu salin manual.',
+        text: 'Gagal menyalin otomatis. Klik "Lihat Code.gs" lalu salin manual.',
       });
     }
   }
@@ -200,7 +378,7 @@ export function UsersView({
       onSaveAppsScriptUrl?.(trimmed);
       setFeedback({
         type: 'success',
-        text: `Apps Script terhubung ke "${status.spreadsheetTitle || 'Google Sheet RMC'}". Sekarang salin link website dan semua akun di bawah bisa langsung login di device mana pun!`,
+        text: `Apps Script terhubung ke "${status.spreadsheetTitle || 'Google Sheet RMC'}". Semua akun dapat langsung login di perangkat mana pun.`,
       });
     } finally {
       setTestingScript(false);
@@ -242,11 +420,11 @@ export function UsersView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-sm font-semibold text-white">
-            Pengelolaan Akun &amp; Hak Akses
+            Pengelolaan Akun, Role &amp; Penempatan Divisi
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Khusus Management. Tambahkan akun Ketua Divisi, Sekretaris, atau
-            Bendahara langsung ke tab Users di Google Sheets.
+            Khusus Management. Kelola akun Management, Sekretaris, Bendahara, dan
+            Ketua Divisi (terhubung ke 6 divisi resmi RMC).
           </p>
         </div>
 
@@ -276,9 +454,9 @@ export function UsersView({
           </h3>
           <form
             onSubmit={handleCreateUser}
-            className="grid grid-cols-1 md:grid-cols-4 gap-4"
+            className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
-            <div>
+            <div className="md:col-span-3">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 User ID
               </label>
@@ -292,7 +470,7 @@ export function UsersView({
               />
             </div>
 
-            <div>
+            <div className="md:col-span-3">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Nama Lengkap
               </label>
@@ -306,13 +484,21 @@ export function UsersView({
               />
             </div>
 
-            <div>
+            <div className="md:col-span-3">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Role / Hak Akses
+                Role / Jabatan
               </label>
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value as Role)}
+                onChange={(e) => {
+                  const nextRole = e.target.value as Role;
+                  setRole(nextRole);
+                  if (nextRole === 'Ketua Divisi' && !divisionId) {
+                    setDivisionId(RMC_DIVISIONS[0].id);
+                  } else if (nextRole !== 'Ketua Divisi') {
+                    setDivisionId('');
+                  }
+                }}
                 className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
               >
                 {ROLES.map((r) => (
@@ -323,7 +509,7 @@ export function UsersView({
               </select>
             </div>
 
-            <div>
+            <div className="md:col-span-3">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Password Awal (min 10 karakter)
               </label>
@@ -338,11 +524,49 @@ export function UsersView({
               />
             </div>
 
-            <div className="md:col-span-4 flex justify-end">
+            {role === 'Ketua Divisi' ? (
+              <div className="md:col-span-6">
+                <label className="block text-xs font-medium text-emerald-300 mb-1.5">
+                  Divisi RMC (Wajib untuk Ketua Divisi) *
+                </label>
+                <select
+                  required
+                  value={divisionId}
+                  onChange={(e) => setDivisionId(e.target.value)}
+                  className="w-full rounded-xl border border-emerald-500/40 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                >
+                  {RMC_DIVISIONS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.id} ({d.code}) — {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="md:col-span-6">
+                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                  Divisi RMC (Opsional untuk {role})
+                </label>
+                <select
+                  value={divisionId}
+                  onChange={(e) => setDivisionId(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                >
+                  <option value="">— Umum / Lintas Divisi —</option>
+                  {RMC_DIVISIONS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.id} ({d.code}) — {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="md:col-span-6 flex items-end justify-end">
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#00823b] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Buat Akun'}
               </button>
@@ -365,17 +589,21 @@ export function UsersView({
                   <th className="px-4 py-3 font-medium">User ID</th>
                   <th className="px-4 py-3 font-medium">Nama</th>
                   <th className="px-4 py-3 font-medium">Role</th>
+                  <th className="px-4 py-3 font-medium">Divisi</th>
                   <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Dibuat Pada</th>
+                  <th className="px-4 py-3 font-medium">Login Terakhir</th>
                   <th className="px-4 py-3 font-medium text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.08]">
                 {users.map((u) => {
                   const isSelf = u.userId === currentUser.userId;
+                  const divName = u.divisionId
+                    ? u.divisionName || getDivisionNameById(u.divisionId)
+                    : '';
                   return (
                     <tr key={u.userId} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-mono font-medium text-white">
+                      <td className="px-4 py-3 font-mono font-medium text-white whitespace-nowrap">
                         {u.userId}
                         {isSelf && (
                           <span className="ml-2 text-[11px] text-emerald-400 font-sans">
@@ -384,24 +612,65 @@ export function UsersView({
                         )}
                       </td>
                       <td className="px-4 py-3 text-slate-200">{u.name}</td>
-                      <td className="px-4 py-3 font-medium text-emerald-300">
+                      <td className="px-4 py-3 font-medium text-emerald-300 whitespace-nowrap">
                         {u.role}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        {u.divisionId ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs">
+                            <span className="font-mono text-[11px] text-emerald-300">
+                              {u.divisionId}
+                            </span>
+                            <span className="text-slate-300">{divName}</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">Lintas Divisi</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <UserStatusLabel status={u.status} />
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-400">
-                        {u.created}
+                      <td className="px-4 py-3 font-mono text-slate-400 whitespace-nowrap">
+                        {u.lastLogin || u.created || '-'}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          disabled={isSelf && u.status === 'Aktif'}
-                          onClick={() => handleToggleStatus(u)}
-                          className="rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                        >
-                          {u.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(u)}
+                            title="Ubah data & role akun"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openResetModal(u)}
+                            title="Atur ulang password"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                          >
+                            <KeyRound className="h-3 w-3" />
+                            Reset PW
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void openHistoryModal(u)}
+                            title="Lihat riwayat aktivitas"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                          >
+                            <History className="h-3 w-3" />
+                            Riwayat
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSelf && u.status === 'Aktif'}
+                            onClick={() => handleToggleStatus(u)}
+                            className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                          >
+                            {u.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -411,6 +680,266 @@ export function UsersView({
           </div>
         )}
       </section>
+
+      {/* Edit Account Modal */}
+      {editingUser && (
+        <div
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-bold text-white font-display">
+                  Ubah Data Akun · {editingUser.userId}
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Perbarui nama, role, atau divisi penempatan pengguna.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Nama Lengkap
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Role / Jabatan
+                </label>
+                <select
+                  value={editRole}
+                  disabled={editingUser.userId === currentUser.userId}
+                  onChange={(e) => {
+                    const next = e.target.value as Role;
+                    setEditRole(next);
+                    if (next === 'Ketua Divisi' && !editDivisionId) {
+                      setEditDivisionId(RMC_DIVISIONS[0].id);
+                    }
+                  }}
+                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 disabled:opacity-50 focus:border-[#009846] focus:outline-none"
+                >
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  {editRole === 'Ketua Divisi'
+                    ? 'Divisi RMC (Wajib) *'
+                    : 'Divisi RMC (Opsional)'}
+                </label>
+                <select
+                  required={editRole === 'Ketua Divisi'}
+                  value={editDivisionId}
+                  onChange={(e) => setEditDivisionId(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                >
+                  {editRole !== 'Ketua Divisi' && (
+                    <option value="">— Umum / Lintas Divisi —</option>
+                  )}
+                  {RMC_DIVISIONS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.id} ({d.code}) — {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                >
+                  {submitting ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {resetTarget && (
+        <div
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-bold text-white font-display">
+                  Atur Ulang Password · {resetTarget.userId}
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {resetTarget.name} ({resetTarget.role})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitResetPassword} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Password Baru (min 10 karakter)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={10}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Konfirmasi Password Baru
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={10}
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(null)}
+                  className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                >
+                  {submitting ? 'Menyimpan...' : 'Simpan Password Baru'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* User Activity History Modal */}
+      {historyTarget && (
+        <div
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-white font-display">
+                  Riwayat Aktivitas · {historyTarget.userId}
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {historyTarget.name} · {historyTarget.role}
+                  {historyTarget.divisionId ? ` (${historyTarget.divisionId})` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryTarget(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {loadingHistory ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                Memuat catatan audit log pengguna...
+              </div>
+            ) : historyLogs.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400 rounded-xl border border-white/10 bg-[#0d1511]">
+                Belum ada riwayat aktivitas tercatat untuk akun ini.
+              </div>
+            ) : (
+              <div className="max-h-80 overflow-y-auto rounded-xl border border-white/10 bg-[#0d1511] divide-y divide-white/[0.06]">
+                {historyLogs.map((log, i) => (
+                  <div
+                    key={`${log.timestamp}-${log.action}-${i}`}
+                    className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-mono font-semibold text-emerald-300">
+                        {log.action}
+                      </span>{' '}
+                      <span className="text-white font-medium">
+                        {log.target}
+                      </span>
+                      {log.detail && (
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          {log.detail}
+                        </div>
+                      )}
+                    </div>
+                    <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                      {log.timestamp}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setHistoryTarget(null)}
+                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Apps Script (Code.gs) Setup for Cross-Device Login */}
       <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6 space-y-5">
@@ -438,7 +967,7 @@ export function UsersView({
             </div>
             {appsScriptOutdated && (
               <div className="mt-2 rounded-lg border border-amber-500/35 bg-amber-950/50 px-3 py-2 text-xs text-amber-200">
-                Ada pembaruan fitur di <strong>Code.gs</strong> (nomor quotation manual, edit quotation, dan pajak). Klik{' '}
+                Ada pembaruan penting di <strong>Code.gs</strong> (sistem multi-role RBAC untuk Sekretaris, Bendahara, Ketua Divisi, 6 divisi RMC, dan Audit Log). Klik{' '}
                 <strong>Salin Code.gs</strong> di kanan, tempel ke Apps Script Google Sheet, lalu pilih{' '}
                 <strong>Deploy &rarr; Kelola deployment &rarr; Edit &rarr; Versi baru</strong>.
               </div>

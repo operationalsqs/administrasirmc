@@ -7,6 +7,24 @@ import {
   setupSqsSchemaAndSeed,
 } from '../src/lib/sheetsApi.ts';
 import {
+  deleteSqsAgenda,
+  deleteSqsDivisionTask,
+  deleteSqsLetter,
+  deleteSqsPengurus,
+  deleteSqsProgram,
+  listSqsAuditLogs,
+  processSqsFundRequest,
+  saveSqsAgenda,
+  saveSqsDivision,
+  saveSqsDivisionBudget,
+  saveSqsDivisionTask,
+  saveSqsLetter,
+  saveSqsPengurus,
+  saveSqsProgram,
+  submitSqsFundRequest,
+} from '../src/lib/rmcOperationsService.ts';
+import {getDivisionNameById} from '../src/lib/rbac.ts';
+import {
   createSqsMitra,
   createSqsService,
   createSqsUser,
@@ -19,15 +37,18 @@ import {
   listSqsUsers,
   loginSqsUser,
   recordSqsTransaction,
+  resetSqsUserPassword,
   saveSqsInvoice,
   saveSqsQuotation,
   setSqsUserStatus,
   setupFirstSqsAdmin,
+  submitSqsDivisionExpenseProof,
   updateSqsInvoicePayment,
   updateSqsMitra,
   updateSqsQuotation,
   updateSqsService,
   updateSqsTransaction,
+  updateSqsUser,
 } from '../src/lib/sheetsService.ts';
 import type {Role, SessionUser} from '../src/types/sqs.ts';
 
@@ -41,6 +62,8 @@ interface ServerSessionClaims {
   userId: string;
   role: Role;
   name: string;
+  divisionId?: string;
+  divisionName?: string;
   spreadsheetId: string;
   iat?: number;
   exp?: number;
@@ -419,6 +442,8 @@ export async function handleRmcApiRequest(
           userId: user.userId,
           role: user.role,
           name: user.name,
+          divisionId: user.divisionId,
+          divisionName: user.divisionName,
           spreadsheetId: sheetId,
           iat: Date.now(),
         },
@@ -478,10 +503,13 @@ export async function handleRmcApiRequest(
         ? rawRole
         : claims.role;
 
+    const resolvedDivId = String(activeRow[7] ?? '').trim() || undefined;
     const actor: SessionUser = {
       userId: String(activeRow[0] ?? claims.userId).trim(),
       role: resolvedRole,
       name: String(activeRow[6] ?? claims.name).trim() || claims.name,
+      divisionId: resolvedDivId,
+      divisionName: resolvedDivId ? getDivisionNameById(resolvedDivId) : undefined,
     };
 
     switch (action) {
@@ -501,6 +529,28 @@ export async function handleRmcApiRequest(
           googleToken,
           actor,
           body.payload as Parameters<typeof createSqsUser>[3]
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'updateUser': {
+        await updateSqsUser(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.targetUserId ?? ''),
+          body.payload as Parameters<typeof updateSqsUser>[4]
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'resetUserPassword': {
+        await resetSqsUserPassword(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.targetUserId ?? ''),
+          String(body.newPassword ?? '')
         );
         sendJson(res, 200, {ok: true});
         return;
@@ -660,6 +710,171 @@ export async function handleRmcApiRequest(
           String(body.id ?? '')
         );
         sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'submitDivisionExpenseProof': {
+        const result = await submitSqsDivisionExpenseProof(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof submitSqsDivisionExpenseProof>[3]
+        );
+        sendJson(res, 200, result);
+        return;
+      }
+      case 'saveDivision': {
+        await saveSqsDivision(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsDivision>[3]
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'savePengurus': {
+        const item = await saveSqsPengurus(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsPengurus>[3]
+        );
+        sendJson(res, 200, item);
+        return;
+      }
+      case 'deletePengurus': {
+        await deleteSqsPengurus(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.id ?? '')
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'saveProgram': {
+        const item = await saveSqsProgram(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsProgram>[3]
+        );
+        sendJson(res, 200, item);
+        return;
+      }
+      case 'deleteProgram': {
+        await deleteSqsProgram(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.id ?? '')
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'saveDivisionBudget': {
+        const item = await saveSqsDivisionBudget(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsDivisionBudget>[3]
+        );
+        sendJson(res, 200, item);
+        return;
+      }
+      case 'submitFundRequest': {
+        const item = await submitSqsFundRequest(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof submitSqsFundRequest>[3]
+        );
+        sendJson(res, 200, item);
+        return;
+      }
+      case 'processFundRequest': {
+        await processSqsFundRequest(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.id ?? ''),
+          body.status as Parameters<typeof processSqsFundRequest>[4],
+          typeof body.notes === 'string' ? body.notes : undefined,
+          typeof body.disbursementProof === 'string'
+            ? body.disbursementProof
+            : undefined
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'saveLetter': {
+        const item = await saveSqsLetter(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsLetter>[3]
+        );
+        sendJson(res, 200, item);
+        return;
+      }
+      case 'deleteLetter': {
+        await deleteSqsLetter(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.no ?? '')
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'saveAgenda': {
+        const item = await saveSqsAgenda(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsAgenda>[3]
+        );
+        sendJson(res, 200, item);
+        return;
+      }
+      case 'deleteAgenda': {
+        await deleteSqsAgenda(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.id ?? '')
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'saveDivisionTask': {
+        const item = await saveSqsDivisionTask(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsDivisionTask>[3]
+        );
+        sendJson(res, 200, item);
+        return;
+      }
+      case 'deleteDivisionTask': {
+        await deleteSqsDivisionTask(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.id ?? '')
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'listAuditLogs': {
+        const logs = await listSqsAuditLogs(
+          sheetId,
+          googleToken,
+          actor,
+          typeof body.filterUserId === 'string' ? body.filterUserId : undefined
+        );
+        sendJson(res, 200, {logs});
         return;
       }
       default:

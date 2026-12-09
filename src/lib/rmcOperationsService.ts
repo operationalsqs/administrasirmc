@@ -1,0 +1,1152 @@
+import {
+  RMC_DIVISIONS,
+  type AgendaRecord,
+  type AgendaStatus,
+  type AuditLogRecord,
+  type DivisionBudgetRecord,
+  type DivisionRecord,
+  type DivisionTaskRecord,
+  type FundRequestRecord,
+  type FundRequestStatus,
+  type LetterKind,
+  type LetterRecord,
+  type LetterStatus,
+  type PengurusRecord,
+  type ProgramRecord,
+  type ProgramStatus,
+  type SessionUser,
+  type TaskPriority,
+  type TaskStatus,
+  type UserStatus,
+} from '../types/sqs.ts';
+import {
+  appendSheetRows,
+  deleteSheetDataRows,
+  getSheetRows,
+  updateSheetRange,
+} from './sheetsApi.ts';
+import {
+  callAppsScriptAction,
+  callRmcServerAction,
+  isAppsScriptSessionToken,
+  isRemoteSessionToken,
+} from './rmcApiClient.ts';
+import {appendAuditLog} from './sheetsService.ts';
+
+function callRemote<T = unknown>(
+  action: string,
+  token: string,
+  payload: Record<string, unknown>
+): Promise<T> {
+  if (isAppsScriptSessionToken(token)) {
+    return callAppsScriptAction<T>(action, token, payload);
+  }
+  return callRmcServerAction<T>(action, token, payload);
+}
+
+function money(v: unknown): number {
+  if (typeof v === 'number' && Number.isFinite(v)) return Math.round(v);
+  const cleaned = String(v ?? '').replace(/[^\d-]/g, '');
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+function todayYmd(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${y}-${m}-${d}`;
+}
+
+function nowDateTime(): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+    .format(new Date())
+    .replace(',', '');
+}
+
+function resolveScopeDivision(
+  actor: SessionUser,
+  requestedDivisionId?: string
+): string {
+  if (actor.role === 'Ketua Divisi') {
+    const actorDiv = String(actor.divisionId ?? '').trim();
+    if (!actorDiv) {
+      throw new Error(
+        'Akun Ketua Divisi belum dihubungkan ke divisi RMC. Hubungi Management.'
+      );
+    }
+    if (requestedDivisionId && requestedDivisionId.trim() !== actorDiv) {
+      throw new Error(
+        'Akses ditolak: Ketua Divisi hanya dapat mengelola data divisinya sendiri.'
+      );
+    }
+    return actorDiv;
+  }
+  const clean = String(requestedDivisionId ?? '').trim();
+  if (!clean) {
+    throw new Error('Pilih divisi RMC terlebih dahulu.');
+  }
+  return clean;
+}
+
+// 1. DIVISIONS (Management only)
+export async function saveSqsDivision(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: {
+    id: string;
+    name: string;
+    code: string;
+    description: string;
+    status: UserStatus;
+    headUserId: string;
+  }
+): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemote('saveDivision', accessToken, {spreadsheetId, payload});
+    return;
+  }
+  if (actor.role !== 'Management') {
+    throw new Error('Akses ditolak. Hanya Management yang dapat mengubah data divisi.');
+  }
+  const id = payload.id.trim().toUpperCase();
+  const name = payload.name.trim();
+  if (!id || !name) {
+    throw new Error('ID dan nama divisi wajib diisi.');
+  }
+
+  let rows = await getSheetRows(spreadsheetId, 'Divisions', accessToken);
+  if (rows.filter((r) => String(r[0] ?? '').trim()).length === 0) {
+    await appendSheetRows(
+      spreadsheetId,
+      'Divisions',
+      RMC_DIVISIONS.map((d) => [d.id, d.name, d.code, d.description, 'Aktif', '']),
+      accessToken
+    );
+    rows = await getSheetRows(spreadsheetId, 'Divisions', accessToken);
+  }
+
+  const idx = rows.findIndex(
+    (r) => String(r[0] ?? '').trim().toUpperCase() === id
+  );
+  const rowValues = [
+    id,
+    name,
+    payload.code.trim().toUpperCase() || id,
+    payload.description.trim(),
+    payload.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+    payload.headUserId.trim(),
+  ];
+
+  if (idx >= 0) {
+    await updateSheetRange(
+      spreadsheetId,
+      `'Divisions'!A${idx + 2}:F${idx + 2}`,
+      [rowValues],
+      accessToken
+    );
+  } else {
+    await appendSheetRows(spreadsheetId, 'Divisions', [rowValues], accessToken);
+  }
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: idx >= 0 ? 'UPDATE_DIVISION' : 'CREATE_DIVISION',
+    target: id,
+    detail: `${name} (${payload.status})`,
+  });
+}
+
+// 2. PENGURUS / ANGGOTA DIVISI
+export async function saveSqsPengurus(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: Omit<PengurusRecord, 'id'> & {id?: string}
+): Promise<PengurusRecord> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemote<PengurusRecord>('savePengurus', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+  }
+  if (
+    actor.role !== 'Management' &&
+    actor.role !== 'Sekretaris' &&
+    actor.role !== 'Ketua Divisi'
+  ) {
+    throw new Error('Akses ditolak untuk mengelola data pengurus/anggota.');
+  }
+  const divisionId =
+    actor.role === 'Ketua Divisi'
+      ? resolveScopeDivision(actor, payload.divisionId)
+      : String(payload.divisionId ?? '').trim() || 'UMUM';
+
+  const name = payload.name.trim();
+  const position = payload.position.trim();
+  if (!name || !position) {
+    throw new Error('Nama dan jabatan pengurus wajib diisi.');
+  }
+
+  const rows = await getSheetRows(spreadsheetId, 'Pengurus', accessToken);
+  const existingId = String(payload.id ?? '').trim();
+  const idx = existingId
+    ? rows.findIndex((r) => String(r[0] ?? '').trim() === existingId)
+    : -1;
+
+  if (existingId && idx >= 0 && actor.role === 'Ketua Divisi') {
+    const ownerDiv = String(rows[idx][3] ?? '').trim();
+    if (ownerDiv !== actor.divisionId) {
+      throw new Error(
+        'Akses ditolak: Tidak dapat mengubah anggota divisi lain.'
+      );
+    }
+  }
+
+  const maxNum = rows.reduce((m, r) => {
+    const match = String(r[0] ?? '').match(/PGR-(\d+)/i);
+    const num = match ? Number(match[1]) : 0;
+    return Number.isFinite(num) && num > m ? num : m;
+  }, rows.length);
+
+  const id = existingId || `PGR-${String(maxNum + 1).padStart(3, '0')}`;
+  const status: UserStatus =
+    payload.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+  const rowValues = [
+    id,
+    name,
+    position,
+    divisionId,
+    payload.contact.trim(),
+    payload.period.trim() || '2026',
+    status,
+    payload.notes.trim(),
+  ];
+
+  if (idx >= 0) {
+    await updateSheetRange(
+      spreadsheetId,
+      `'Pengurus'!A${idx + 2}:H${idx + 2}`,
+      [rowValues],
+      accessToken
+    );
+  } else {
+    await appendSheetRows(spreadsheetId, 'Pengurus', [rowValues], accessToken);
+  }
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: idx >= 0 ? 'UPDATE_PENGURUS' : 'CREATE_PENGURUS',
+    target: id,
+    detail: `${name} · ${position} (${divisionId})`,
+  });
+
+  return {
+    id,
+    name,
+    position,
+    divisionId,
+    contact: payload.contact.trim(),
+    period: payload.period.trim() || '2026',
+    status,
+    notes: payload.notes.trim(),
+  };
+}
+
+export async function deleteSqsPengurus(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  id: string
+): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemote('deletePengurus', accessToken, {spreadsheetId, id});
+    return;
+  }
+  if (
+    actor.role !== 'Management' &&
+    actor.role !== 'Sekretaris' &&
+    actor.role !== 'Ketua Divisi'
+  ) {
+    throw new Error('Akses ditolak.');
+  }
+  const rows = await getSheetRows(spreadsheetId, 'Pengurus', accessToken);
+  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
+  if (idx < 0) throw new Error('Data pengurus tidak ditemukan.');
+  if (
+    actor.role === 'Ketua Divisi' &&
+    String(rows[idx][3] ?? '').trim() !== (actor.divisionId ?? '')
+  ) {
+    throw new Error('Akses ditolak: Data milik divisi lain.');
+  }
+  await deleteSheetDataRows(spreadsheetId, 'Pengurus', [idx], accessToken);
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'DELETE_PENGURUS',
+    target: id,
+    detail: String(rows[idx][1] ?? ''),
+  });
+}
+
+// 3. PROGRAM & KEGIATAN
+export async function saveSqsProgram(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: Omit<ProgramRecord, 'id'> & {id?: string}
+): Promise<ProgramRecord> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemote<ProgramRecord>('saveProgram', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
+    throw new Error('Akses ditolak untuk mengelola program divisi.');
+  }
+  const divisionId = resolveScopeDivision(actor, payload.divisionId);
+  const name = payload.name.trim();
+  if (!name) throw new Error('Nama program wajib diisi.');
+
+  const rows = await getSheetRows(
+    spreadsheetId,
+    'Program Kegiatan',
+    accessToken
+  );
+  const existingId = String(payload.id ?? '').trim();
+  const idx = existingId
+    ? rows.findIndex((r) => String(r[0] ?? '').trim() === existingId)
+    : -1;
+
+  if (existingId && idx >= 0 && actor.role === 'Ketua Divisi') {
+    if (String(rows[idx][1] ?? '').trim() !== actor.divisionId) {
+      throw new Error('Akses ditolak: Program milik divisi lain.');
+    }
+  }
+
+  const maxNum = rows.reduce((m, r) => {
+    const match = String(r[0] ?? '').match(/PRG-(\d+)/i);
+    const num = match ? Number(match[1]) : 0;
+    return Number.isFinite(num) && num > m ? num : m;
+  }, rows.length);
+
+  const id = existingId || `PRG-${String(maxNum + 1).padStart(3, '0')}`;
+  const validStatuses: ProgramStatus[] = [
+    'Direncanakan',
+    'Berjalan',
+    'Selesai',
+    'Ditunda',
+  ];
+  const status: ProgramStatus = validStatuses.includes(payload.status)
+    ? payload.status
+    : 'Direncanakan';
+  const budget = Math.max(0, money(payload.budget));
+  const progress = Math.max(0, Math.min(100, Math.round(Number(payload.progress) || 0)));
+
+  const rowValues = [
+    id,
+    divisionId,
+    name,
+    payload.pic.trim() || actor.name,
+    payload.startDate || todayYmd(),
+    payload.endDate || todayYmd(),
+    status,
+    budget,
+    progress,
+    payload.description.trim(),
+  ];
+
+  if (idx >= 0) {
+    await updateSheetRange(
+      spreadsheetId,
+      `'Program Kegiatan'!A${idx + 2}:J${idx + 2}`,
+      [rowValues],
+      accessToken
+    );
+  } else {
+    await appendSheetRows(
+      spreadsheetId,
+      'Program Kegiatan',
+      [rowValues],
+      accessToken
+    );
+  }
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: idx >= 0 ? 'UPDATE_PROGRAM' : 'CREATE_PROGRAM',
+    target: id,
+    detail: `${name} (${divisionId}) · ${status} (${progress}%)`,
+  });
+
+  return {
+    id,
+    divisionId,
+    name,
+    pic: payload.pic.trim() || actor.name,
+    startDate: payload.startDate || todayYmd(),
+    endDate: payload.endDate || todayYmd(),
+    status,
+    budget,
+    progress,
+    description: payload.description.trim(),
+  };
+}
+
+export async function deleteSqsProgram(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  id: string
+): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemote('deleteProgram', accessToken, {spreadsheetId, id});
+    return;
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
+    throw new Error('Akses ditolak.');
+  }
+  const rows = await getSheetRows(
+    spreadsheetId,
+    'Program Kegiatan',
+    accessToken
+  );
+  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
+  if (idx < 0) throw new Error('Program tidak ditemukan.');
+  if (
+    actor.role === 'Ketua Divisi' &&
+    String(rows[idx][1] ?? '').trim() !== (actor.divisionId ?? '')
+  ) {
+    throw new Error('Akses ditolak: Program milik divisi lain.');
+  }
+  await deleteSheetDataRows(
+    spreadsheetId,
+    'Program Kegiatan',
+    [idx],
+    accessToken
+  );
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'DELETE_PROGRAM',
+    target: id,
+    detail: String(rows[idx][2] ?? ''),
+  });
+}
+
+// 4. ANGGARAN DIVISI & PENGAJUAN DANA
+export async function saveSqsDivisionBudget(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: {
+    id?: string;
+    divisionId: string;
+    period: string;
+    allocated: number;
+    spent?: number;
+    notes: string;
+  }
+): Promise<DivisionBudgetRecord> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemote<DivisionBudgetRecord>('saveDivisionBudget', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Bendahara') {
+    throw new Error(
+      'Akses ditolak. Hanya Management atau Bendahara yang dapat mengatur pagu anggaran divisi.'
+    );
+  }
+  const divisionId = payload.divisionId.trim();
+  const period = payload.period.trim() || todayYmd().slice(0, 4);
+  if (!divisionId) throw new Error('Pilih divisi RMC.');
+
+  const rows = await getSheetRows(
+    spreadsheetId,
+    'Anggaran Divisi',
+    accessToken
+  );
+  const existingId = String(payload.id ?? '').trim();
+  let idx = existingId
+    ? rows.findIndex((r) => String(r[0] ?? '').trim() === existingId)
+    : rows.findIndex(
+        (r) =>
+          String(r[1] ?? '').trim() === divisionId &&
+          String(r[2] ?? '').trim() === period
+      );
+
+  const maxNum = rows.reduce((m, r) => {
+    const match = String(r[0] ?? '').match(/ANG-(\d+)/i);
+    const num = match ? Number(match[1]) : 0;
+    return Number.isFinite(num) && num > m ? num : m;
+  }, rows.length);
+
+  const id =
+    idx >= 0
+      ? String(rows[idx][0] ?? '')
+      : existingId || `ANG-${String(maxNum + 1).padStart(3, '0')}`;
+  const allocated = Math.max(0, money(payload.allocated));
+  const spent =
+    payload.spent !== undefined
+      ? Math.max(0, money(payload.spent))
+      : idx >= 0
+        ? money(rows[idx][4])
+        : 0;
+
+  const rowValues = [
+    id,
+    divisionId,
+    period,
+    allocated,
+    spent,
+    payload.notes.trim(),
+  ];
+
+  if (idx >= 0) {
+    await updateSheetRange(
+      spreadsheetId,
+      `'Anggaran Divisi'!A${idx + 2}:F${idx + 2}`,
+      [rowValues],
+      accessToken
+    );
+  } else {
+    await appendSheetRows(
+      spreadsheetId,
+      'Anggaran Divisi',
+      [rowValues],
+      accessToken
+    );
+  }
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: idx >= 0 ? 'UPDATE_BUDGET' : 'CREATE_BUDGET',
+    target: `${divisionId} (${period})`,
+    detail: `Pagu Rp ${allocated.toLocaleString('id-ID')}`,
+  });
+
+  return {
+    id,
+    divisionId,
+    period,
+    allocated,
+    spent,
+    notes: payload.notes.trim(),
+  };
+}
+
+export async function submitSqsFundRequest(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: {
+    divisionId?: string;
+    programId: string;
+    title: string;
+    amount: number;
+    notes: string;
+  }
+): Promise<FundRequestRecord> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemote<FundRequestRecord>('submitFundRequest', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
+    throw new Error(
+      'Akses ditolak. Pengajuan dana diajukan oleh Ketua Divisi atau Management.'
+    );
+  }
+  const divisionId = resolveScopeDivision(actor, payload.divisionId);
+  const title = payload.title.trim();
+  const amount = money(payload.amount);
+  if (!title || amount <= 0) {
+    throw new Error('Isi judul pengajuan dan nominal dana yang valid.');
+  }
+
+  const rows = await getSheetRows(spreadsheetId, 'Pengajuan Dana', accessToken);
+  const maxNum = rows.reduce((m, r) => {
+    const match = String(r[0] ?? '').match(/REQ-(\d+)/i);
+    const num = match ? Number(match[1]) : 0;
+    return Number.isFinite(num) && num > m ? num : m;
+  }, rows.length);
+
+  const id = `REQ-${String(maxNum + 1).padStart(3, '0')}`;
+  const reqDate = todayYmd();
+  const rowValues = [
+    id,
+    divisionId,
+    payload.programId.trim(),
+    title,
+    amount,
+    reqDate,
+    actor.userId,
+    'Menunggu',
+    '',
+    '',
+    payload.notes.trim(),
+    '',
+  ];
+
+  await appendSheetRows(
+    spreadsheetId,
+    'Pengajuan Dana',
+    [rowValues],
+    accessToken
+  );
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'SUBMIT_FUND_REQUEST',
+    target: id,
+    detail: `${title} (${divisionId}) · Rp ${amount.toLocaleString('id-ID')}`,
+  });
+
+  return {
+    id,
+    divisionId,
+    programId: payload.programId.trim(),
+    title,
+    amount,
+    requestDate: reqDate,
+    requestedBy: actor.userId,
+    status: 'Menunggu',
+    processedBy: '',
+    processedAt: '',
+    notes: payload.notes.trim(),
+    disbursementProof: '',
+  };
+}
+
+export async function processSqsFundRequest(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  id: string,
+  status: FundRequestStatus,
+  notes?: string,
+  disbursementProof?: string
+): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemote('processFundRequest', accessToken, {
+      spreadsheetId,
+      id,
+      status,
+      notes,
+      disbursementProof,
+    });
+    return;
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Bendahara') {
+    throw new Error(
+      'Akses ditolak: Hanya Management atau Bendahara yang dapat menyetujui/mencairkan pengajuan dana.'
+    );
+  }
+  const rows = await getSheetRows(spreadsheetId, 'Pengajuan Dana', accessToken);
+  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
+  if (idx < 0) throw new Error(`Pengajuan ${id} tidak ditemukan.`);
+
+  const row = rows[idx];
+  const requestedBy = String(row[6] ?? '').trim();
+  if (
+    requestedBy.toLowerCase() === actor.userId.toLowerCase() &&
+    actor.role !== 'Management'
+  ) {
+    throw new Error(
+      'Akses ditolak: Anda tidak dapat menyetujui pengajuan dana yang diajukan sendiri.'
+    );
+  }
+
+  const allowedStatuses: FundRequestStatus[] = [
+    'Menunggu',
+    'Disetujui',
+    'Ditolak',
+    'Dicairkan',
+  ];
+  if (!allowedStatuses.includes(status)) {
+    throw new Error('Status persetujuan tidak valid.');
+  }
+
+  const prevStatus = String(row[7] ?? 'Menunggu');
+  const nowStr = nowDateTime();
+  const nextNotes =
+    typeof notes === 'string' && notes.trim()
+      ? notes.trim()
+      : String(row[10] ?? '');
+  const nextProof =
+    typeof disbursementProof === 'string'
+      ? disbursementProof.trim()
+      : String(row[11] ?? '');
+
+  await updateSheetRange(
+    spreadsheetId,
+    `'Pengajuan Dana'!H${idx + 2}:L${idx + 2}`,
+    [[status, actor.userId, nowStr, nextNotes, nextProof]],
+    accessToken
+  );
+
+  // If newly marked Dicairkan, auto-log Pengeluaran in Transaksi Keuangan & update Anggaran Divisi spent
+  if (status === 'Dicairkan' && prevStatus !== 'Dicairkan') {
+    const divId = String(row[1] ?? '').trim();
+    const title = String(row[3] ?? '').trim();
+    const amt = money(row[4]);
+    const trxId = `TRX-REQ-${id}`;
+    await appendSheetRows(
+      spreadsheetId,
+      'Transaksi Keuangan',
+      [
+        [
+          trxId,
+          todayYmd(),
+          'Pengeluaran',
+          'Pencairan Dana Divisi',
+          `${title} (${id})`,
+          divId,
+          amt,
+          'Transfer Bank',
+          id,
+          divId,
+          nextProof,
+          actor.userId,
+        ],
+      ],
+      accessToken
+    );
+
+    const budgetRows = await getSheetRows(
+      spreadsheetId,
+      'Anggaran Divisi',
+      accessToken
+    );
+    const yr = todayYmd().slice(0, 4);
+    const bIdx = budgetRows.findIndex(
+      (b) =>
+        String(b[1] ?? '').trim() === divId &&
+        String(b[2] ?? '').trim() === yr
+    );
+    if (bIdx >= 0) {
+      const nextSpent = money(budgetRows[bIdx][4]) + amt;
+      await updateSheetRange(
+        spreadsheetId,
+        `'Anggaran Divisi'!E${bIdx + 2}`,
+        [[nextSpent]],
+        accessToken
+      );
+    }
+  }
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: `FUND_REQUEST_${status.toUpperCase()}`,
+    target: id,
+    detail: `${String(row[3] ?? '')} (${String(row[1] ?? '')}) -> ${status}`,
+  });
+}
+
+// 5. SURAT MENYURAT & MOU
+export async function saveSqsLetter(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: Omit<LetterRecord, 'createdBy'> & {originalNo?: string}
+): Promise<LetterRecord> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemote<LetterRecord>('saveLetter', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') {
+    throw new Error(
+      'Akses ditolak. Hanya Sekretaris atau Management yang dapat mengelola surat & MoU.'
+    );
+  }
+  const subject = payload.subject.trim();
+  const recipient = payload.recipient.trim();
+  if (!subject || !recipient) {
+    throw new Error('Perihal dan tujuan/mitra surat wajib diisi.');
+  }
+
+  const rows = await getSheetRows(spreadsheetId, 'Surat Menyurat', accessToken);
+  const year = (payload.date || todayYmd()).slice(0, 4);
+  const maxNum = rows.reduce((m, r) => {
+    const match = String(r[0] ?? '').match(/\/(\d+)\/\d{4}$/);
+    const num = match ? Number(match[1]) : 0;
+    return Number.isFinite(num) && num > m ? num : m;
+  }, rows.length);
+
+  const origNo = String(payload.originalNo ?? '').trim();
+  const idx = origNo
+    ? rows.findIndex((r) => String(r[0] ?? '').trim() === origNo)
+    : -1;
+
+  const no =
+    payload.no.trim() ||
+    origNo ||
+    `SRT/RMC/${String(maxNum + 1).padStart(3, '0')}/${year}`;
+  const kind: LetterKind = payload.kind || 'Surat Keluar';
+  const status: LetterStatus = payload.status || 'Draft';
+  const date = payload.date || todayYmd();
+
+  const rowValues = [
+    no,
+    kind,
+    subject,
+    recipient,
+    date,
+    payload.fileUrl.trim(),
+    status,
+    actor.userId,
+    payload.divisionId.trim(),
+  ];
+
+  if (idx >= 0) {
+    await updateSheetRange(
+      spreadsheetId,
+      `'Surat Menyurat'!A${idx + 2}:I${idx + 2}`,
+      [rowValues],
+      accessToken
+    );
+  } else {
+    if (
+      rows.some(
+        (r) => String(r[0] ?? '').trim().toLowerCase() === no.toLowerCase()
+      )
+    ) {
+      throw new Error(`Nomor surat "${no}" sudah terdaftar.`);
+    }
+    await appendSheetRows(
+      spreadsheetId,
+      'Surat Menyurat',
+      [rowValues],
+      accessToken
+    );
+  }
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: idx >= 0 ? 'UPDATE_LETTER' : 'CREATE_LETTER',
+    target: no,
+    detail: `${kind} · ${subject} (${status})`,
+  });
+
+  return {
+    no,
+    kind,
+    subject,
+    recipient,
+    date,
+    fileUrl: payload.fileUrl.trim(),
+    status,
+    createdBy: actor.userId,
+    divisionId: payload.divisionId.trim(),
+  };
+}
+
+export async function deleteSqsLetter(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  no: string
+): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemote('deleteLetter', accessToken, {spreadsheetId, no});
+    return;
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') {
+    throw new Error('Akses ditolak.');
+  }
+  const rows = await getSheetRows(spreadsheetId, 'Surat Menyurat', accessToken);
+  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === no);
+  if (idx < 0) throw new Error('Surat tidak ditemukan.');
+  await deleteSheetDataRows(spreadsheetId, 'Surat Menyurat', [idx], accessToken);
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'DELETE_LETTER',
+    target: no,
+    detail: String(rows[idx][2] ?? ''),
+  });
+}
+
+// 6. AGENDA & RAPAT
+export async function saveSqsAgenda(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: Omit<AgendaRecord, 'id' | 'createdBy'> & {id?: string}
+): Promise<AgendaRecord> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemote<AgendaRecord>('saveAgenda', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') {
+    throw new Error(
+      'Akses ditolak. Hanya Sekretaris atau Management yang dapat mengelola agenda & notulen rapat.'
+    );
+  }
+  const title = payload.title.trim();
+  if (!title) throw new Error('Judul rapat wajib diisi.');
+
+  const rows = await getSheetRows(spreadsheetId, 'Agenda Rapat', accessToken);
+  const existingId = String(payload.id ?? '').trim();
+  const idx = existingId
+    ? rows.findIndex((r) => String(r[0] ?? '').trim() === existingId)
+    : -1;
+  const maxNum = rows.reduce((m, r) => {
+    const match = String(r[0] ?? '').match(/AGD-(\d+)/i);
+    const num = match ? Number(match[1]) : 0;
+    return Number.isFinite(num) && num > m ? num : m;
+  }, rows.length);
+
+  const id = existingId || `AGD-${String(maxNum + 1).padStart(3, '0')}`;
+  const status: AgendaStatus = payload.status || 'Terjadwal';
+  const date = payload.date || todayYmd();
+
+  const rowValues = [
+    id,
+    title,
+    date,
+    payload.timePlace.trim(),
+    payload.participants.trim(),
+    status,
+    payload.minutes.trim(),
+    actor.userId,
+  ];
+
+  if (idx >= 0) {
+    await updateSheetRange(
+      spreadsheetId,
+      `'Agenda Rapat'!A${idx + 2}:H${idx + 2}`,
+      [rowValues],
+      accessToken
+    );
+  } else {
+    await appendSheetRows(
+      spreadsheetId,
+      'Agenda Rapat',
+      [rowValues],
+      accessToken
+    );
+  }
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: idx >= 0 ? 'UPDATE_AGENDA' : 'CREATE_AGENDA',
+    target: id,
+    detail: `${title} (${date}) · ${status}`,
+  });
+
+  return {
+    id,
+    title,
+    date,
+    timePlace: payload.timePlace.trim(),
+    participants: payload.participants.trim(),
+    status,
+    minutes: payload.minutes.trim(),
+    createdBy: actor.userId,
+  };
+}
+
+export async function deleteSqsAgenda(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  id: string
+): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemote('deleteAgenda', accessToken, {spreadsheetId, id});
+    return;
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') {
+    throw new Error('Akses ditolak.');
+  }
+  const rows = await getSheetRows(spreadsheetId, 'Agenda Rapat', accessToken);
+  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
+  if (idx < 0) throw new Error('Agenda rapat tidak ditemukan.');
+  await deleteSheetDataRows(spreadsheetId, 'Agenda Rapat', [idx], accessToken);
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'DELETE_AGENDA',
+    target: id,
+    detail: String(rows[idx][1] ?? ''),
+  });
+}
+
+// 7. DIVISION TASKS (TASK MANAGEMENT)
+export async function saveSqsDivisionTask(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: Omit<DivisionTaskRecord, 'id'> & {id?: string}
+): Promise<DivisionTaskRecord> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemote<DivisionTaskRecord>('saveDivisionTask', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
+    throw new Error('Akses ditolak untuk mengelola tugas divisi.');
+  }
+  const divisionId = resolveScopeDivision(actor, payload.divisionId);
+  const title = payload.title.trim();
+  if (!title) throw new Error('Judul tugas wajib diisi.');
+
+  const rows = await getSheetRows(
+    spreadsheetId,
+    'Division Tasks',
+    accessToken
+  );
+  const existingId = String(payload.id ?? '').trim();
+  const idx = existingId
+    ? rows.findIndex((r) => String(r[0] ?? '').trim() === existingId)
+    : -1;
+
+  if (existingId && idx >= 0 && actor.role === 'Ketua Divisi') {
+    if (String(rows[idx][1] ?? '').trim() !== actor.divisionId) {
+      throw new Error('Akses ditolak: Tugas milik divisi lain.');
+    }
+  }
+
+  const maxNum = rows.reduce((m, r) => {
+    const match = String(r[0] ?? '').match(/TSK-(\d+)/i);
+    const num = match ? Number(match[1]) : 0;
+    return Number.isFinite(num) && num > m ? num : m;
+  }, rows.length);
+
+  const id = existingId || `TSK-${String(maxNum + 1).padStart(3, '0')}`;
+  const priority: TaskPriority = payload.priority || 'Sedang';
+  const status: TaskStatus = payload.status || 'Todo';
+
+  const rowValues = [
+    id,
+    divisionId,
+    payload.programId.trim(),
+    title,
+    payload.assignee.trim() || '-',
+    payload.deadline || todayYmd(),
+    priority,
+    status,
+    payload.notes.trim(),
+  ];
+
+  if (idx >= 0) {
+    await updateSheetRange(
+      spreadsheetId,
+      `'Division Tasks'!A${idx + 2}:I${idx + 2}`,
+      [rowValues],
+      accessToken
+    );
+  } else {
+    await appendSheetRows(
+      spreadsheetId,
+      'Division Tasks',
+      [rowValues],
+      accessToken
+    );
+  }
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: idx >= 0 ? 'UPDATE_TASK' : 'CREATE_TASK',
+    target: id,
+    detail: `${title} (${divisionId}) · ${status}`,
+  });
+
+  return {
+    id,
+    divisionId,
+    programId: payload.programId.trim(),
+    title,
+    assignee: payload.assignee.trim() || '-',
+    deadline: payload.deadline || todayYmd(),
+    priority,
+    status,
+    notes: payload.notes.trim(),
+  };
+}
+
+export async function deleteSqsDivisionTask(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  id: string
+): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemote('deleteDivisionTask', accessToken, {spreadsheetId, id});
+    return;
+  }
+  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
+    throw new Error('Akses ditolak.');
+  }
+  const rows = await getSheetRows(
+    spreadsheetId,
+    'Division Tasks',
+    accessToken
+  );
+  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
+  if (idx < 0) throw new Error('Tugas tidak ditemukan.');
+  if (
+    actor.role === 'Ketua Divisi' &&
+    String(rows[idx][1] ?? '').trim() !== (actor.divisionId ?? '')
+  ) {
+    throw new Error('Akses ditolak: Tugas milik divisi lain.');
+  }
+  await deleteSheetDataRows(
+    spreadsheetId,
+    'Division Tasks',
+    [idx],
+    accessToken
+  );
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'DELETE_TASK',
+    target: id,
+    detail: String(rows[idx][3] ?? ''),
+  });
+}
+
+// 8. AUDIT LOG READER
+export async function listSqsAuditLogs(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  filterUserId?: string
+): Promise<AuditLogRecord[]> {
+  if (isRemoteSessionToken(accessToken)) {
+    const res = await callRemote<{logs: AuditLogRecord[]}>(
+      'listAuditLogs',
+      accessToken,
+      {spreadsheetId, filterUserId}
+    );
+    return res.logs;
+  }
+  if (actor.role !== 'Management') {
+    throw new Error('Akses ditolak. Hanya Management yang dapat melihat Audit Log.');
+  }
+  const rows = await getSheetRows(spreadsheetId, 'Audit Log', accessToken);
+  const all = rows
+    .filter((r) => String(r[0] ?? '').trim())
+    .map((r) => ({
+      timestamp: String(r[0] ?? ''),
+      userId: String(r[1] ?? ''),
+      role: String(r[2] ?? ''),
+      divisionId: String(r[3] ?? ''),
+      action: String(r[4] ?? ''),
+      target: String(r[5] ?? ''),
+      detail: String(r[6] ?? ''),
+    }))
+    .reverse();
+
+  if (filterUserId && filterUserId.trim()) {
+    const q = filterUserId.trim().toLowerCase();
+    return all.filter((l) => l.userId.toLowerCase() === q);
+  }
+  return all.slice(0, 300);
+}

@@ -1,15 +1,26 @@
 import {useMemo, useState, type FormEvent} from 'react';
-import {Pencil, Plus, Search, Trash2, X} from 'lucide-react';
+import {
+  ExternalLink,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import {formatDateIndo, formatRupiah, todayYmd} from '../../lib/format.ts';
+import {getDivisionNameById, ROLE_PERMISSIONS} from '../../lib/rbac.ts';
 import {
   deleteSqsTransaction,
   recordSqsTransaction,
+  submitSqsDivisionExpenseProof,
   updateSqsTransaction,
 } from '../../lib/sheetsService.ts';
-import type {
-  AppDataPayload,
-  TransactionRecord,
-  TransactionType,
+import {
+  RMC_DIVISIONS,
+  type AppDataPayload,
+  type TransactionRecord,
+  type TransactionType,
 } from '../../types/sqs.ts';
 import type {ConfirmRequest} from '../ConfirmDialog.tsx';
 import {RupiahInput} from '../RupiahInput.tsx';
@@ -22,6 +33,10 @@ interface FinanceViewProps {
   onConfirm: (req: ConfirmRequest) => void;
 }
 
+function isHttpUrl(raw: string): boolean {
+  return /^https?:\/\//i.test(raw.trim());
+}
+
 export function FinanceView({
   data,
   accessToken,
@@ -29,16 +44,20 @@ export function FinanceView({
   onRefresh,
   onConfirm,
 }: FinanceViewProps) {
-  const canRecord =
-    data.user.role === 'Management' || data.user.role === 'Bendahara';
+  const canRecord = ROLE_PERMISSIONS.canMutateFinanceLedger(data.user.role);
+  const canSubmitProof = ROLE_PERMISSIONS.canSubmitDivisionProof(data.user.role);
+  const isDivisionHead = data.user.role === 'Ketua Divisi';
 
   const [showForm, setShowForm] = useState(false);
+  const [showProofForm, setShowProofForm] = useState(false);
   const [editingTrxId, setEditingTrxId] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<'Semua' | TransactionType>(
     'Semua'
   );
+  const [divisionFilter, setDivisionFilter] = useState<string>('Semua');
   const [search, setSearch] = useState('');
 
+  // General Transaction Form (Management / Bendahara)
   const [date, setDate] = useState(todayYmd());
   const [type, setType] = useState<TransactionType>('Pemasukan');
   const [category, setCategory] = useState('Pembayaran Program');
@@ -47,7 +66,17 @@ export function FinanceView({
   const [amount, setAmount] = useState(0);
   const [method, setMethod] = useState('Transfer Bank');
   const [reference, setReference] = useState('');
+  const [divisionId, setDivisionId] = useState('');
+  const [proofUrl, setProofUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Division Expense Proof Form (Ketua Divisi)
+  const [proofDate, setProofDate] = useState(todayYmd());
+  const [proofCategory, setProofCategory] = useState('Operasional Kegiatan Divisi');
+  const [proofDesc, setProofDesc] = useState('');
+  const [proofAmount, setProofAmount] = useState(0);
+  const [proofLink, setProofLink] = useState('');
+  const [proofRef, setProofRef] = useState('');
 
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -58,15 +87,23 @@ export function FinanceView({
     const q = search.trim().toLowerCase();
     return data.transactions.filter((t) => {
       if (typeFilter !== 'Semua' && t.type !== typeFilter) return false;
+      if (
+        !isDivisionHead &&
+        divisionFilter !== 'Semua' &&
+        (t.divisionId || '') !== divisionFilter
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         t.id.toLowerCase().includes(q) ||
         t.description.toLowerCase().includes(q) ||
         t.partner.toLowerCase().includes(q) ||
-        t.category.toLowerCase().includes(q)
+        t.category.toLowerCase().includes(q) ||
+        (t.divisionId ?? '').toLowerCase().includes(q)
       );
     });
-  }, [data.transactions, typeFilter, search]);
+  }, [data.transactions, typeFilter, divisionFilter, isDivisionHead, search]);
 
   function openNewForm() {
     setFeedback(null);
@@ -79,6 +116,8 @@ export function FinanceView({
     setAmount(0);
     setMethod('Transfer Bank');
     setReference('');
+    setDivisionId('');
+    setProofUrl('');
     setShowForm(true);
   }
 
@@ -93,6 +132,8 @@ export function FinanceView({
     setAmount(t.amount || 0);
     setMethod(t.method || 'Transfer Bank');
     setReference(t.reference || '');
+    setDivisionId(t.divisionId || '');
+    setProofUrl(t.proofUrl || '');
     setShowForm(true);
   }
 
@@ -125,6 +166,8 @@ export function FinanceView({
             amount,
             method,
             reference,
+            divisionId: divisionId || undefined,
+            proofUrl: proofUrl.trim() || undefined,
           };
           if (targetId) {
             await updateSqsTransaction(
@@ -156,6 +199,7 @@ export function FinanceView({
           setDescription('');
           setAmount(0);
           setReference('');
+          setProofUrl('');
         } catch (err) {
           setFeedback({
             type: 'error',
@@ -163,6 +207,56 @@ export function FinanceView({
               err instanceof Error
                 ? err.message
                 : 'Gagal menyimpan transaksi.',
+          });
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
+  }
+
+  function handleSubmitDivisionProof(e: FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    const divLabel =
+      data.user.divisionName || getDivisionNameById(data.user.divisionId);
+    onConfirm({
+      title: 'Unggah Bukti Pengeluaran Divisi',
+      description: `Bukti pengeluaran senilai ${formatRupiah(proofAmount)} untuk divisi ${divLabel} ("${proofDesc.trim()}") akan dicatat ke Google Sheets. Lanjutkan?`,
+      confirmLabel: 'Kirim Bukti Pengeluaran',
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          const res = await submitSqsDivisionExpenseProof(
+            spreadsheetId,
+            accessToken,
+            data.user,
+            {
+              date: proofDate,
+              category: proofCategory,
+              description: proofDesc,
+              amount: proofAmount,
+              proofUrl: proofLink,
+              reference: proofRef,
+            }
+          );
+          await onRefresh();
+          setShowProofForm(false);
+          setProofDesc('');
+          setProofAmount(0);
+          setProofLink('');
+          setProofRef('');
+          setFeedback({
+            type: 'success',
+            text: `Bukti pengeluaran ${res.id} untuk ${divLabel} berhasil dikirim.`,
+          });
+        } catch (err) {
+          setFeedback({
+            type: 'error',
+            text:
+              err instanceof Error
+                ? err.message
+                : 'Gagal mengunggah bukti pengeluaran.',
           });
         } finally {
           setSubmitting(false);
@@ -207,6 +301,9 @@ export function FinanceView({
     });
   }
 
+  const divLabel =
+    data.user.divisionName || getDivisionNameById(data.user.divisionId);
+
   return (
     <div className="space-y-6">
       {feedback && (
@@ -221,10 +318,27 @@ export function FinanceView({
         </div>
       )}
 
+      {isDivisionHead && (
+        <div className="rounded-2xl border border-emerald-500/25 bg-emerald-950/30 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div>
+            <span className="font-semibold text-emerald-300">
+              Keuangan Divisi · {data.user.divisionId} — {divLabel}
+            </span>
+            <p className="text-slate-400 mt-0.5">
+              Anda hanya melihat transaksi divisi Anda sendiri dan dapat
+              mengunggah bukti pengeluaran kegiatan divisi.
+            </p>
+          </div>
+          <span className="rounded-full border border-white/10 bg-[#14201a] px-3 py-1 font-mono text-[11px] text-slate-300">
+            Isolasi Divisi Aktif
+          </span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
           <div className="text-xs font-medium text-slate-400">
-            Total Pemasukan
+            {isDivisionHead ? 'Dana Masuk Divisi' : 'Total Pemasukan'}
           </div>
           <div className="mt-1.5 text-xl font-bold font-mono text-emerald-300">
             {formatRupiah(data.stats.income)}
@@ -232,14 +346,16 @@ export function FinanceView({
         </div>
         <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
           <div className="text-xs font-medium text-slate-400">
-            Total Pengeluaran
+            {isDivisionHead ? 'Pengeluaran Divisi' : 'Total Pengeluaran'}
           </div>
           <div className="mt-1.5 text-xl font-bold font-mono text-rose-300">
             {formatRupiah(data.stats.expense)}
           </div>
         </div>
         <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-          <div className="text-xs font-medium text-slate-400">Saldo Bersih</div>
+          <div className="text-xs font-medium text-slate-400">
+            {isDivisionHead ? 'Selisih Kas Divisi' : 'Saldo Bersih'}
+          </div>
           <div
             className={`mt-1.5 text-xl font-bold font-mono ${
               data.stats.balance >= 0 ? 'text-white' : 'text-rose-300'
@@ -258,8 +374,8 @@ export function FinanceView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari ID, keterangan, klien..."
-              className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
+              placeholder="Cari ID, keterangan, divisi..."
+              className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-60 focus:border-[#009846] focus:outline-none"
             />
           </div>
 
@@ -279,6 +395,21 @@ export function FinanceView({
               </button>
             ))}
           </div>
+
+          {!isDivisionHead && (
+            <select
+              value={divisionFilter}
+              onChange={(e) => setDivisionFilter(e.target.value)}
+              className="rounded-full border border-white/15 bg-[#14201a] px-3.5 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+            >
+              <option value="Semua">Semua Divisi</option>
+              {RMC_DIVISIONS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.id} · {d.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         {canRecord && (
@@ -300,8 +431,29 @@ export function FinanceView({
             )}
           </button>
         )}
+
+        {canSubmitProof && (
+          <button
+            type="button"
+            onClick={() => setShowProofForm((v) => !v)}
+            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {showProofForm ? (
+              <>
+                <X className="h-4 w-4" />
+                Tutup Form Bukti
+              </>
+            ) : (
+              <>
+                <Upload className="h-4 w-4" />
+                Unggah Bukti Pengeluaran
+              </>
+            )}
+          </button>
+        )}
       </div>
 
+      {/* General Ledger Form (Management & Bendahara) */}
       {showForm && canRecord && (
         <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
           <div className="flex items-center justify-between mb-4">
@@ -414,7 +566,7 @@ export function FinanceView({
 
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Metode & No Referensi
+                Metode &amp; No Referensi
               </label>
               <div className="flex gap-2">
                 <select
@@ -435,6 +587,37 @@ export function FinanceView({
                   className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                 />
               </div>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Divisi Terkait (Opsional)
+              </label>
+              <select
+                value={divisionId}
+                onChange={(e) => setDivisionId(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+              >
+                <option value="">— Kas Umum Organisasi —</option>
+                {RMC_DIVISIONS.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.id} · {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Link / Catatan Bukti Transaksi (Opsional)
+              </label>
+              <input
+                type="text"
+                value={proofUrl}
+                onChange={(e) => setProofUrl(e.target.value)}
+                placeholder="https://drive.google.com/... atau No. Nota"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+              />
             </div>
 
             <div className="md:col-span-4 flex justify-end gap-2">
@@ -463,10 +646,131 @@ export function FinanceView({
         </section>
       )}
 
+      {/* Division Expense Proof Form (Ketua Divisi only) */}
+      {showProofForm && canSubmitProof && (
+        <section className="rounded-2xl border border-emerald-500/25 bg-[#14201a] p-6">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-base font-bold text-white font-display">
+                Unggah Bukti Pengeluaran Divisi
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Terkunci ke divisi: <strong className="text-emerald-300">{data.user.divisionId} — {divLabel}</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowProofForm(false)}
+              className="text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <form
+            onSubmit={handleSubmitDivisionProof}
+            className="grid grid-cols-1 md:grid-cols-12 gap-4"
+          >
+            <div className="md:col-span-3">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Tanggal Pengeluaran *
+              </label>
+              <input
+                type="date"
+                required
+                value={proofDate}
+                onChange={(e) => setProofDate(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Kategori *
+              </label>
+              <input
+                type="text"
+                required
+                value={proofCategory}
+                onChange={(e) => setProofCategory(e.target.value)}
+                placeholder="Konsumsi / Aset / Operasional"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Nominal Pengeluaran (Rp) *
+              </label>
+              <RupiahInput
+                min={1}
+                required
+                value={proofAmount}
+                onChange={setProofAmount}
+                align="left"
+                ariaLabel="Nominal pengeluaran divisi"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                No. Nota / Referensi
+              </label>
+              <input
+                type="text"
+                value={proofRef}
+                onChange={(e) => setProofRef(e.target.value)}
+                placeholder="Opsional"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-6">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Keterangan Pengeluaran *
+              </label>
+              <input
+                type="text"
+                required
+                value={proofDesc}
+                onChange={(e) => setProofDesc(e.target.value)}
+                placeholder="Contoh: Pembelian perlengkapan event kajian"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-6">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Link / Keterangan Bukti Struk / Kwitansi *
+              </label>
+              <input
+                type="text"
+                required
+                value={proofLink}
+                onChange={(e) => setProofLink(e.target.value)}
+                placeholder="https://drive.google.com/... atau nomor kwitansi"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-12 flex justify-end">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+              >
+                {submitting ? 'Mengirim...' : 'Kirim Bukti Pengeluaran'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
       <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
         <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-white">
-            Transaksi Keuangan (100 Terbaru)
+            {isDivisionHead
+              ? `Transaksi & Bukti Divisi ${data.user.divisionId}`
+              : 'Transaksi Keuangan (100 Terbaru)'}
           </h2>
           <span className="text-xs font-mono text-slate-400">
             {filtered.length} transaksi
@@ -487,7 +791,7 @@ export function FinanceView({
                   <th className="px-4 py-3 font-medium">Jenis</th>
                   <th className="px-4 py-3 font-medium">Kategori</th>
                   <th className="px-4 py-3 font-medium">Keterangan</th>
-                  <th className="px-4 py-3 font-medium">Klien / Pihak</th>
+                  <th className="px-4 py-3 font-medium">Divisi / Bukti</th>
                   <th className="px-4 py-3 font-medium">Metode / Ref</th>
                   <th className="px-4 py-3 font-medium text-right">Nominal</th>
                   {canRecord && (
@@ -517,10 +821,33 @@ export function FinanceView({
                     </td>
                     <td className="px-4 py-3 text-slate-300">{t.category}</td>
                     <td className="px-4 py-3 text-white">
-                      {t.description}
+                      <div>{t.description}</div>
+                      {t.partner && (
+                        <div className="text-[11px] text-slate-400">
+                          Pihak: {t.partner}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-slate-300">
-                      {t.partner || '-'}
+                      <div className="text-[11px] font-mono text-emerald-300">
+                        {t.divisionId || 'Umum'}
+                      </div>
+                      {t.proofUrl &&
+                        (isHttpUrl(t.proofUrl) ? (
+                          <a
+                            href={t.proofUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-amber-300 hover:underline mt-0.5"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            Lihat Bukti
+                          </a>
+                        ) : (
+                          <div className="text-[11px] text-slate-400 truncate max-w-[160px]">
+                            Bukti: {t.proofUrl}
+                          </div>
+                        ))}
                     </td>
                     <td className="px-4 py-3 text-slate-400">
                       {[t.method, t.reference].filter(Boolean).join(' · ') ||

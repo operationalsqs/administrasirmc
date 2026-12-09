@@ -1,23 +1,41 @@
 import {
+  RMC_DIVISIONS,
   ROLES,
+  type AgendaRecord,
+  type AgendaStatus,
   type AppDataPayload,
+  type AuditLogRecord,
   type CooperationStatus,
   type DiscountType,
+  type DivisionBudgetRecord,
+  type DivisionRecord,
+  type DivisionTaskRecord,
   type DocumentArchiveEntry,
+  type FundRequestRecord,
+  type FundRequestStatus,
   type InvoiceSummary,
+  type LetterKind,
+  type LetterRecord,
+  type LetterStatus,
   type LineItem,
   type Mitra,
   type PaymentStatus,
+  type PengurusRecord,
+  type ProgramRecord,
+  type ProgramStatus,
   type QuotationSummary,
   type Role,
   type ServiceItem,
   type SessionUser,
+  type TaskPriority,
+  type TaskStatus,
   type TaxMode,
   type TransactionRecord,
   type TransactionType,
   type UserStatus,
   type UserSummary,
 } from '../types/sqs.ts';
+import {getDivisionNameById} from './rbac.ts';
 import {
   appendSheetRows,
   batchGetValues,
@@ -130,6 +148,34 @@ function normalizeRole(raw: unknown): Role {
   return 'Bendahara';
 }
 
+export async function appendAuditLog(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: Pick<SessionUser, 'userId' | 'role' | 'divisionId'>,
+  entry: {action: string; target: string; detail?: string}
+): Promise<void> {
+  try {
+    await appendSheetRows(
+      spreadsheetId,
+      'Audit Log',
+      [
+        [
+          formatJakartaDateTime(),
+          actor.userId,
+          actor.role,
+          actor.divisionId || '-',
+          entry.action,
+          entry.target,
+          entry.detail || '',
+        ],
+      ],
+      accessToken
+    );
+  } catch {
+    // Non-blocking audit log write if older sheet hasn't created Audit Log tab yet
+  }
+}
+
 // Compatible with sha256(salt + password)
 async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
@@ -195,6 +241,7 @@ export async function setupFirstSqsAdmin(
 
   const salt = generateSalt();
   const hash = await sha256Hex(salt + payload.password);
+  const nowStr = formatJakartaDateTime();
   await appendSheetRows(
     spreadsheetId,
     'Users',
@@ -205,8 +252,10 @@ export async function setupFirstSqsAdmin(
         salt,
         'Management',
         'Aktif',
-        formatJakartaDateTime(),
+        nowStr,
         payload.name.trim() || 'Management RMC',
+        '',
+        nowStr,
       ],
     ],
     accessToken
@@ -220,14 +269,15 @@ export async function loginSqsUser(
 ): Promise<SessionUser> {
   const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
   const cleanId = payload.userId.trim();
-  const row = rows.find(
+  const rowIndex = rows.findIndex(
     (r) =>
       String(r[0] ?? '').trim().toLowerCase() === cleanId.toLowerCase() &&
       String(r[4] ?? '').trim().toLowerCase() === 'aktif'
   );
-  if (!row) {
+  if (rowIndex < 0) {
     throw new Error('User ID atau password salah.');
   }
+  const row = rows[rowIndex];
   const salt = String(row[2] ?? '').trim();
   const expectedHash = String(row[1] ?? '').trim();
   const actualHash = await sha256Hex(salt + payload.password);
@@ -235,11 +285,35 @@ export async function loginSqsUser(
     throw new Error('User ID atau password salah.');
   }
 
-  return {
+  const role = normalizeRole(row[3]);
+  const divisionId = String(row[7] ?? '').trim() || undefined;
+  const divisionName = divisionId ? getDivisionNameById(divisionId) : undefined;
+  const session: SessionUser = {
     userId: String(row[0] ?? cleanId).trim(),
-    role: normalizeRole(row[3]),
+    role,
     name: String(row[6] ?? row[0] ?? cleanId).trim(),
+    divisionId,
+    divisionName,
   };
+
+  try {
+    await updateSheetRange(
+      spreadsheetId,
+      `'Users'!I${rowIndex + 2}`,
+      [[formatJakartaDateTime()]],
+      accessToken
+    );
+  } catch {
+    // Non-fatal if column I hasn't been expanded yet
+  }
+
+  await appendAuditLog(spreadsheetId, accessToken, session, {
+    action: 'LOGIN',
+    target: session.userId,
+    detail: `Login berhasil (${session.role}${divisionId ? ` · ${divisionId}` : ''})`,
+  });
+
+  return session;
 }
 
 export async function listSqsUsers(
@@ -261,22 +335,36 @@ export async function listSqsUsers(
     );
   }
   const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
-  return rows.map((r) => ({
-    userId: String(r[0] ?? ''),
-    role: normalizeRole(r[3]),
-    status: (String(r[4] ?? 'Aktif') === 'Nonaktif'
-      ? 'Nonaktif'
-      : 'Aktif') as UserStatus,
-    created: String(r[5] ?? ''),
-    name: String(r[6] ?? ''),
-  }));
+  return rows
+    .filter((r) => String(r[0] ?? '').trim())
+    .map((r) => {
+      const divId = String(r[7] ?? '').trim() || undefined;
+      return {
+        userId: String(r[0] ?? ''),
+        role: normalizeRole(r[3]),
+        status: (String(r[4] ?? 'Aktif') === 'Nonaktif'
+          ? 'Nonaktif'
+          : 'Aktif') as UserStatus,
+        created: String(r[5] ?? ''),
+        name: String(r[6] ?? ''),
+        divisionId: divId,
+        divisionName: divId ? getDivisionNameById(divId) : undefined,
+        lastLogin: String(r[8] ?? '').trim() || undefined,
+      };
+    });
 }
 
 export async function createSqsUser(
   spreadsheetId: string,
   accessToken: string,
   actor: SessionUser,
-  payload: {userId: string; password: string; role: Role; name: string}
+  payload: {
+    userId: string;
+    password: string;
+    role: Role;
+    name: string;
+    divisionId?: string;
+  }
 ): Promise<void> {
   if (isRemoteSessionToken(accessToken)) {
     await callRemoteBackend('createUser', accessToken, {
@@ -300,6 +388,13 @@ export async function createSqsUser(
     throw new Error('Role tidak valid.');
   }
 
+  const divisionId = String(payload.divisionId ?? '').trim();
+  if (payload.role === 'Ketua Divisi') {
+    if (!divisionId || !RMC_DIVISIONS.some((d) => d.id === divisionId)) {
+      throw new Error('Pilih salah satu dari 6 divisi RMC untuk akun Ketua Divisi.');
+    }
+  }
+
   const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
   if (rows.some((r) => String(r[0] ?? '').toLowerCase() === id.toLowerCase())) {
     throw new Error('User ID sudah digunakan.');
@@ -319,10 +414,119 @@ export async function createSqsUser(
         'Aktif',
         formatJakartaDateTime(),
         payload.name.trim() || id,
+        payload.role === 'Ketua Divisi' ? divisionId : divisionId || '',
+        '',
       ],
     ],
     accessToken
   );
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'CREATE_USER',
+    target: id,
+    detail: `Role: ${payload.role}${divisionId ? ` · Divisi: ${divisionId}` : ''}`,
+  });
+}
+
+export async function updateSqsUser(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  targetUserId: string,
+  payload: {name: string; role: Role; divisionId?: string}
+): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('updateUser', accessToken, {
+      spreadsheetId,
+      targetUserId,
+      payload,
+    });
+    return;
+  }
+  if (actor.role !== 'Management') {
+    throw new Error('Akses ditolak. Hanya Management yang dapat mengubah akun.');
+  }
+  if (!ROLES.includes(payload.role)) {
+    throw new Error('Role tidak valid.');
+  }
+  if (targetUserId === actor.userId && payload.role !== 'Management') {
+    throw new Error('Anda tidak dapat menurunkan role akun Management Anda sendiri.');
+  }
+  const divisionId = String(payload.divisionId ?? '').trim();
+  if (payload.role === 'Ketua Divisi' && !divisionId) {
+    throw new Error('Pilih divisi RMC untuk akun Ketua Divisi.');
+  }
+
+  const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
+  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === targetUserId);
+  if (idx < 0) throw new Error('Akun tidak ditemukan.');
+
+  const row = rows[idx];
+  const rowNum = idx + 2;
+  const cleanName = payload.name.trim() || String(row[6] ?? targetUserId);
+
+  await Promise.all([
+    updateSheetRange(
+      spreadsheetId,
+      `'Users'!D${rowNum}`,
+      [[payload.role]],
+      accessToken
+    ),
+    updateSheetRange(
+      spreadsheetId,
+      `'Users'!G${rowNum}:H${rowNum}`,
+      [[cleanName, divisionId]],
+      accessToken
+    ),
+  ]);
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'UPDATE_USER',
+    target: targetUserId,
+    detail: `Nama: ${cleanName} · Role: ${payload.role}${divisionId ? ` · Divisi: ${divisionId}` : ''}`,
+  });
+}
+
+export async function resetSqsUserPassword(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  targetUserId: string,
+  newPassword: string
+): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('resetUserPassword', accessToken, {
+      spreadsheetId,
+      targetUserId,
+      newPassword,
+    });
+    return;
+  }
+  if (actor.role !== 'Management') {
+    throw new Error('Akses ditolak. Hanya Management yang dapat mereset password.');
+  }
+  if (newPassword.length < 10) {
+    throw new Error('Password baru minimal 10 karakter.');
+  }
+  const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
+  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === targetUserId);
+  if (idx < 0) throw new Error('Akun tidak ditemukan.');
+
+  const salt = generateSalt();
+  const hash = await sha256Hex(salt + newPassword);
+  const rowNum = idx + 2;
+  await updateSheetRange(
+    spreadsheetId,
+    `'Users'!B${rowNum}:C${rowNum}`,
+    [[hash, salt]],
+    accessToken
+  );
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'RESET_PASSWORD',
+    target: targetUserId,
+    detail: 'Password diatur ulang oleh Management',
+  });
 }
 
 export async function setSqsUserStatus(
@@ -358,6 +562,12 @@ export async function setSqsUserStatus(
     [[status]],
     accessToken
   );
+
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'SET_USER_STATUS',
+    target: targetUserId,
+    detail: `Status diubah menjadi ${status}`,
+  });
 }
 
 export async function fetchSqsAppData(
@@ -400,6 +610,15 @@ export async function fetchSqsAppData(
   const invLineRows = byTable('Invoice Lines').filter((r) => String(r[0] ?? '').trim());
   const trxRows = byTable('Transaksi Keuangan').filter((r) => String(r[0] ?? '').trim());
   const archiveRows = byTable('Document Archive').filter((r) => String(r[2] ?? '').trim());
+  const divRows = byTable('Divisions').filter((r) => String(r[0] ?? '').trim());
+  const pengurusRows = byTable('Pengurus').filter((r) => String(r[0] ?? '').trim());
+  const programRows = byTable('Program Kegiatan').filter((r) => String(r[0] ?? '').trim());
+  const fundReqRows = byTable('Pengajuan Dana').filter((r) => String(r[0] ?? '').trim());
+  const budgetRows = byTable('Anggaran Divisi').filter((r) => String(r[0] ?? '').trim());
+  const letterRows = byTable('Surat Menyurat').filter((r) => String(r[0] ?? '').trim());
+  const agendaRows = byTable('Agenda Rapat').filter((r) => String(r[0] ?? '').trim());
+  const taskRows = byTable('Division Tasks').filter((r) => String(r[0] ?? '').trim());
+  const auditRows = byTable('Audit Log').filter((r) => String(r[0] ?? '').trim());
 
   const validCoopStatuses: CooperationStatus[] = [
     'Prospek',
@@ -548,7 +767,7 @@ export async function fetchSqsAppData(
     invLineMap.set(no, list);
   });
 
-  const transactions: TransactionRecord[] = trxRows.map((r) => ({
+  const allTransactions: TransactionRecord[] = trxRows.map((r) => ({
     id: String(r[0] ?? ''),
     date: normalizeDateStr(r[1]),
     type: (String(r[2]) === 'Pengeluaran'
@@ -560,6 +779,9 @@ export async function fetchSqsAppData(
     amount: money(r[6]),
     method: String(r[7] ?? ''),
     reference: String(r[8] ?? ''),
+    divisionId: String(r[9] ?? '').trim() || undefined,
+    proofUrl: String(r[10] ?? '').trim() || undefined,
+    recordedBy: String(r[11] ?? '').trim() || undefined,
   }));
 
   const invByNo = new Map(invoices.map((i) => [i.no, i]));
@@ -666,12 +888,264 @@ export async function fetchSqsAppData(
     }
   });
 
-  const archive = Array.from(archiveMap.values());
+  const allArchive = Array.from(archiveMap.values());
 
-  const income = transactions
+  const divisions: DivisionRecord[] =
+    divRows.length > 0
+      ? divRows.map((r) => ({
+          id: String(r[0] ?? '').trim(),
+          name: String(r[1] ?? '').trim(),
+          code: String(r[2] ?? '').trim(),
+          description: String(r[3] ?? '').trim(),
+          status: (String(r[4] ?? 'Aktif') === 'Nonaktif'
+            ? 'Nonaktif'
+            : 'Aktif') as UserStatus,
+          headUserId: String(r[5] ?? '').trim(),
+        }))
+      : RMC_DIVISIONS.map((d) => ({
+          id: d.id,
+          name: d.name,
+          code: d.code,
+          description: d.description,
+          status: 'Aktif' as UserStatus,
+          headUserId: '',
+        }));
+
+  const allPengurus: PengurusRecord[] = pengurusRows.map((r) => ({
+    id: String(r[0] ?? '').trim(),
+    name: String(r[1] ?? '').trim(),
+    position: String(r[2] ?? '').trim(),
+    divisionId: String(r[3] ?? '').trim(),
+    contact: String(r[4] ?? '').trim(),
+    period: String(r[5] ?? '').trim(),
+    status: (String(r[6] ?? 'Aktif') === 'Nonaktif'
+      ? 'Nonaktif'
+      : 'Aktif') as UserStatus,
+    notes: String(r[7] ?? '').trim(),
+  }));
+
+  const validProgStatuses: ProgramStatus[] = [
+    'Direncanakan',
+    'Berjalan',
+    'Selesai',
+    'Ditunda',
+  ];
+  const allPrograms: ProgramRecord[] = programRows.map((r) => {
+    const st = String(r[6] ?? 'Direncanakan').trim() as ProgramStatus;
+    return {
+      id: String(r[0] ?? '').trim(),
+      divisionId: String(r[1] ?? '').trim(),
+      name: String(r[2] ?? '').trim(),
+      pic: String(r[3] ?? '').trim(),
+      startDate: normalizeDateStr(r[4]),
+      endDate: normalizeDateStr(r[5]),
+      status: validProgStatuses.includes(st) ? st : 'Direncanakan',
+      budget: money(r[7]),
+      progress: Math.max(0, Math.min(100, Number(r[8] ?? 0) || 0)),
+      description: String(r[9] ?? '').trim(),
+    };
+  });
+
+  const validReqStatuses: FundRequestStatus[] = [
+    'Menunggu',
+    'Disetujui',
+    'Ditolak',
+    'Dicairkan',
+  ];
+  const allFundRequests: FundRequestRecord[] = fundReqRows.map((r) => {
+    const st = String(r[7] ?? 'Menunggu').trim() as FundRequestStatus;
+    return {
+      id: String(r[0] ?? '').trim(),
+      divisionId: String(r[1] ?? '').trim(),
+      programId: String(r[2] ?? '').trim(),
+      title: String(r[3] ?? '').trim(),
+      amount: money(r[4]),
+      requestDate: normalizeDateStr(r[5]),
+      requestedBy: String(r[6] ?? '').trim(),
+      status: validReqStatuses.includes(st) ? st : 'Menunggu',
+      processedBy: String(r[8] ?? '').trim(),
+      processedAt: String(r[9] ?? '').trim(),
+      notes: String(r[10] ?? '').trim(),
+      disbursementProof: String(r[11] ?? '').trim(),
+    };
+  });
+
+  const allBudgets: DivisionBudgetRecord[] = budgetRows.map((r) => ({
+    id: String(r[0] ?? '').trim(),
+    divisionId: String(r[1] ?? '').trim(),
+    period: String(r[2] ?? '').trim(),
+    allocated: money(r[3]),
+    spent: money(r[4]),
+    notes: String(r[5] ?? '').trim(),
+  }));
+
+  const allLetters: LetterRecord[] = letterRows.map((r) => ({
+    no: String(r[0] ?? '').trim(),
+    kind: (String(r[1] ?? 'Surat Keluar').trim() || 'Surat Keluar') as LetterKind,
+    subject: String(r[2] ?? '').trim(),
+    recipient: String(r[3] ?? '').trim(),
+    date: normalizeDateStr(r[4]),
+    fileUrl: String(r[5] ?? '').trim(),
+    status: (String(r[6] ?? 'Draft').trim() || 'Draft') as LetterStatus,
+    createdBy: String(r[7] ?? '').trim(),
+    divisionId: String(r[8] ?? '').trim(),
+  }));
+
+  const allAgendas: AgendaRecord[] = agendaRows.map((r) => ({
+    id: String(r[0] ?? '').trim(),
+    title: String(r[1] ?? '').trim(),
+    date: normalizeDateStr(r[2]),
+    timePlace: String(r[3] ?? '').trim(),
+    participants: String(r[4] ?? '').trim(),
+    status: (String(r[5] ?? 'Terjadwal').trim() || 'Terjadwal') as AgendaStatus,
+    minutes: String(r[6] ?? '').trim(),
+    createdBy: String(r[7] ?? '').trim(),
+  }));
+
+  const allTasks: DivisionTaskRecord[] = taskRows.map((r) => ({
+    id: String(r[0] ?? '').trim(),
+    divisionId: String(r[1] ?? '').trim(),
+    programId: String(r[2] ?? '').trim(),
+    title: String(r[3] ?? '').trim(),
+    assignee: String(r[4] ?? '').trim(),
+    deadline: normalizeDateStr(r[5]),
+    priority: (String(r[6] ?? 'Sedang').trim() || 'Sedang') as TaskPriority,
+    status: (String(r[7] ?? 'Todo').trim() || 'Todo') as TaskStatus,
+    notes: String(r[8] ?? '').trim(),
+  }));
+
+  const allAuditLogs: AuditLogRecord[] = auditRows.map((r) => ({
+    timestamp: String(r[0] ?? '').trim(),
+    userId: String(r[1] ?? '').trim(),
+    role: String(r[2] ?? '').trim(),
+    divisionId: String(r[3] ?? '').trim(),
+    action: String(r[4] ?? '').trim(),
+    target: String(r[5] ?? '').trim(),
+    detail: String(r[6] ?? '').trim(),
+  }));
+
+  // Strict Backend RBAC & Division Isolation
+  if (user.role === 'Ketua Divisi') {
+    const divId = String(user.divisionId ?? '').trim() || '__UNASSIGNED__';
+    const divTransactions = allTransactions.filter(
+      (t) => (t.divisionId || '').trim() === divId
+    );
+    const divIncome = divTransactions
+      .filter((t) => t.type === 'Pemasukan')
+      .reduce((s, t) => s + t.amount, 0);
+    const divExpense = divTransactions
+      .filter((t) => t.type === 'Pengeluaran')
+      .reduce((s, t) => s + t.amount, 0);
+
+    return {
+      user,
+      mitra: [],
+      services: [],
+      quotations: [],
+      invoices: [],
+      transactions: [...divTransactions].reverse().slice(0, 100),
+      archive: [],
+      divisions: divisions.filter((d) => d.id === divId),
+      pengurus: [...allPengurus.filter((p) => p.divisionId === divId)].reverse(),
+      programs: [...allPrograms.filter((p) => p.divisionId === divId)].reverse(),
+      fundRequests: [
+        ...allFundRequests.filter((f) => f.divisionId === divId),
+      ].reverse(),
+      divisionBudgets: allBudgets.filter((b) => b.divisionId === divId),
+      letters: [...allLetters.filter((l) => l.divisionId === divId)].reverse(),
+      agendas: [],
+      tasks: [...allTasks.filter((t) => t.divisionId === divId)].reverse(),
+      auditLogs: [],
+      stats: {
+        quotationCount: 0,
+        invoiceCount: 0,
+        quotationValue: 0,
+        invoiceValue: 0,
+        unpaidInvoiceCount: 0,
+        outstandingDue: 0,
+        income: divIncome,
+        expense: divExpense,
+        balance: divIncome - divExpense,
+      },
+    };
+  }
+
+  if (user.role === 'Sekretaris') {
+    return {
+      user,
+      mitra,
+      services,
+      quotations: [...quotations].reverse(),
+      invoices: [...invoices].reverse(),
+      transactions: [],
+      archive: [...allArchive].reverse(),
+      divisions,
+      pengurus: [...allPengurus].reverse(),
+      programs: [],
+      fundRequests: [],
+      divisionBudgets: [],
+      letters: [...allLetters].reverse(),
+      agendas: [...allAgendas].reverse(),
+      tasks: [],
+      auditLogs: [],
+      stats: {
+        quotationCount: quotations.length,
+        invoiceCount: invoices.length,
+        quotationValue: quotations.reduce((s, q) => s + q.total, 0),
+        invoiceValue: invoices.reduce((s, i) => s + i.total, 0),
+        unpaidInvoiceCount: invoices.filter((i) => i.due > 0).length,
+        outstandingDue: invoices.reduce((s, i) => s + i.due, 0),
+        income: 0,
+        expense: 0,
+        balance: 0,
+      },
+    };
+  }
+
+  if (user.role === 'Bendahara') {
+    const income = allTransactions
+      .filter((t) => t.type === 'Pemasukan')
+      .reduce((s, t) => s + t.amount, 0);
+    const expense = allTransactions
+      .filter((t) => t.type === 'Pengeluaran')
+      .reduce((s, t) => s + t.amount, 0);
+
+    return {
+      user,
+      mitra,
+      services: [],
+      quotations: [],
+      invoices: [...invoices].reverse(),
+      transactions: [...allTransactions].reverse().slice(0, 100),
+      archive: [...allArchive.filter((a) => a.type === 'INVOICE')].reverse(),
+      divisions,
+      pengurus: [],
+      programs: [...allPrograms].reverse(),
+      fundRequests: [...allFundRequests].reverse(),
+      divisionBudgets: allBudgets,
+      letters: [],
+      agendas: [],
+      tasks: [],
+      auditLogs: [],
+      stats: {
+        quotationCount: 0,
+        invoiceCount: invoices.length,
+        quotationValue: 0,
+        invoiceValue: invoices.reduce((s, i) => s + i.total, 0),
+        unpaidInvoiceCount: invoices.filter((i) => i.due > 0).length,
+        outstandingDue: invoices.reduce((s, i) => s + i.due, 0),
+        income,
+        expense,
+        balance: income - expense,
+      },
+    };
+  }
+
+  // Management: full access to entire organization
+  const income = allTransactions
     .filter((t) => t.type === 'Pemasukan')
     .reduce((s, t) => s + t.amount, 0);
-  const expense = transactions
+  const expense = allTransactions
     .filter((t) => t.type === 'Pengeluaran')
     .reduce((s, t) => s + t.amount, 0);
 
@@ -681,8 +1155,17 @@ export async function fetchSqsAppData(
     services,
     quotations: [...quotations].reverse(),
     invoices: [...invoices].reverse(),
-    transactions: [...transactions].reverse().slice(0, 100),
-    archive: [...archive].reverse(),
+    transactions: [...allTransactions].reverse().slice(0, 100),
+    archive: [...allArchive].reverse(),
+    divisions,
+    pengurus: [...allPengurus].reverse(),
+    programs: [...allPrograms].reverse(),
+    fundRequests: [...allFundRequests].reverse(),
+    divisionBudgets: allBudgets,
+    letters: [...allLetters].reverse(),
+    agendas: [...allAgendas].reverse(),
+    tasks: [...allTasks].reverse(),
+    auditLogs: [...allAuditLogs].reverse().slice(0, 300),
     stats: {
       quotationCount: quotations.length,
       invoiceCount: invoices.length,
@@ -697,7 +1180,11 @@ export async function fetchSqsAppData(
   };
 }
 
-const ADMIN_WRITE_ROLES: Role[] = ['Management', 'Sekretaris', 'Bendahara'];
+const MITRA_WRITE_ROLES: Role[] = ['Management', 'Sekretaris'];
+const SERVICE_WRITE_ROLES: Role[] = ['Management', 'Sekretaris'];
+const QUOTATION_WRITE_ROLES: Role[] = ['Management', 'Sekretaris'];
+const INVOICE_CREATE_ROLES: Role[] = ['Management', 'Sekretaris', 'Bendahara'];
+const INVOICE_PAYMENT_ROLES: Role[] = ['Management', 'Bendahara'];
 const FINANCE_WRITE_ROLES: Role[] = ['Management', 'Bendahara'];
 
 export async function createSqsMitra(
@@ -712,7 +1199,7 @@ export async function createSqsMitra(
       payload,
     });
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!MITRA_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menambah data klien.');
   }
   const rows = await getSheetRows(spreadsheetId, 'Database Mitra', accessToken);
@@ -771,7 +1258,7 @@ export async function updateSqsMitra(
     });
     return;
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!MITRA_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk mengubah data klien.');
   }
   const rows = await getSheetRows(spreadsheetId, 'Database Mitra', accessToken);
@@ -811,7 +1298,7 @@ export async function createSqsService(
     });
     return;
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!SERVICE_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menambah layanan.');
   }
   const code = payload.code.trim().toUpperCase();
@@ -848,7 +1335,7 @@ export async function updateSqsService(
     });
     return;
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!SERVICE_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk mengubah layanan.');
   }
   const normalizedCode = code.trim().toUpperCase();
@@ -883,7 +1370,7 @@ export async function deleteSqsService(
     });
     return;
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!SERVICE_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menghapus layanan.');
   }
   const normalizedCode = code.trim().toUpperCase();
@@ -946,7 +1433,7 @@ export async function saveSqsQuotation(
       total: number;
     }>('saveQuotation', accessToken, {spreadsheetId, payload});
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!QUOTATION_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk membuat quotation.');
   }
 
@@ -1079,6 +1566,12 @@ export async function saveSqsQuotation(
     accessToken
   );
 
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'CREATE_QUOTATION',
+    target: no,
+    detail: `${String(partner[1] ?? '')} · Rp ${total.toLocaleString('id-ID')}`,
+  });
+
   return {no, subtotal, discount: totalDiscount, tax: taxAmount, total};
 }
 
@@ -1123,7 +1616,7 @@ export async function updateSqsQuotation(
       total: number;
     }>('updateQuotation', accessToken, {spreadsheetId, originalNo, payload});
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!QUOTATION_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk mengubah quotation.');
   }
 
@@ -1334,8 +1827,13 @@ export async function saveSqsInvoice(
       status: PaymentStatus;
     }>('saveInvoice', accessToken, {spreadsheetId, payload});
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!INVOICE_CREATE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk membuat invoice.');
+  }
+  if (actor.role === 'Sekretaris' && money(payload.paid ?? 0) > 0) {
+    throw new Error(
+      'Akses ditolak: Sekretaris hanya membuat draft invoice tanpa mengonfirmasi pembayaran.'
+    );
   }
 
   const [qtnRows, qtnLineRows, invRows] = await Promise.all([
@@ -1449,8 +1947,10 @@ export async function updateSqsInvoicePayment(
       {spreadsheetId, no, paid, dueDate}
     );
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
-    throw new Error('Akses ditolak untuk memperbarui pembayaran.');
+  if (!INVOICE_PAYMENT_ROLES.includes(actor.role)) {
+    throw new Error(
+      'Akses ditolak: Hanya Bendahara atau Management yang dapat memverifikasi pembayaran.'
+    );
   }
   const rows = await getSheetRows(spreadsheetId, 'Invoice Register', accessToken);
   const idx = rows.findIndex((r) => String(r[0] ?? '') === no);
@@ -1489,6 +1989,12 @@ export async function updateSqsInvoicePayment(
 
   await Promise.all(updates);
 
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'UPDATE_INVOICE_PAYMENT',
+    target: no,
+    detail: `Dibayar Rp ${newPaid.toLocaleString('id-ID')} · Status ${status}`,
+  });
+
   return {due, status};
 }
 
@@ -1505,6 +2011,8 @@ export async function recordSqsTransaction(
     amount: number;
     method: string;
     reference: string;
+    divisionId?: string;
+    proofUrl?: string;
   }
 ): Promise<{id: string}> {
   if (isRemoteSessionToken(accessToken)) {
@@ -1521,6 +2029,7 @@ export async function recordSqsTransaction(
     throw new Error('Lengkapi keterangan dan nominal.');
   }
   const id = `TRX-${formatJakartaTrxStamp()}`;
+  const divisionId = String(payload.divisionId ?? '').trim();
   await appendSheetRows(
     spreadsheetId,
     'Transaksi Keuangan',
@@ -1535,10 +2044,79 @@ export async function recordSqsTransaction(
         amt,
         payload.method.trim(),
         payload.reference.trim(),
+        divisionId,
+        String(payload.proofUrl ?? '').trim(),
+        actor.userId,
       ],
     ],
     accessToken
   );
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'CREATE_TRANSACTION',
+    target: id,
+    detail: `${payload.type} Rp ${amt.toLocaleString('id-ID')} · ${payload.description.trim()}`,
+  });
+  return {id};
+}
+
+export async function submitSqsDivisionExpenseProof(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: {
+    date: string;
+    category: string;
+    description: string;
+    amount: number;
+    proofUrl: string;
+    reference?: string;
+  }
+): Promise<{id: string}> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemoteBackend<{id: string}>(
+      'submitDivisionExpenseProof',
+      accessToken,
+      {spreadsheetId, payload}
+    );
+  }
+  if (actor.role !== 'Ketua Divisi' && actor.role !== 'Management') {
+    throw new Error('Akses ditolak untuk mengunggah bukti pengeluaran divisi.');
+  }
+  const divisionId = String(actor.divisionId ?? '').trim();
+  if (actor.role === 'Ketua Divisi' && !divisionId) {
+    throw new Error('Akun Ketua Divisi belum terhubung ke divisi RMC.');
+  }
+  const amt = money(payload.amount);
+  if (!payload.description.trim() || amt <= 0 || !payload.proofUrl.trim()) {
+    throw new Error('Lengkapi keterangan, nominal, dan link/referensi bukti pengeluaran.');
+  }
+  const id = `BKT-${formatJakartaTrxStamp()}`;
+  await appendSheetRows(
+    spreadsheetId,
+    'Transaksi Keuangan',
+    [
+      [
+        id,
+        payload.date,
+        'Pengeluaran',
+        payload.category.trim() || 'Pengeluaran Divisi',
+        payload.description.trim(),
+        divisionId || 'RMC',
+        amt,
+        'Bukti Divisi',
+        String(payload.reference ?? '').trim(),
+        divisionId,
+        payload.proofUrl.trim(),
+        actor.userId,
+      ],
+    ],
+    accessToken
+  );
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'UPLOAD_EXPENSE_PROOF',
+    target: id,
+    detail: `${divisionId} · Rp ${amt.toLocaleString('id-ID')} · ${payload.description.trim()}`,
+  });
   return {id};
 }
 
@@ -1556,6 +2134,8 @@ export async function updateSqsTransaction(
     amount: number;
     method: string;
     reference: string;
+    divisionId?: string;
+    proofUrl?: string;
   }
 ): Promise<void> {
   if (isRemoteSessionToken(accessToken)) {
@@ -1582,9 +2162,10 @@ export async function updateSqsTransaction(
   if (idx < 0) throw new Error(`Transaksi ${id} tidak ditemukan.`);
 
   const rowNum = idx + 2;
+  const existingRow = rows[idx];
   await updateSheetRange(
     spreadsheetId,
-    `'Transaksi Keuangan'!A${rowNum}:I${rowNum}`,
+    `'Transaksi Keuangan'!A${rowNum}:L${rowNum}`,
     [
       [
         id,
@@ -1596,10 +2177,22 @@ export async function updateSqsTransaction(
         amt,
         payload.method.trim(),
         payload.reference.trim(),
+        payload.divisionId !== undefined
+          ? payload.divisionId.trim()
+          : String(existingRow[9] ?? ''),
+        payload.proofUrl !== undefined
+          ? payload.proofUrl.trim()
+          : String(existingRow[10] ?? ''),
+        String(existingRow[11] ?? '') || actor.userId,
       ],
     ],
     accessToken
   );
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'UPDATE_TRANSACTION',
+    target: id,
+    detail: `${payload.type} Rp ${amt.toLocaleString('id-ID')}`,
+  });
 }
 
 export async function deleteSqsTransaction(
@@ -1635,6 +2228,11 @@ export async function deleteSqsTransaction(
     indices,
     accessToken
   );
+  await appendAuditLog(spreadsheetId, accessToken, actor, {
+    action: 'DELETE_TRANSACTION',
+    target: id,
+    detail: 'Transaksi dihapus',
+  });
 }
 
 export async function deleteSqsQuotation(
@@ -1650,7 +2248,7 @@ export async function deleteSqsQuotation(
     });
     return;
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!QUOTATION_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menghapus quotation.');
   }
   const [qtnRows, qtnLineRows, invRows, archiveRows] = await Promise.all([
@@ -1707,7 +2305,7 @@ export async function deleteSqsInvoice(
     });
     return;
   }
-  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+  if (!INVOICE_CREATE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menghapus invoice.');
   }
   const [invRows, invLineRows, archiveRows] = await Promise.all([

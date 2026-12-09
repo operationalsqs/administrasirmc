@@ -1,6 +1,7 @@
 import {useMemo, useState, type FormEvent} from 'react';
 import {CalendarPlus, MessageSquareText, Pencil, Plus, Search, X} from 'lucide-react';
 import {formatDateIndo, todayYmd} from '../../lib/format.ts';
+import {ROLE_PERMISSIONS} from '../../lib/rbac.ts';
 import {
   createSqsMitra,
   updateSqsMitra,
@@ -52,10 +53,7 @@ export function DatabaseView({
   onRefresh,
   onConfirm,
 }: DatabaseViewProps) {
-  const canEdit =
-    data.user.role === 'Management' ||
-    data.user.role === 'Sekretaris' ||
-    data.user.role === 'Bendahara';
+  const canEdit = ROLE_PERMISSIONS.canEditMitra(data.user.role);
 
   const [mitraSearch, setMitraSearch] = useState('');
   const [coopFilter, setCoopFilter] = useState<'Semua' | CooperationStatus>(
@@ -216,7 +214,7 @@ export function DatabaseView({
           </p>
         </div>
 
-        {canEdit && (
+        {canEdit ? (
           <button
             type="button"
             onClick={() =>
@@ -236,6 +234,10 @@ export function DatabaseView({
               </>
             )}
           </button>
+        ) : (
+          <span className="rounded-full border border-white/15 bg-[#14201a] px-3.5 py-1.5 text-[11px] font-medium text-slate-300">
+            Akses Terbatas · Hanya Lihat Data Klien
+          </span>
         )}
       </div>
 

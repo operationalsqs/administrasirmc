@@ -24,6 +24,7 @@ import {
   saveSqsQuotation,
   updateSqsQuotation,
 } from '../../lib/sheetsService.ts';
+import {ROLE_PERMISSIONS} from '../../lib/rbac.ts';
 import type {
   AppDataPayload,
   DiscountType,
@@ -88,10 +89,7 @@ export function QuotationView({
   onCreateInvoice,
   onConfirm,
 }: QuotationViewProps) {
-  const canCreate =
-    data.user.role === 'Management' ||
-    data.user.role === 'Sekretaris' ||
-    data.user.role === 'Bendahara';
+  const canCreate = ROLE_PERMISSIONS.canManageQuotations(data.user.role);
 
   const [showBuilder, setShowBuilder] = useState(false);
   const [editingQtnNo, setEditingQtnNo] = useState<string | null>(null);

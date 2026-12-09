@@ -1,6 +1,7 @@
 import {useMemo, useState} from 'react';
-import {FileText, Search} from 'lucide-react';
-import {formatRupiah} from '../../lib/format.ts';
+import {ExternalLink, FileText, FolderArchive, Search} from 'lucide-react';
+import {formatDateIndo, formatRupiah} from '../../lib/format.ts';
+import {getDivisionNameById} from '../../lib/rbac.ts';
 import type {AppDataPayload, DocumentArchiveEntry} from '../../types/sqs.ts';
 
 interface ArchiveViewProps {
@@ -8,11 +9,18 @@ interface ArchiveViewProps {
   onOpenArchiveDoc: (entry: DocumentArchiveEntry) => void;
 }
 
+function isHttpUrl(raw: string): boolean {
+  return /^https?:\/\//i.test(raw.trim());
+}
+
 export function ArchiveView({data, onOpenArchiveDoc}: ArchiveViewProps) {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'Semua' | 'QUOTATION' | 'INVOICE'>(
     'Semua'
   );
+
+  const isKetuaDivisi = data.user.role === 'Ketua Divisi';
+  const isBendahara = data.user.role === 'Bendahara';
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -27,8 +35,201 @@ export function ArchiveView({data, onOpenArchiveDoc}: ArchiveViewProps) {
     });
   }, [data.archive, search, typeFilter]);
 
+  if (isKetuaDivisi) {
+    const divId = data.user.divisionId || '';
+    const divName = data.user.divisionName || getDivisionNameById(divId);
+    const q = search.trim().toLowerCase();
+
+    const divLetters = (data.letters ?? []).filter(
+      (l) =>
+        !q ||
+        l.no.toLowerCase().includes(q) ||
+        l.subject.toLowerCase().includes(q) ||
+        l.recipient.toLowerCase().includes(q)
+    );
+    const divProofs = data.transactions.filter(
+      (t) =>
+        Boolean(t.proofUrl) &&
+        (!q ||
+          t.id.toLowerCase().includes(q) ||
+          t.description.toLowerCase().includes(q) ||
+          (t.proofUrl ?? '').toLowerCase().includes(q))
+    );
+    const divPrograms = (data.programs ?? []).filter(
+      (p) =>
+        !q ||
+        p.id.toLowerCase().includes(q) ||
+        p.name.toLowerCase().includes(q)
+    );
+
+    return (
+      <div className="space-y-6">
+        <div className="rounded-2xl border border-emerald-500/25 bg-emerald-950/30 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-white font-display">
+              Arsip Divisi · {divId} — {divName}
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Kumpulan dokumen surat/MoU divisi, bukti pengeluaran, dan arsip
+              program kerja khusus divisi Anda.
+            </p>
+          </div>
+          <div className="relative">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari arsip divisi..."
+              className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-60 focus:border-[#009846] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Division Expense Proofs */}
+        <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
+              Arsip Bukti Pengeluaran Divisi ({divProofs.length})
+            </h3>
+          </div>
+          {divProofs.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              Belum ada bukti pengeluaran yang diunggah oleh divisi ini.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.08]">
+              {divProofs.map((t) => (
+                <div
+                  key={t.id}
+                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold text-white">
+                      {t.description}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5 font-mono">
+                      {t.id} · {formatDateIndo(t.date)} · {formatRupiah(t.amount)}
+                    </div>
+                  </div>
+                  {t.proofUrl && isHttpUrl(t.proofUrl) ? (
+                    <a
+                      href={t.proofUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-[#00823b] hover:text-white"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Buka Lampiran
+                    </a>
+                  ) : (
+                    <span className="font-mono text-[11px] text-slate-300">
+                      {t.proofUrl}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Division Letters / MoU */}
+        <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-white/10">
+            <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
+              Surat &amp; MoU Terkait Divisi ({divLetters.length})
+            </h3>
+          </div>
+          {divLetters.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              Belum ada surat atau dokumen kerja sama yang ditautkan ke divisi ini.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.08]">
+              {divLetters.map((l) => (
+                <div
+                  key={l.no}
+                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold text-white">
+                      {l.subject}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      <span className="font-mono text-emerald-300">{l.no}</span> ·{' '}
+                      {l.kind} · {l.recipient} ({formatDateIndo(l.date)})
+                    </div>
+                  </div>
+                  {l.fileUrl && isHttpUrl(l.fileUrl) ? (
+                    <a
+                      href={l.fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-[#00823b] hover:text-white"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Buka Dokumen
+                    </a>
+                  ) : (
+                    <span className="text-[11px] text-slate-400">
+                      {l.status}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Division Program Archive */}
+        <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-white/10">
+            <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
+              Rekap Program Kerja Divisi ({divPrograms.length})
+            </h3>
+          </div>
+          {divPrograms.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              Belum ada program kerja tercatat untuk divisi ini.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.08]">
+              {divPrograms.map((p) => (
+                <div
+                  key={p.id}
+                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-3">
+                    <FolderArchive className="h-4 w-4 text-emerald-300 shrink-0" />
+                    <div>
+                      <div className="font-semibold text-white">{p.name}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {p.id} · PIC {p.pic} · {p.status} ({p.progress}%)
+                      </div>
+                    </div>
+                  </div>
+                  <span className="font-mono text-slate-200">
+                    {formatRupiah(p.budget)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {isBendahara && (
+        <div className="rounded-2xl border border-white/10 bg-[#14201a] px-5 py-3.5 text-xs text-slate-300">
+          <strong className="text-emerald-300">Akses Arsip Terbatas (Bendahara):</strong>{' '}
+          Menampilkan arsip dokumen <strong>Invoice / Tagihan</strong> untuk
+          verifikasi pembayaran dan pembukuan.
+        </div>
+      )}
+
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -43,22 +244,24 @@ export function ArchiveView({data, onOpenArchiveDoc}: ArchiveViewProps) {
             />
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
-            {(['Semua', 'QUOTATION', 'INVOICE'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTypeFilter(t)}
-                className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
-                  typeFilter === t
-                    ? 'bg-[#00823b] text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          {!isBendahara && (
+            <div className="flex items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
+              {(['Semua', 'QUOTATION', 'INVOICE'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTypeFilter(t)}
+                  className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                    typeFilter === t
+                      ? 'bg-[#00823b] text-white font-semibold'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <span className="text-xs font-mono text-slate-400">

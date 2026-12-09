@@ -3,10 +3,17 @@ import type {User as FirebaseUser} from 'firebase/auth';
 import {
   Archive,
   ArrowUpRight,
+  BarChart3,
+  Building2,
+  CalendarClock,
   Check,
+  CheckSquare,
+  Coins,
   Copy,
   Database,
+  FileSignature,
   FileSpreadsheet,
+  FolderKanban,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -14,6 +21,9 @@ import {
   Receipt,
   RefreshCw,
   Search,
+  ShieldAlert,
+  ShieldCheck,
+  UserCheck,
   Users,
   Wallet,
   X,
@@ -22,14 +32,26 @@ import {AuthScreen} from './components/AuthScreen.tsx';
 import {RmcLogo} from './components/BrandMark.tsx';
 import {ConfirmDialog, type ConfirmRequest} from './components/ConfirmDialog.tsx';
 import {DocumentModal} from './components/DocumentModal.tsx';
-import {ArchiveView} from './components/views/ArchiveView.tsx';
 import {
-  DashboardView,
-  type NavTab,
-} from './components/views/DashboardView.tsx';
+  AgendasView,
+  AuditLogView,
+  CorrespondenceView,
+  ReportsView,
+} from './components/views/AdminOpsReportsAuditView.tsx';
+import {ArchiveView} from './components/views/ArchiveView.tsx';
+import {DashboardView} from './components/views/DashboardView.tsx';
 import {DatabaseView} from './components/views/DatabaseView.tsx';
+import {
+  DivisionsView,
+  PengurusView,
+} from './components/views/DivisionsPengurusView.tsx';
 import {FinanceView} from './components/views/FinanceView.tsx';
 import {InvoiceView} from './components/views/InvoiceView.tsx';
+import {
+  BudgetsView,
+  ProgramsView,
+  TasksView,
+} from './components/views/ProgramsTasksBudgetsView.tsx';
 import {QuotationView} from './components/views/QuotationView.tsx';
 import {ServicesView} from './components/views/ServicesView.tsx';
 import {UsersView} from './components/views/UsersView.tsx';
@@ -39,6 +61,12 @@ import {
   googleSignOut,
   initGoogleAuth,
 } from './lib/firebaseAuth.ts';
+import {
+  canAccessTab,
+  getDivisionNameById,
+  getTabLabelForRole,
+  isValidNavTab,
+} from './lib/rbac.ts';
 import {
   EXPECTED_APPS_SCRIPT_VERSION,
   fetchAppsScriptStatus,
@@ -61,26 +89,34 @@ import {
   ROLES,
   type AppDataPayload,
   type DocumentArchiveEntry,
+  type NavTab,
   type Role,
   type SessionUser,
 } from './types/sqs.ts';
 
 interface NavItem {
   id: NavTab;
-  label: string;
   icon: typeof LayoutDashboard;
-  adminOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  {id: 'dashboard', label: 'Ringkasan', icon: LayoutDashboard},
-  {id: 'quotations', label: 'Quotation', icon: FileSpreadsheet},
-  {id: 'invoices', label: 'Invoice / Tagihan', icon: Receipt},
-  {id: 'finance', label: 'Keuangan', icon: Wallet},
-  {id: 'services', label: 'Layanan', icon: Layers},
-  {id: 'database', label: 'Database Klien', icon: Database},
-  {id: 'archive', label: 'Arsip Dokumen', icon: Archive},
-  {id: 'users', label: 'Manajemen Akun', icon: Users, adminOnly: true},
+  {id: 'dashboard', icon: LayoutDashboard},
+  {id: 'quotations', icon: FileSpreadsheet},
+  {id: 'invoices', icon: Receipt},
+  {id: 'finance', icon: Wallet},
+  {id: 'budgets', icon: Coins},
+  {id: 'programs', icon: FolderKanban},
+  {id: 'tasks', icon: CheckSquare},
+  {id: 'divisions', icon: Building2},
+  {id: 'pengurus', icon: UserCheck},
+  {id: 'services', icon: Layers},
+  {id: 'database', icon: Database},
+  {id: 'correspondence', icon: FileSignature},
+  {id: 'agendas', icon: CalendarClock},
+  {id: 'archive', icon: Archive},
+  {id: 'reports', icon: BarChart3},
+  {id: 'audit', icon: ShieldCheck},
+  {id: 'users', icon: Users},
 ];
 
 const SHEET_ID_KEY = 'rmc_spreadsheet_id';
@@ -150,10 +186,22 @@ function resolveInitialSessionUser(): SessionUser | null {
       typeof parsed.role === 'string' &&
       ROLES.includes(parsed.role as Role)
     ) {
+      const divisionId =
+        typeof parsed.divisionId === 'string' && parsed.divisionId.trim()
+          ? parsed.divisionId.trim()
+          : undefined;
+      const divisionName =
+        typeof parsed.divisionName === 'string' && parsed.divisionName.trim()
+          ? parsed.divisionName.trim()
+          : divisionId
+            ? getDivisionNameById(divisionId)
+            : undefined;
       return {
         userId: parsed.userId.trim(),
         name: parsed.name.trim() || parsed.userId.trim(),
         role: parsed.role as Role,
+        divisionId,
+        divisionName,
       };
     }
   } catch {
@@ -162,16 +210,28 @@ function resolveInitialSessionUser(): SessionUser | null {
   return null;
 }
 
-function resolveInitialActiveTab(): NavTab {
+function resolveInitialRequestedTab(): {
+  tab: NavTab;
+  fromUrl: boolean;
+  rawTab: string | null;
+} {
   try {
-    const raw = localStorage.getItem(ACTIVE_TAB_KEY);
-    if (raw && NAV_ITEMS.some((item) => item.id === raw)) {
-      return raw as NavTab;
+    const params = new URLSearchParams(window.location.search);
+    const urlTab = params.get('tab');
+    if (urlTab) {
+      if (isValidNavTab(urlTab)) {
+        return {tab: urlTab, fromUrl: true, rawTab: urlTab};
+      }
+      return {tab: 'dashboard', fromUrl: true, rawTab: urlTab};
+    }
+    const stored = localStorage.getItem(ACTIVE_TAB_KEY);
+    if (isValidNavTab(stored)) {
+      return {tab: stored, fromUrl: false, rawTab: stored};
     }
   } catch {
     // ignore storage errors
   }
-  return 'dashboard';
+  return {tab: 'dashboard', fromUrl: false, rawTab: null};
 }
 
 export default function App() {
@@ -215,7 +275,9 @@ export default function App() {
 
   const [appData, setAppData] = useState<AppDataPayload | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<NavTab>(resolveInitialActiveTab);
+  const [initialTabState] = useState(resolveInitialRequestedTab);
+  const [activeTab, setActiveTab] = useState<NavTab>(initialTabState.tab);
+  const [rbacDeniedNotice, setRbacDeniedNotice] = useState<string | null>(null);
   const [preselectedQtnNo, setPreselectedQtnNo] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
@@ -226,118 +288,210 @@ export default function App() {
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
+  // Guard navigation helper: enforces RBAC on every tab transition
+  const navigateToTab = useCallback(
+    (target: NavTab) => {
+      if (sessionUser && !canAccessTab(sessionUser, target)) {
+        setRbacDeniedNotice(
+          `Akses ditolak: Akun ${sessionUser.role} tidak memiliki izin membuka halaman "${getTabLabelForRole(target, sessionUser.role)}".`
+        );
+        setActiveTab('dashboard');
+        return;
+      }
+      setRbacDeniedNotice(null);
+      setActiveTab(target);
+      if (target !== 'invoices') setPreselectedQtnNo(null);
+      setMobileMenuOpen(false);
+    },
+    [sessionUser]
+  );
+
+  // Validate activeTab & URL ?tab= against sessionUser's RBAC permissions
+  useEffect(() => {
+    if (!sessionUser) return;
+    if (
+      initialTabState.fromUrl &&
+      initialTabState.rawTab &&
+      (!isValidNavTab(initialTabState.rawTab) ||
+        !canAccessTab(sessionUser, initialTabState.rawTab))
+    ) {
+      setRbacDeniedNotice(
+        `Akses ditolak melalui URL (?tab=${initialTabState.rawTab}): Akun ${sessionUser.role} tidak memiliki izin mengakses halaman tersebut.`
+      );
+      setActiveTab('dashboard');
+      return;
+    }
+    if (!canAccessTab(sessionUser, activeTab)) {
+      setRbacDeniedNotice(
+        `Akses ditolak: Akun ${sessionUser.role} dialihkan ke Ringkasan.`
+      );
+      setActiveTab('dashboard');
+    }
+  }, [sessionUser, activeTab, initialTabState]);
+
+  // Listen to browser back/forward or manual URL ?tab= edits
+  useEffect(() => {
+    function handlePopState() {
+      if (!sessionUser) return;
+      const params = new URLSearchParams(window.location.search);
+      const urlTab = params.get('tab');
+      if (!urlTab) return;
+      if (!isValidNavTab(urlTab) || !canAccessTab(sessionUser, urlTab)) {
+        setRbacDeniedNotice(
+          `Akses ditolak melalui URL (?tab=${urlTab}): Akun ${sessionUser.role} tidak memiliki izin mengakses halaman tersebut.`
+        );
+        setActiveTab('dashboard');
+      } else {
+        setRbacDeniedNotice(null);
+        setActiveTab(urlTab);
+      }
+    }
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [sessionUser]);
+
   const quickSearchResults = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
-    if (!q || !appData) return [];
+    if (!q || !appData || !sessionUser) return [];
 
     const results: Array<{
       key: string;
-      kind: 'INVOICE' | 'QUOTATION' | 'LAYANAN' | 'KLIEN';
+      kind: 'INVOICE' | 'QUOTATION' | 'LAYANAN' | 'KLIEN' | 'PROGRAM';
       title: string;
       subtitle: string;
       onSelect: () => void;
     }> = [];
 
-    for (const inv of appData.invoices) {
-      if (
-        inv.no.toLowerCase().includes(q) ||
-        inv.company.toLowerCase().includes(q) ||
-        inv.qtnNo.toLowerCase().includes(q)
-      ) {
-        results.push({
-          key: `inv-${inv.no}`,
-          kind: 'INVOICE',
-          title: `${inv.no} · ${inv.company}`,
-          subtitle:
-            inv.due === 0
-              ? 'LUNAS · Pembayaran Diterima Penuh'
-              : `${inv.status} · Sisa Rp ${Math.round(inv.due).toLocaleString('id-ID')}`,
-          onSelect: () => {
-            const entry = appData.archive.find(
-              (a) => a.type === 'INVOICE' && a.number === inv.no
-            );
-            setGlobalSearch('');
-            if (entry) {
-              setPreviewDoc(entry);
-            } else {
-              setActiveTab('invoices');
-            }
-          },
-        });
-      }
-      if (results.length >= 6) break;
-    }
-
-    for (const qtn of appData.quotations) {
-      if (results.length >= 6) break;
-      if (
-        qtn.no.toLowerCase().includes(q) ||
-        qtn.company.toLowerCase().includes(q) ||
-        qtn.pic.toLowerCase().includes(q)
-      ) {
-        results.push({
-          key: `qtn-${qtn.no}`,
-          kind: 'QUOTATION',
-          title: `${qtn.no} · ${qtn.company}`,
-          subtitle: `PIC ${qtn.pic || '-'} · Rp ${Math.round(qtn.total).toLocaleString('id-ID')}`,
-          onSelect: () => {
-            const entry = appData.archive.find(
-              (a) => a.type === 'QUOTATION' && a.number === qtn.no
-            );
-            setGlobalSearch('');
-            if (entry) {
-              setPreviewDoc(entry);
-            } else {
-              setActiveTab('quotations');
-            }
-          },
-        });
+    if (canAccessTab(sessionUser, 'invoices')) {
+      for (const inv of appData.invoices) {
+        if (
+          inv.no.toLowerCase().includes(q) ||
+          inv.company.toLowerCase().includes(q) ||
+          inv.qtnNo.toLowerCase().includes(q)
+        ) {
+          results.push({
+            key: `inv-${inv.no}`,
+            kind: 'INVOICE',
+            title: `${inv.no} · ${inv.company}`,
+            subtitle:
+              inv.due === 0
+                ? 'LUNAS · Pembayaran Diterima Penuh'
+                : `${inv.status} · Sisa Rp ${Math.round(inv.due).toLocaleString('id-ID')}`,
+            onSelect: () => {
+              const entry = appData.archive.find(
+                (a) => a.type === 'INVOICE' && a.number === inv.no
+              );
+              setGlobalSearch('');
+              if (entry) {
+                setPreviewDoc(entry);
+              } else {
+                navigateToTab('invoices');
+              }
+            },
+          });
+        }
+        if (results.length >= 6) break;
       }
     }
 
-    for (const s of appData.services) {
-      if (results.length >= 6) break;
-      if (
-        s.code.toLowerCase().includes(q) ||
-        s.name.toLowerCase().includes(q) ||
-        s.note.toLowerCase().includes(q)
-      ) {
-        results.push({
-          key: `svc-${s.code}`,
-          kind: 'LAYANAN',
-          title: `${s.code} · ${s.name}`,
-          subtitle: `${s.unit || 'Per Paket'} · Rp ${Math.round(s.price).toLocaleString('id-ID')}`,
-          onSelect: () => {
-            setGlobalSearch('');
-            setActiveTab('services');
-          },
-        });
+    if (canAccessTab(sessionUser, 'quotations')) {
+      for (const qtn of appData.quotations) {
+        if (results.length >= 6) break;
+        if (
+          qtn.no.toLowerCase().includes(q) ||
+          qtn.company.toLowerCase().includes(q) ||
+          qtn.pic.toLowerCase().includes(q)
+        ) {
+          results.push({
+            key: `qtn-${qtn.no}`,
+            kind: 'QUOTATION',
+            title: `${qtn.no} · ${qtn.company}`,
+            subtitle: `PIC ${qtn.pic || '-'} · Rp ${Math.round(qtn.total).toLocaleString('id-ID')}`,
+            onSelect: () => {
+              const entry = appData.archive.find(
+                (a) => a.type === 'QUOTATION' && a.number === qtn.no
+              );
+              setGlobalSearch('');
+              if (entry) {
+                setPreviewDoc(entry);
+              } else {
+                navigateToTab('quotations');
+              }
+            },
+          });
+        }
       }
     }
 
-    for (const m of appData.mitra) {
-      if (results.length >= 6) break;
-      if (
-        m.name.toLowerCase().includes(q) ||
-        m.pic.toLowerCase().includes(q)
-      ) {
-        results.push({
-          key: `kln-${m.id}`,
-          kind: 'KLIEN',
-          title: m.name,
-          subtitle: `Klien · PIC ${m.pic || '-'}`,
-          onSelect: () => {
-            setGlobalSearch('');
-            setActiveTab('database');
-          },
-        });
+    if (canAccessTab(sessionUser, 'services')) {
+      for (const s of appData.services) {
+        if (results.length >= 6) break;
+        if (
+          s.code.toLowerCase().includes(q) ||
+          s.name.toLowerCase().includes(q) ||
+          s.note.toLowerCase().includes(q)
+        ) {
+          results.push({
+            key: `svc-${s.code}`,
+            kind: 'LAYANAN',
+            title: `${s.code} · ${s.name}`,
+            subtitle: `${s.unit || 'Per Paket'} · Rp ${Math.round(s.price).toLocaleString('id-ID')}`,
+            onSelect: () => {
+              setGlobalSearch('');
+              navigateToTab('services');
+            },
+          });
+        }
+      }
+    }
+
+    if (canAccessTab(sessionUser, 'database')) {
+      for (const m of appData.mitra) {
+        if (results.length >= 6) break;
+        if (
+          m.name.toLowerCase().includes(q) ||
+          m.pic.toLowerCase().includes(q)
+        ) {
+          results.push({
+            key: `kln-${m.id}`,
+            kind: 'KLIEN',
+            title: m.name,
+            subtitle: `Klien · PIC ${m.pic || '-'}`,
+            onSelect: () => {
+              setGlobalSearch('');
+              navigateToTab('database');
+            },
+          });
+        }
+      }
+    }
+
+    if (canAccessTab(sessionUser, 'programs')) {
+      for (const p of appData.programs ?? []) {
+        if (results.length >= 6) break;
+        if (
+          p.name.toLowerCase().includes(q) ||
+          p.id.toLowerCase().includes(q) ||
+          p.pic.toLowerCase().includes(q)
+        ) {
+          results.push({
+            key: `prg-${p.id}`,
+            kind: 'PROGRAM',
+            title: `${p.id} · ${p.name}`,
+            subtitle: `${p.divisionId} · ${p.status} (${p.progress}%)`,
+            onSelect: () => {
+              setGlobalSearch('');
+              navigateToTab('programs');
+            },
+          });
+        }
       }
     }
 
     return results;
-  }, [globalSearch, appData]);
+  }, [globalSearch, appData, sessionUser, navigateToTab]);
 
-  // Keep ?sheet=<id> and &script=<url> in the URL so copying the link works on other devices
+  // Keep ?sheet=<id>, &script=<url>, and &tab=<activeTab> in URL cleanly
   useEffect(() => {
     try {
       const url = new URL(window.location.href);
@@ -364,13 +518,26 @@ export default function App() {
         changed = true;
       }
 
+      if (sessionUser) {
+        const safeTab = canAccessTab(sessionUser, activeTab)
+          ? activeTab
+          : 'dashboard';
+        if (url.searchParams.get('tab') !== safeTab) {
+          url.searchParams.set('tab', safeTab);
+          changed = true;
+        }
+      } else if (url.searchParams.has('tab')) {
+        url.searchParams.delete('tab');
+        changed = true;
+      }
+
       if (changed) {
         window.history.replaceState(null, '', url.toString());
       }
     } catch {
       // ignore history errors
     }
-  }, [spreadsheetId, appsScriptUrl]);
+  }, [spreadsheetId, appsScriptUrl, sessionUser, activeTab]);
 
   // Verify Google Apps Script Web App connection when appsScriptUrl is set
   useEffect(() => {
@@ -521,7 +688,6 @@ export default function App() {
         try {
           status = await getSqsAuthStatus(spreadsheetId, accessToken);
         } catch {
-          // Ensure schema tabs exist if newly linked
           await setupSqsSchemaAndSeed(spreadsheetId, accessToken);
           status = await getSqsAuthStatus(spreadsheetId, accessToken);
         }
@@ -553,7 +719,6 @@ export default function App() {
               'Akun Google ini belum memiliki akses ke Google Sheet Roblox Muslim Community. Pastikan sheet sudah dibagikan sebagai Editor ke email Google Anda, atau klik Ganti Akun Google.'
             );
           } else if (!sessionUser) {
-            // Saved spreadsheet inaccessible; reset so user can choose
             setSpreadsheetId(null);
             setSpreadsheetTitle(null);
             setSheetError(
@@ -615,7 +780,7 @@ export default function App() {
         );
       }
     }
-  }, [accessToken, spreadsheetId, sessionUser]);
+  }, [accessToken, spreadsheetId, sessionUser, appsScriptUrl]);
 
   useEffect(() => {
     if (accessToken && spreadsheetId && sessionUser) {
@@ -697,6 +862,7 @@ export default function App() {
     setSessionUser(null);
     setAppData(null);
     setDataError(null);
+    setRbacDeniedNotice(null);
     setOauthNeedsRefresh(false);
     setActiveTab('dashboard');
     setPreselectedQtnNo(null);
@@ -771,7 +937,7 @@ export default function App() {
 
   function handleCreateInvoiceFromQuotation(qtnNo: string) {
     setPreselectedQtnNo(qtnNo);
-    setActiveTab('invoices');
+    navigateToTab('invoices');
   }
 
   if (!accessToken || !spreadsheetId || !sessionUser) {
@@ -802,8 +968,14 @@ export default function App() {
           onSpreadsheetConnected={handleSpreadsheetConnected}
           onResetSpreadsheet={handleResetSpreadsheet}
           onSetupComplete={() => setNeedsSetup(false)}
-          onLoginSuccess={(user) => setSessionUser(user)}
+          onLoginSuccess={(user) => {
+            setRbacDeniedNotice(null);
+            setActiveTab('dashboard');
+            setSessionUser(user);
+          }}
           onServerLoginSuccess={(user, serverToken) => {
+            setRbacDeniedNotice(null);
+            setActiveTab('dashboard');
             setAccessToken(serverToken);
             setSessionUser(user);
           }}
@@ -817,11 +989,15 @@ export default function App() {
     appsScriptStatus.connected &&
     appsScriptStatus.scriptVersion !== EXPECTED_APPS_SCRIPT_VERSION;
 
-  const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.adminOnly || sessionUser.role === 'Management'
+  const visibleNav = NAV_ITEMS.filter((item) =>
+    canAccessTab(sessionUser, item.id)
   );
   const currentNav = visibleNav.find((n) => n.id === activeTab) ?? visibleNav[0];
   const effectiveTab = currentNav.id;
+  const activeTabTitle = getTabLabelForRole(effectiveTab, sessionUser.role);
+  const userDivisionLabel =
+    sessionUser.divisionId &&
+    (sessionUser.divisionName || getDivisionNameById(sessionUser.divisionId));
 
   return (
     <div className="min-h-screen bg-[#060b08] bg-[radial-gradient(circle_at_top_left,rgba(0,152,70,0.16),transparent_42%),radial-gradient(circle_at_bottom_right,rgba(6,78,43,0.18),transparent_45%)] text-slate-100 lg:p-5 flex">
@@ -866,15 +1042,12 @@ export default function App() {
             {visibleNav.map((item) => {
               const Icon = item.icon;
               const active = effectiveTab === item.id;
+              const label = getTabLabelForRole(item.id, sessionUser.role);
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    if (item.id !== 'invoices') setPreselectedQtnNo(null);
-                    setMobileMenuOpen(false);
-                  }}
+                  onClick={() => navigateToTab(item.id)}
                   className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs transition-all cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-[#16271e] text-emerald-300 font-semibold shadow-sm'
@@ -896,7 +1069,7 @@ export default function App() {
                   >
                     <Icon className="h-4 w-4" />
                   </span>
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate">{label}</span>
                 </button>
               );
             })}
@@ -905,10 +1078,14 @@ export default function App() {
           <div className="p-4 pt-3 border-t border-white/[0.06] space-y-3 text-xs">
             <div className="rounded-2xl bg-[#14201a] border border-white/[0.08] px-3 py-2.5">
               <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                Spreadsheet Aktif
+                {sessionUser.role === 'Ketua Divisi'
+                  ? 'Divisi Aktif'
+                  : 'Spreadsheet Aktif'}
               </div>
               <div className="mt-0.5 text-xs font-semibold text-white truncate">
-                {spreadsheetTitle || 'Database RMC'}
+                {sessionUser.role === 'Ketua Divisi'
+                  ? userDivisionLabel || 'Divisi RMC'
+                  : spreadsheetTitle || 'Database RMC'}
               </div>
             </div>
 
@@ -984,7 +1161,11 @@ export default function App() {
                     type="text"
                     value={globalSearch}
                     onChange={(e) => setGlobalSearch(e.target.value)}
-                    placeholder="Cari quotation, invoice, layanan, atau klien..."
+                    placeholder={
+                      sessionUser.role === 'Ketua Divisi'
+                        ? 'Cari program kerja divisi...'
+                        : 'Cari quotation, invoice, layanan, atau klien...'
+                    }
                     className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
                   />
                   <span className="h-7 w-7 rounded-full bg-[#1f3328] text-emerald-300 flex items-center justify-center shrink-0">
@@ -1019,10 +1200,14 @@ export default function App() {
                 <div className="text-sm font-bold text-white font-display truncate">
                   {effectiveTab === 'dashboard'
                     ? `Halo, ${sessionUser.name}`
-                    : currentNav.label}
+                    : activeTabTitle}
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
-                  {RMC_COMPANY.COMPANY} · {sessionUser.role}
+                  {RMC_COMPANY.COMPANY} ·{' '}
+                  <span className="text-emerald-300 font-medium">
+                    {sessionUser.role}
+                  </span>
+                  {userDivisionLabel ? ` · ${userDivisionLabel}` : ''}
                 </div>
               </div>
 
@@ -1050,6 +1235,23 @@ export default function App() {
           </header>
 
           <main className="flex-1 px-5 lg:px-7 py-6 max-w-[1440px] w-full mx-auto">
+            {rbacDeniedNotice && (
+              <div className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-950/60 px-5 py-3.5 text-xs text-rose-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <ShieldAlert className="h-4 w-4 text-rose-300 shrink-0" />
+                  <span>{rbacDeniedNotice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRbacDeniedNotice(null)}
+                  className="text-rose-200 hover:text-white cursor-pointer"
+                  aria-label="Tutup pemberitahuan"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
             {oauthNeedsRefresh && !isRemoteSessionToken(accessToken) && (
               <div className="mb-6 rounded-2xl border border-amber-500/35 bg-amber-950/50 px-5 py-3.5 text-sm text-amber-100 flex flex-wrap items-center justify-between gap-3">
                 <span>
@@ -1098,76 +1300,164 @@ export default function App() {
                 {effectiveTab === 'dashboard' && (
                   <DashboardView
                     data={appData}
-                    onNavigate={setActiveTab}
+                    onNavigate={navigateToTab}
                     onCreateInvoice={handleCreateInvoiceFromQuotation}
                     onOpenArchiveDoc={setPreviewDoc}
                   />
                 )}
-                {effectiveTab === 'quotations' && (
-                  <QuotationView
-                    data={appData}
-                    accessToken={accessToken}
-                    spreadsheetId={spreadsheetId}
-                    appsScriptOutdated={appsScriptOutdated}
-                    onRefresh={refreshData}
-                    onOpenArchiveDoc={setPreviewDoc}
-                    onGoToDatabase={() => setActiveTab('database')}
-                    onOpenUsers={
-                      sessionUser.role === 'Management'
-                        ? () => setActiveTab('users')
-                        : undefined
-                    }
-                    onCreateInvoice={handleCreateInvoiceFromQuotation}
-                    onConfirm={handleConfirmRequest}
-                  />
-                )}
-                {effectiveTab === 'invoices' && (
-                  <InvoiceView
-                    data={appData}
-                    accessToken={accessToken}
-                    spreadsheetId={spreadsheetId}
-                    preselectedQtnNo={preselectedQtnNo}
-                    onClearPreselectedQtn={() => setPreselectedQtnNo(null)}
-                    onRefresh={refreshData}
-                    onOpenArchiveDoc={setPreviewDoc}
-                    onConfirm={handleConfirmRequest}
-                  />
-                )}
-                {effectiveTab === 'finance' && (
-                  <FinanceView
-                    data={appData}
-                    accessToken={accessToken}
-                    spreadsheetId={spreadsheetId}
-                    onRefresh={refreshData}
-                    onConfirm={handleConfirmRequest}
-                  />
-                )}
-                {effectiveTab === 'services' && (
-                  <ServicesView
-                    data={appData}
-                    accessToken={accessToken}
-                    spreadsheetId={spreadsheetId}
-                    onRefresh={refreshData}
-                    onConfirm={handleConfirmRequest}
-                  />
-                )}
-                {effectiveTab === 'database' && (
-                  <DatabaseView
-                    data={appData}
-                    accessToken={accessToken}
-                    spreadsheetId={spreadsheetId}
-                    onRefresh={refreshData}
-                    onConfirm={handleConfirmRequest}
-                  />
-                )}
-                {effectiveTab === 'archive' && (
-                  <ArchiveView
-                    data={appData}
-                    onOpenArchiveDoc={setPreviewDoc}
-                  />
-                )}
+                {effectiveTab === 'quotations' &&
+                  canAccessTab(sessionUser, 'quotations') && (
+                    <QuotationView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      appsScriptOutdated={appsScriptOutdated}
+                      onRefresh={refreshData}
+                      onOpenArchiveDoc={setPreviewDoc}
+                      onGoToDatabase={() => navigateToTab('database')}
+                      onOpenUsers={
+                        canAccessTab(sessionUser, 'users')
+                          ? () => navigateToTab('users')
+                          : undefined
+                      }
+                      onCreateInvoice={handleCreateInvoiceFromQuotation}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'invoices' &&
+                  canAccessTab(sessionUser, 'invoices') && (
+                    <InvoiceView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      preselectedQtnNo={preselectedQtnNo}
+                      onClearPreselectedQtn={() => setPreselectedQtnNo(null)}
+                      onRefresh={refreshData}
+                      onOpenArchiveDoc={setPreviewDoc}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'finance' &&
+                  canAccessTab(sessionUser, 'finance') && (
+                    <FinanceView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'budgets' &&
+                  canAccessTab(sessionUser, 'budgets') && (
+                    <BudgetsView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'programs' &&
+                  canAccessTab(sessionUser, 'programs') && (
+                    <ProgramsView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'tasks' &&
+                  canAccessTab(sessionUser, 'tasks') && (
+                    <TasksView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'divisions' &&
+                  canAccessTab(sessionUser, 'divisions') && (
+                    <DivisionsView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'pengurus' &&
+                  canAccessTab(sessionUser, 'pengurus') && (
+                    <PengurusView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'services' &&
+                  canAccessTab(sessionUser, 'services') && (
+                    <ServicesView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'database' &&
+                  canAccessTab(sessionUser, 'database') && (
+                    <DatabaseView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'correspondence' &&
+                  canAccessTab(sessionUser, 'correspondence') && (
+                    <CorrespondenceView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'agendas' &&
+                  canAccessTab(sessionUser, 'agendas') && (
+                    <AgendasView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onRefresh={refreshData}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
+                {effectiveTab === 'archive' &&
+                  canAccessTab(sessionUser, 'archive') && (
+                    <ArchiveView
+                      data={appData}
+                      onOpenArchiveDoc={setPreviewDoc}
+                    />
+                  )}
+                {effectiveTab === 'reports' &&
+                  canAccessTab(sessionUser, 'reports') && (
+                    <ReportsView data={appData} />
+                  )}
+                {effectiveTab === 'audit' &&
+                  canAccessTab(sessionUser, 'audit') && (
+                    <AuditLogView
+                      data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                    />
+                  )}
                 {effectiveTab === 'users' &&
-                  sessionUser.role === 'Management' && (
+                  canAccessTab(sessionUser, 'users') && (
                     <UsersView
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}

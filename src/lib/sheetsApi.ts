@@ -1,3 +1,5 @@
+import {RMC_DIVISIONS} from '../types/sqs.ts';
+
 export const SQS_TABLES: Record<string, string[]> = {
   'Database Mitra': [
     'ID Mitra',
@@ -96,6 +98,9 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Nominal',
     'Metode',
     'No Referensi',
+    'Division ID',
+    'Bukti URL / Catatan',
+    'Dicatat Oleh',
   ],
   Users: [
     'User ID',
@@ -105,6 +110,8 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Status',
     'Dibuat Pada',
     'Nama',
+    'Division ID',
+    'Login Terakhir',
   ],
   'Document Archive': [
     'Tanggal',
@@ -122,6 +129,99 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Aksi',
     'Oleh',
     'Catatan',
+  ],
+  Divisions: [
+    'Division ID',
+    'Nama Divisi',
+    'Kode',
+    'Deskripsi',
+    'Status',
+    'Ketua Divisi',
+  ],
+  Pengurus: [
+    'ID Pengurus',
+    'Nama',
+    'Jabatan',
+    'Division ID',
+    'Email / Kontak',
+    'Periode',
+    'Status',
+    'Catatan',
+  ],
+  'Program Kegiatan': [
+    'ID Program',
+    'Division ID',
+    'Nama Program',
+    'Penanggung Jawab',
+    'Tanggal Mulai',
+    'Tanggal Selesai',
+    'Status',
+    'Anggaran',
+    'Capaian (%)',
+    'Deskripsi',
+  ],
+  'Pengajuan Dana': [
+    'ID Pengajuan',
+    'Division ID',
+    'ID Program',
+    'Judul Pengajuan',
+    'Nominal',
+    'Tanggal Ajuan',
+    'Diajukan Oleh',
+    'Status',
+    'Diproses Oleh',
+    'Waktu Proses',
+    'Catatan',
+    'Bukti Pencairan',
+  ],
+  'Anggaran Divisi': [
+    'ID Anggaran',
+    'Division ID',
+    'Periode',
+    'Pagu Anggaran',
+    'Terpakai',
+    'Catatan',
+  ],
+  'Surat Menyurat': [
+    'No Surat',
+    'Jenis',
+    'Perihal',
+    'Tujuan / Mitra',
+    'Tanggal',
+    'File / Link',
+    'Status',
+    'Dibuat Oleh',
+    'Division ID',
+  ],
+  'Agenda Rapat': [
+    'ID Agenda',
+    'Judul Rapat',
+    'Tanggal',
+    'Waktu / Tempat',
+    'Peserta / Divisi',
+    'Status',
+    'Notulen / Hasil',
+    'Dibuat Oleh',
+  ],
+  'Division Tasks': [
+    'ID Task',
+    'Division ID',
+    'ID Program',
+    'Judul Tugas',
+    'Assignee',
+    'Deadline',
+    'Prioritas',
+    'Status',
+    'Catatan',
+  ],
+  'Audit Log': [
+    'Waktu',
+    'User ID',
+    'Role',
+    'Division ID',
+    'Aksi',
+    'Target',
+    'Detail',
   ],
 };
 
@@ -356,6 +456,28 @@ export async function setupSqsSchemaAndSeed(
         body: JSON.stringify({requests: headerFormatRequests}),
       }
     );
+  }
+
+  // Ensure the 6 official RMC divisions are seeded safely if Divisions sheet is empty
+  try {
+    const existingDivs = await getSheetRows(spreadsheetId, 'Divisions', accessToken);
+    if (existingDivs.filter((r) => String(r[0] ?? '').trim()).length === 0) {
+      await appendSheetRows(
+        spreadsheetId,
+        'Divisions',
+        RMC_DIVISIONS.map((d) => [
+          d.id,
+          d.name,
+          d.code,
+          d.description,
+          'Aktif',
+          '',
+        ]),
+        accessToken
+      );
+    }
+  } catch {
+    // non-fatal if newly created sheet hasn't finished propagating
   }
 
   return meta;

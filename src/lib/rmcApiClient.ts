@@ -54,8 +54,11 @@ export interface RmcServerStatus {
   sheetError?: string | null;
 }
 
+export const EXPECTED_APPS_SCRIPT_VERSION = '2026-12-09-v4';
+
 export interface AppsScriptStatus {
   connected: boolean;
+  scriptVersion?: string;
   spreadsheetId?: string;
   spreadsheetTitle?: string;
   needsSetup?: boolean;
@@ -107,6 +110,7 @@ export async function fetchAppsScriptStatus(
     const text = await res.text();
     let json: {
       ok?: boolean;
+      scriptVersion?: string;
       spreadsheetId?: string;
       spreadsheetTitle?: string;
       needsSetup?: boolean;
@@ -129,6 +133,7 @@ export async function fetchAppsScriptStatus(
     }
     return {
       connected: true,
+      scriptVersion: typeof json.scriptVersion === 'string' ? json.scriptVersion : undefined,
       spreadsheetId: json.spreadsheetId,
       spreadsheetTitle: json.spreadsheetTitle,
       needsSetup: Boolean(json.needsSetup),

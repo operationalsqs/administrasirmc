@@ -1,5 +1,16 @@
 import {useMemo, useState, type FormEvent} from 'react';
-import {FileText, Plus, Receipt, Search, Trash2, X} from 'lucide-react';
+import {
+  Check,
+  Copy,
+  FileText,
+  Pencil,
+  Plus,
+  Receipt,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {RMC_APPS_SCRIPT_CODE} from '../../lib/appsScriptTemplate.ts';
 import {
   addDaysYmd,
   calcDiscount,
@@ -11,11 +22,13 @@ import {
 import {
   deleteSqsQuotation,
   saveSqsQuotation,
+  updateSqsQuotation,
 } from '../../lib/sheetsService.ts';
 import type {
   AppDataPayload,
   DiscountType,
   DocumentArchiveEntry,
+  QuotationSummary,
   TaxMode,
 } from '../../types/sqs.ts';
 import type {ConfirmRequest} from '../ConfirmDialog.tsx';
@@ -25,9 +38,11 @@ interface QuotationViewProps {
   data: AppDataPayload;
   accessToken: string;
   spreadsheetId: string;
+  appsScriptOutdated?: boolean;
   onRefresh: () => Promise<void>;
   onOpenArchiveDoc: (entry: DocumentArchiveEntry) => void;
   onGoToDatabase: () => void;
+  onOpenUsers?: () => void;
   onCreateInvoice: (qtnNo: string) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
@@ -65,9 +80,11 @@ export function QuotationView({
   data,
   accessToken,
   spreadsheetId,
+  appsScriptOutdated = false,
   onRefresh,
   onOpenArchiveDoc,
   onGoToDatabase,
+  onOpenUsers,
   onCreateInvoice,
   onConfirm,
 }: QuotationViewProps) {
@@ -77,6 +94,8 @@ export function QuotationView({
     data.user.role === 'Bendahara';
 
   const [showBuilder, setShowBuilder] = useState(false);
+  const [editingQtnNo, setEditingQtnNo] = useState<string | null>(null);
+  const [copiedCodeGs, setCopiedCodeGs] = useState(false);
   const [search, setSearch] = useState('');
   const [billingFilter, setBillingFilter] = useState<BillingFilter>('Semua');
 
@@ -158,14 +177,120 @@ export function QuotationView({
 
   function openNewBuilder() {
     setFeedback(null);
+    setEditingQtnNo(null);
+    const nextDate = todayYmd();
+    setDate(nextDate);
+    setValidUntil(addDaysYmd(14));
     if (!partnerId && data.mitra[0]) {
       setPartnerId(data.mitra[0].id);
     }
-    if (!notes.trim()) {
-      setNotes(DEFAULT_QUOTATION_TC);
-    }
-    setQuotationNo(suggestNextQuotationNo(data.quotations, date));
+    setDocDiscountType('nominal');
+    setDocDiscountValue(0);
+    setTaxPreset('none');
+    setTaxRate(0);
+    setTaxMode('add');
+    setTaxLabel('');
+    setNotes(DEFAULT_QUOTATION_TC);
+    const firstSvc = data.services[0];
+    setLines([
+      {
+        code: firstSvc?.code ?? 'CUSTOM',
+        description: firstSvc?.name ?? '',
+        qty: 1,
+        price: firstSvc?.price ?? 0,
+        discountType: 'nominal',
+        discountValue: 0,
+      },
+    ]);
+    setQuotationNo(suggestNextQuotationNo(data.quotations, nextDate));
     setShowBuilder(true);
+  }
+
+  function openEditBuilder(q: QuotationSummary) {
+    setFeedback(null);
+    const matchedPartner = data.mitra.find(
+      (m) => m.name.trim().toLowerCase() === q.company.trim().toLowerCase()
+    );
+    const archiveEntry = data.archive.find(
+      (a) => a.type === 'QUOTATION' && a.number === q.no
+    );
+    const archivedItems = archiveEntry?.snapshot.items ?? [];
+
+    setEditingQtnNo(q.no);
+    setQuotationNo(q.no);
+    setPartnerId(matchedPartner?.id ?? data.mitra[0]?.id ?? '');
+    setDate(q.date || todayYmd());
+    setValidUntil(q.validUntil || addDaysYmd(14));
+    setDocDiscountType(q.discountType || 'nominal');
+    setDocDiscountValue(Number(q.discountValue) || 0);
+
+    const existingTaxRate = Number(q.taxRate ?? 0) || 0;
+    const existingTaxAmt = Number(q.taxAmount ?? 0) || 0;
+    if (existingTaxRate > 0 || existingTaxAmt !== 0) {
+      const rate = existingTaxRate > 0 ? existingTaxRate : 2;
+      const mode: TaxMode = existingTaxAmt < 0 ? 'deduct' : 'add';
+      const preset: TaxPresetKey =
+        rate === 2
+          ? 'pph23'
+          : rate === 11
+            ? 'ppn'
+            : rate === 0.5
+              ? 'umkm'
+              : 'custom';
+      setTaxPreset(preset);
+      setTaxRate(rate);
+      setTaxMode(mode);
+      setTaxLabel(
+        q.taxLabel?.trim() ||
+          (preset === 'pph23'
+            ? mode === 'deduct'
+              ? `Potongan PPh 23 (${rate}%)`
+              : `PPh 23 Jasa (${rate}%)`
+            : `Pajak (${rate}%)`)
+      );
+    } else {
+      setTaxPreset('none');
+      setTaxRate(0);
+      setTaxMode('add');
+      setTaxLabel('');
+    }
+
+    setNotes(q.notes?.trim() ? q.notes : DEFAULT_QUOTATION_TC);
+    setLines(
+      archivedItems.length > 0
+        ? archivedItems.map((it) => ({
+            code: it.code || 'CUSTOM',
+            description: it.description || '',
+            qty: Number(it.qty) || 1,
+            price: Number(it.price) || 0,
+            discountType: it.discountType === 'persen' ? 'persen' : 'nominal',
+            discountValue: Number(it.discountValue) || 0,
+          }))
+        : [
+            {
+              code: 'CUSTOM',
+              description: '',
+              qty: 1,
+              price: q.subtotal || 0,
+              discountType: 'nominal',
+              discountValue: 0,
+            },
+          ]
+    );
+    setShowBuilder(true);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    }
+  }
+
+  async function handleCopyLatestCodeGs() {
+    try {
+      await navigator.clipboard.writeText(RMC_APPS_SCRIPT_CODE);
+      setCopiedCodeGs(true);
+      setTimeout(() => setCopiedCodeGs(false), 2500);
+    } catch {
+      onOpenUsers?.();
+    }
   }
 
   function handleSelectTaxPreset(next: TaxPresetKey) {
@@ -259,10 +384,13 @@ export function QuotationView({
     }
 
     const customNo = quotationNo.trim();
+    const isEditing = Boolean(editingQtnNo);
     if (
       customNo &&
       data.quotations.some(
-        (q) => q.no.trim().toLowerCase() === customNo.toLowerCase()
+        (q) =>
+          q.no.trim() !== (editingQtnNo ?? '').trim() &&
+          q.no.trim().toLowerCase() === customNo.toLowerCase()
       )
     ) {
       setFeedback({
@@ -275,9 +403,13 @@ export function QuotationView({
     const partnerObj = data.mitra.find((m) => m.id === chosenPartnerId);
     const targetNoLabel = customNo ? ` (${customNo})` : '';
     onConfirm({
-      title: 'Simpan Quotation ke Google Sheets',
-      description: `Quotation baru${targetNoLabel} untuk ${partnerObj?.name || chosenPartnerId} senilai ${formatRupiah(totals.total)} (${lines.length} baris layanan) akan ditambahkan ke sheet Quotation Register, Quotation Lines, dan Document Archive. Lanjutkan?`,
-      confirmLabel: 'Simpan Quotation',
+      title: isEditing
+        ? `Simpan Perubahan Quotation ${editingQtnNo}`
+        : 'Simpan Quotation ke Google Sheets',
+      description: isEditing
+        ? `Perubahan pada Quotation ${editingQtnNo}${customNo && customNo !== editingQtnNo ? ` (diubah menjadi ${customNo})` : ''} untuk ${partnerObj?.name || chosenPartnerId} senilai ${formatRupiah(totals.total)} akan diperbarui di Google Sheets. Lanjutkan?`
+        : `Quotation baru${targetNoLabel} untuk ${partnerObj?.name || chosenPartnerId} senilai ${formatRupiah(totals.total)} (${lines.length} baris layanan) akan ditambahkan ke sheet Quotation Register, Quotation Lines, dan Document Archive. Lanjutkan?`,
+      confirmLabel: isEditing ? 'Simpan Perubahan' : 'Simpan Quotation',
       onConfirm: async () => {
         setSubmitting(true);
         try {
@@ -286,26 +418,36 @@ export function QuotationView({
             safeTaxRate > 0
               ? taxLabel.trim() || `Pajak (${safeTaxRate}%)`
               : '';
-          const res = await saveSqsQuotation(
-            spreadsheetId,
-            accessToken,
-            data.user,
-            {
-              no: customNo || undefined,
-              partnerId: chosenPartnerId,
-              date,
-              validUntil,
-              discountType: docDiscountType,
-              discountValue: docDiscountValue,
-              taxLabel: resolvedTaxLabel,
-              taxRate: safeTaxRate,
-              taxMode,
-              notes,
-              items: lines,
-            }
-          );
+          const payload = {
+            no: customNo || undefined,
+            partnerId: chosenPartnerId,
+            date,
+            validUntil,
+            discountType: docDiscountType,
+            discountValue: docDiscountValue,
+            taxLabel: resolvedTaxLabel,
+            taxRate: safeTaxRate,
+            taxMode,
+            notes,
+            items: lines,
+          };
+          const res = editingQtnNo
+            ? await updateSqsQuotation(
+                spreadsheetId,
+                accessToken,
+                data.user,
+                editingQtnNo,
+                payload
+              )
+            : await saveSqsQuotation(
+                spreadsheetId,
+                accessToken,
+                data.user,
+                payload
+              );
           await onRefresh();
           setShowBuilder(false);
+          setEditingQtnNo(null);
           setNotes(DEFAULT_QUOTATION_TC);
           setDocDiscountValue(0);
           setTaxPreset('none');
@@ -313,23 +455,31 @@ export function QuotationView({
           setTaxMode('add');
           setTaxLabel('');
           setQuotationNo('');
-          if (customNo && res.no !== customNo) {
+
+          const numberIgnored = Boolean(customNo && res.no !== customNo);
+          const taxIgnored = Boolean(safeTaxRate > 0 && res.tax === undefined);
+          if (numberIgnored || taxIgnored) {
             setFeedback({
               type: 'error',
-              text: `Quotation tersimpan sebagai ${res.no} (bukan ${customNo}) karena kode Apps Script (Code.gs) di Google Sheet masih versi lama. Salin ulang Code.gs di Manajemen Akun lalu Deploy dengan memilih "Versi baru".`,
+              text: `Quotation tersimpan sebagai ${res.no} tanpa pembaruan penuh karena Code.gs di Google Sheet masih versi lama. Klik "Salin Code.gs Terbaru" di atas, tempel di Apps Script Google Sheet, lalu pilih Deploy -> Kelola deployment -> Edit -> Versi baru.`,
             });
           } else {
             setFeedback({
               type: 'success',
-              text: `Quotation ${res.no} berhasil disimpan (${formatRupiah(res.total)}) dan siap dijadikan Invoice Tagihan.`,
-              createdQtnNo: res.no,
+              text: isEditing
+                ? `Quotation ${res.no} berhasil diperbarui (${formatRupiah(res.total)}).`
+                : `Quotation ${res.no} berhasil disimpan (${formatRupiah(res.total)}) dan siap dijadikan Invoice Tagihan.`,
+              createdQtnNo: invoiceByQtn.has(res.no) ? undefined : res.no,
             });
           }
         } catch (err) {
+          const msg =
+            err instanceof Error ? err.message : 'Gagal menyimpan quotation.';
           setFeedback({
             type: 'error',
-            text:
-              err instanceof Error ? err.message : 'Gagal menyimpan quotation.',
+            text: /Aksi tidak dikenal:\s*updateQuotation/i.test(msg)
+              ? 'Fitur Edit Quotation membutuhkan Code.gs terbaru di Google Sheet. Klik "Salin Code.gs Terbaru" di atas, tempel di Apps Script, lalu pilih Deploy -> Kelola deployment -> Edit -> Versi baru.'
+              : msg,
           });
         } finally {
           setSubmitting(false);
@@ -387,6 +537,46 @@ export function QuotationView({
 
   return (
     <div className="space-y-6">
+      {appsScriptOutdated && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/55 px-5 py-3.5 text-xs text-amber-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="leading-relaxed">
+            <strong className="text-amber-300">
+              Code.gs di Google Sheet perlu diperbarui:
+            </strong>{' '}
+            Versi Apps Script yang aktif belum mendukung nomor quotation manual, edit quotation, dan kolom pajak. Salin Code.gs terbaru lalu di Apps Script pilih{' '}
+            <strong>Deploy &rarr; Kelola deployment &rarr; Edit &rarr; Versi baru</strong>.
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleCopyLatestCodeGs()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 px-3.5 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              {copiedCodeGs ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Code.gs Tersalin!
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Salin Code.gs Terbaru
+                </>
+              )}
+            </button>
+            {onOpenUsers && (
+              <button
+                type="button"
+                onClick={onOpenUsers}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-white/5 hover:bg-white/10 text-amber-100 px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
+              >
+                Panduan di Manajemen Akun
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {feedback && (
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
@@ -445,7 +635,14 @@ export function QuotationView({
         {canCreate && (
           <button
             type="button"
-            onClick={() => (showBuilder ? setShowBuilder(false) : openNewBuilder())}
+            onClick={() => {
+              if (showBuilder) {
+                setShowBuilder(false);
+                setEditingQtnNo(null);
+              } else {
+                openNewBuilder();
+              }
+            }}
             className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {showBuilder ? (
@@ -468,11 +665,14 @@ export function QuotationView({
           <div className="flex items-center justify-between pb-4 mb-5 border-b border-white/10">
             <div>
               <h2 className="text-base font-bold text-white font-display">
-                Buat Quotation Baru
+                {editingQtnNo
+                  ? `Edit Quotation ${editingQtnNo}`
+                  : 'Buat Quotation Baru'}
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Nomor quotation bisa diisi manual (mis. melanjutkan nomor
-                sebelumnya) atau dikosongkan agar dibuat otomatis saat disimpan.
+                {editingQtnNo
+                  ? 'Ubah nomor quotation, rincian layanan, pajak (PPh 23 2%), atau catatan lalu simpan perubahan.'
+                  : 'Nomor quotation bisa diisi manual (mis. melanjutkan nomor sebelumnya) atau dikosongkan agar dibuat otomatis saat disimpan.'}
               </p>
             </div>
           </div>
@@ -953,7 +1153,9 @@ export function QuotationView({
                   >
                     {submitting
                       ? 'Menyimpan ke Google Sheets...'
-                      : 'Terbitkan & Arsipkan Quotation'}
+                      : editingQtnNo
+                        ? 'Simpan Perubahan Quotation'
+                        : 'Terbitkan & Arsipkan Quotation'}
                   </button>
                 </div>
               </div>
@@ -1030,6 +1232,17 @@ export function QuotationView({
                             >
                               <Receipt className="h-3.5 w-3.5" />
                               Buat Tagihan
+                            </button>
+                          )}
+                          {canCreate && (
+                            <button
+                              type="button"
+                              onClick={() => openEditBuilder(q)}
+                              title={`Edit ${q.no}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Edit
                             </button>
                           )}
                           <button

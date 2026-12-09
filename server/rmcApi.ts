@@ -25,6 +25,7 @@ import {
   setupFirstSqsAdmin,
   updateSqsInvoicePayment,
   updateSqsMitra,
+  updateSqsQuotation,
   updateSqsService,
   updateSqsTransaction,
 } from '../src/lib/sheetsService.ts';
@@ -573,6 +574,17 @@ export async function handleRmcApiRequest(
           googleToken,
           actor,
           body.payload as Parameters<typeof saveSqsQuotation>[3]
+        );
+        sendJson(res, 200, result);
+        return;
+      }
+      case 'updateQuotation': {
+        const result = await updateSqsQuotation(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.originalNo ?? ''),
+          body.payload as Parameters<typeof updateSqsQuotation>[4]
         );
         sendJson(res, 200, result);
         return;

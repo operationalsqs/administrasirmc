@@ -33,6 +33,7 @@ interface UsersViewProps {
   serviceAccountEmail?: string;
   appsScriptUrl?: string | null;
   appsScriptConnected?: boolean;
+  appsScriptOutdated?: boolean;
   onSaveAppsScriptUrl?: (url: string) => void;
   onClearAppsScriptUrl?: () => void;
   onConfirm: (req: ConfirmRequest) => void;
@@ -45,6 +46,7 @@ export function UsersView({
   serverMode = false,
   appsScriptUrl,
   appsScriptConnected = false,
+  appsScriptOutdated = false,
   onSaveAppsScriptUrl,
   onClearAppsScriptUrl,
   onConfirm,
@@ -420,12 +422,27 @@ export function UsersView({
               </h3>
               <span
                 className={`text-[11px] font-semibold ${
-                  crossDeviceReady ? 'text-emerald-300' : 'text-amber-300'
+                  appsScriptOutdated
+                    ? 'text-amber-300'
+                    : crossDeviceReady
+                      ? 'text-emerald-300'
+                      : 'text-amber-300'
                 }`}
               >
-                {crossDeviceReady ? '· Aktif' : '· Belum Terpasang'}
+                {appsScriptOutdated
+                  ? '· Perlu Update Versi Baru'
+                  : crossDeviceReady
+                    ? '· Aktif'
+                    : '· Belum Terpasang'}
               </span>
             </div>
+            {appsScriptOutdated && (
+              <div className="mt-2 rounded-lg border border-amber-500/35 bg-amber-950/50 px-3 py-2 text-xs text-amber-200">
+                Ada pembaruan fitur di <strong>Code.gs</strong> (nomor quotation manual, edit quotation, dan pajak). Klik{' '}
+                <strong>Salin Code.gs</strong> di kanan, tempel ke Apps Script Google Sheet, lalu pilih{' '}
+                <strong>Deploy &rarr; Kelola deployment &rarr; Edit &rarr; Versi baru</strong>.
+              </div>
+            )}
             <p className="text-xs text-slate-400 mt-1 max-w-2xl leading-relaxed">
               Pasang <code className="text-emerald-300">Code.gs</code> di
               Google Sheet RMC agar semua akun di atas bisa langsung masuk dari

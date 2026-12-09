@@ -39,6 +39,7 @@ var TABLES = {
   'Approval Log': ['Waktu', 'Jenis Dokumen', 'Nomor Dokumen', 'Aksi', 'Oleh', 'Catatan']
 };
 
+var RMC_SCRIPT_VERSION = '2026-12-09-v4';
 var ROLES = ['Management', 'Ketua Divisi', 'Sekretaris', 'Bendahara'];
 var ADMIN_WRITE_ROLES = ['Management', 'Sekretaris', 'Bendahara'];
 var FINANCE_WRITE_ROLES = ['Management', 'Bendahara'];
@@ -54,6 +55,7 @@ function doGet(e) {
     return jsonOut_({
       ok: true,
       serverMode: true,
+      scriptVersion: RMC_SCRIPT_VERSION,
       spreadsheetId: ss.getId(),
       spreadsheetTitle: ss.getName(),
       needsSetup: activeCount === 0
@@ -78,6 +80,7 @@ function doPost(e) {
       return jsonOut_({
         ok: true,
         serverMode: true,
+        scriptVersion: RMC_SCRIPT_VERSION,
         spreadsheetId: ss.getId(),
         spreadsheetTitle: ss.getName(),
         needsSetup: active === 0
@@ -122,6 +125,8 @@ function doPost(e) {
         return jsonOut_({ ok: true });
       case 'saveQuotation':
         return jsonOut_(saveQuotation_(ss, actor, body.payload || {}));
+      case 'updateQuotation':
+        return jsonOut_(updateQuotation_(ss, actor, String(body.originalNo || ''), body.payload || {}));
       case 'deleteQuotation':
         deleteQuotation_(ss, actor, String(body.qtnNo || ''));
         return jsonOut_({ ok: true });
@@ -842,6 +847,109 @@ function saveQuotation_(ss, actor, payload) {
   lineSheet.getRange(lineSheet.getLastRow() + 1, 1, lineRows.length, 9).setValues(lineRows);
   ss.getSheetByName('Document Archive').appendRow([nowDateTime_(), 'QUOTATION', no, cellStr_(partner[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
   return { ok: true, no: no, subtotal: subtotal, discount: totalDiscount, tax: taxAmount, total: total };
+}
+
+function updateQuotation_(ss, actor, originalNo, payload) {
+  if (ADMIN_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak untuk mengubah quotation.');
+  var origTrim = String(originalNo || '').trim();
+  if (!origTrim) throw new Error('Nomor quotation asal tidak valid.');
+
+  var mitraRows = getRows_(ss, 'Database Mitra');
+  var qtnSheet = ss.getSheetByName('Quotation Register');
+  var qtnRows = getRows_(ss, 'Quotation Register');
+
+  var qtnIdx = -1;
+  for (var qi = 0; qi < qtnRows.length; qi++) {
+    if (String(qtnRows[qi][0] || '').trim() === origTrim) { qtnIdx = qi; break; }
+  }
+  if (qtnIdx < 0) throw new Error('Quotation ' + origTrim + ' tidak ditemukan.');
+
+  var partner = null;
+  for (var pi = 0; pi < mitraRows.length; pi++) {
+    if (String(mitraRows[pi][0] || '') === String(payload.partnerId || '')) { partner = mitraRows[pi]; break; }
+  }
+  if (!partner) throw new Error('Data klien tidak ditemukan.');
+
+  var items = payload.items || [];
+  if (!items.length) throw new Error('Isi minimal satu layanan.');
+
+  var customNo = String(payload.no || '').trim();
+  var newNo = customNo || origTrim;
+  if (newNo.toLowerCase() !== origTrim.toLowerCase()) {
+    for (var chk = 0; chk < qtnRows.length; chk++) {
+      if (chk !== qtnIdx && String(qtnRows[chk][0] || '').trim().toLowerCase() === newNo.toLowerCase()) {
+        throw new Error('Nomor Quotation "' + newNo + '" sudah terdaftar.');
+      }
+    }
+  }
+
+  var subtotal = 0;
+  var itemDiscount = 0;
+  var lineRows = [];
+  for (var j = 0; j < items.length; j++) {
+    var it = items[j];
+    var qty = Number(it.qty);
+    var price = money_(it.price);
+    if (!String(it.description || '').trim() || qty <= 0) throw new Error('Periksa nama layanan dan jumlah.');
+    var gross = Math.round(qty * price);
+    var cut = calcDiscount_(gross, it.discountType, it.discountValue);
+    subtotal += gross;
+    itemDiscount += cut;
+    lineRows.push([
+      newNo, String(it.code || 'CUSTOM'), String(it.description || '').trim(),
+      qty, price, String(it.discountType || 'nominal'), Number(it.discountValue) || 0, gross - cut, j + 1
+    ]);
+  }
+
+  var remaining = subtotal - itemDiscount;
+  var docCut = calcDiscount_(remaining, payload.discountType, payload.discountValue);
+  var totalDiscount = itemDiscount + docCut;
+  var afterDiscount = Math.max(0, subtotal - totalDiscount);
+  var safeTaxRate = Math.max(0, Math.min(100, Number(payload.taxRate || 0) || 0));
+  var rawTaxAmount = Math.round((afterDiscount * safeTaxRate) / 100);
+  var taxMode = String(payload.taxMode || '') === 'deduct' ? 'deduct' : 'add';
+  var taxAmount = rawTaxAmount === 0 ? 0 : (taxMode === 'deduct' ? -rawTaxAmount : rawTaxAmount);
+  var taxLabel = safeTaxRate > 0 ? (String(payload.taxLabel || '').trim() || ('Pajak (' + safeTaxRate + '%)')) : '';
+  var total = Math.max(0, afterDiscount + taxAmount);
+
+  var existingRow = qtnRows[qtnIdx];
+  qtnSheet.getRange(qtnIdx + 2, 1, 1, 20).setValues([[
+    newNo, cellStr_(partner[1]), cellStr_(partner[3]), cellStr_(partner[2]), cellStr_(partner[4]),
+    String(payload.date || todayYmd_()), String(payload.validUntil || todayYmd_()),
+    subtotal, String(payload.discountType || 'nominal'), Number(payload.discountValue) || 0,
+    totalDiscount, total, cellStr_(existingRow[12] || 'Terbit'), String(payload.notes || '').trim(),
+    cellStr_(existingRow[14]), cellStr_(existingRow[15]), cellStr_(existingRow[16]),
+    taxLabel, safeTaxRate, taxAmount
+  ]]);
+
+  deleteByColMatch_(ss, 'Quotation Lines', 0, origTrim);
+  var lineSheet = ss.getSheetByName('Quotation Lines');
+  lineSheet.getRange(lineSheet.getLastRow() + 1, 1, lineRows.length, 9).setValues(lineRows);
+
+  var arcSheet = ss.getSheetByName('Document Archive');
+  var arcRows = getRows_(ss, 'Document Archive');
+  var updatedArc = false;
+  for (var ai = 0; ai < arcRows.length; ai++) {
+    if (String(arcRows[ai][1] || '').trim().toUpperCase() === 'QUOTATION' && String(arcRows[ai][2] || '').trim() === origTrim) {
+      arcSheet.getRange(ai + 2, 3, 1, 2).setValues([[newNo, cellStr_(partner[1])]]);
+      updatedArc = true;
+    }
+  }
+  if (!updatedArc) {
+    arcSheet.appendRow([nowDateTime_(), 'QUOTATION', newNo, cellStr_(partner[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
+  }
+
+  if (newNo !== origTrim) {
+    var invSheet = ss.getSheetByName('Invoice Register');
+    var invRows = getRows_(ss, 'Invoice Register');
+    for (var ii = 0; ii < invRows.length; ii++) {
+      if (String(invRows[ii][1] || '').trim() === origTrim) {
+        invSheet.getRange(ii + 2, 2).setValue(newNo);
+      }
+    }
+  }
+
+  return { ok: true, no: newNo, subtotal: subtotal, discount: totalDiscount, tax: taxAmount, total: total };
 }
 
 function saveInvoice_(ss, actor, payload) {

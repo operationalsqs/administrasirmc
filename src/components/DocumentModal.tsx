@@ -295,18 +295,18 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
                     {formatRupiah(doc.discount)}
                   </td>
                 </tr>
-                {hasTax && (
-                  <tr>
-                    <td className="py-2 print:py-1.5 px-2 border-b border-slate-200">
-                      {resolvedTaxLabel}
-                    </td>
-                    <td className="py-2 print:py-1.5 px-2 border-b border-slate-200 text-right font-mono">
-                      {taxAmt < 0
+                <tr>
+                  <td className="py-2 print:py-1.5 px-2 border-b border-slate-200">
+                    {hasTax ? resolvedTaxLabel : 'Pajak (0%)'}
+                  </td>
+                  <td className="py-2 print:py-1.5 px-2 border-b border-slate-200 text-right font-mono">
+                    {!hasTax
+                      ? 'Rp 0'
+                      : taxAmt < 0
                         ? `- ${formatRupiah(Math.abs(taxAmt))}`
                         : formatRupiah(taxAmt)}
-                    </td>
-                  </tr>
-                )}
+                  </td>
+                </tr>
                 <tr>
                   <td className="py-2.5 print:py-2 px-2 border-b-2 border-[#009846] text-sm font-bold text-[#064e2b]">
                     {isInv ? 'Total Tagihan' : 'Total'}

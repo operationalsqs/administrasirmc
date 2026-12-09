@@ -40,6 +40,7 @@ import {
   initGoogleAuth,
 } from './lib/firebaseAuth.ts';
 import {
+  EXPECTED_APPS_SCRIPT_VERSION,
   fetchAppsScriptStatus,
   fetchRmcServerStatus,
   isRemoteSessionToken,
@@ -578,6 +579,11 @@ export default function App() {
   const refreshData = useCallback(async () => {
     if (!accessToken || !spreadsheetId || !sessionUser) return;
     setDataError(null);
+    if (appsScriptUrl) {
+      void fetchAppsScriptStatus(appsScriptUrl).then((st) => {
+        if (st.connected) setAppsScriptStatus(st);
+      });
+    }
     try {
       const payload = await fetchSqsAppData(
         spreadsheetId,
@@ -806,6 +812,10 @@ export default function App() {
       </>
     );
   }
+
+  const appsScriptOutdated =
+    appsScriptStatus.connected &&
+    appsScriptStatus.scriptVersion !== EXPECTED_APPS_SCRIPT_VERSION;
 
   const visibleNav = NAV_ITEMS.filter(
     (item) => !item.adminOnly || sessionUser.role === 'Management'
@@ -1098,9 +1108,15 @@ export default function App() {
                     data={appData}
                     accessToken={accessToken}
                     spreadsheetId={spreadsheetId}
+                    appsScriptOutdated={appsScriptOutdated}
                     onRefresh={refreshData}
                     onOpenArchiveDoc={setPreviewDoc}
                     onGoToDatabase={() => setActiveTab('database')}
+                    onOpenUsers={
+                      sessionUser.role === 'Management'
+                        ? () => setActiveTab('users')
+                        : undefined
+                    }
                     onCreateInvoice={handleCreateInvoiceFromQuotation}
                     onConfirm={handleConfirmRequest}
                   />
@@ -1160,6 +1176,7 @@ export default function App() {
                       serviceAccountEmail={serverStatus.serviceAccountEmail}
                       appsScriptUrl={appsScriptUrl}
                       appsScriptConnected={appsScriptStatus.connected}
+                      appsScriptOutdated={appsScriptOutdated}
                       onSaveAppsScriptUrl={handleSaveAppsScriptUrl}
                       onClearAppsScriptUrl={handleClearAppsScriptUrl}
                       onConfirm={handleConfirmRequest}

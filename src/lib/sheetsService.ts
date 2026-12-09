@@ -1082,6 +1082,243 @@ export async function saveSqsQuotation(
   return {no, subtotal, discount: totalDiscount, tax: taxAmount, total};
 }
 
+export async function updateSqsQuotation(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  originalNo: string,
+  payload: {
+    no?: string;
+    partnerId: string;
+    date: string;
+    validUntil: string;
+    discountType: DiscountType;
+    discountValue: number;
+    taxLabel?: string;
+    taxRate?: number;
+    taxMode?: TaxMode;
+    notes: string;
+    items: Array<{
+      code: string;
+      description: string;
+      qty: number;
+      price: number;
+      discountType: DiscountType;
+      discountValue: number;
+    }>;
+  }
+): Promise<{
+  no: string;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  total: number;
+}> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemoteBackend<{
+      no: string;
+      subtotal: number;
+      discount: number;
+      tax: number;
+      total: number;
+    }>('updateQuotation', accessToken, {spreadsheetId, originalNo, payload});
+  }
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+    throw new Error('Akses ditolak untuk mengubah quotation.');
+  }
+
+  const origTrim = originalNo.trim();
+  if (!origTrim) throw new Error('Nomor quotation asal tidak valid.');
+
+  const [mitraRows, qtnRows, qtnLineRows, archiveRows, invRows] =
+    await Promise.all([
+      getSheetRows(spreadsheetId, 'Database Mitra', accessToken),
+      getSheetRows(spreadsheetId, 'Quotation Register', accessToken),
+      getSheetRows(spreadsheetId, 'Quotation Lines', accessToken),
+      getSheetRows(spreadsheetId, 'Document Archive', accessToken),
+      getSheetRows(spreadsheetId, 'Invoice Register', accessToken),
+    ]);
+
+  const qtnIdx = qtnRows.findIndex(
+    (r) => String(r[0] ?? '').trim() === origTrim
+  );
+  if (qtnIdx < 0) {
+    throw new Error(`Quotation ${origTrim} tidak ditemukan di Google Sheets.`);
+  }
+
+  const partner = mitraRows.find(
+    (r) => String(r[0] ?? '') === payload.partnerId
+  );
+  if (!partner) throw new Error('Data klien tidak ditemukan.');
+  if (!payload.items.length) throw new Error('Isi minimal satu layanan.');
+
+  const customNo = String(payload.no ?? '').trim();
+  const newNo = customNo || origTrim;
+  if (
+    newNo.toLowerCase() !== origTrim.toLowerCase() &&
+    qtnRows.some(
+      (r, idx) =>
+        idx !== qtnIdx &&
+        String(r[0] ?? '').trim().toLowerCase() === newNo.toLowerCase()
+    )
+  ) {
+    throw new Error(
+      `Nomor Quotation "${newNo}" sudah terdaftar di Google Sheets.`
+    );
+  }
+
+  let subtotal = 0;
+  let itemDiscount = 0;
+  const lineRows: Array<Array<string | number>> = [];
+
+  payload.items.forEach((it, idx) => {
+    const qty = Number(it.qty);
+    const price = money(it.price);
+    if (!it.description.trim() || qty <= 0) {
+      throw new Error('Periksa nama layanan dan jumlah.');
+    }
+    const gross = Math.round(qty * price);
+    const cut = calcDiscount(gross, it.discountType, it.discountValue);
+    subtotal += gross;
+    itemDiscount += cut;
+
+    lineRows.push([
+      newNo,
+      it.code,
+      it.description.trim(),
+      qty,
+      price,
+      it.discountType,
+      it.discountValue,
+      gross - cut,
+      idx + 1,
+    ]);
+  });
+
+  const remaining = subtotal - itemDiscount;
+  const docCut = calcDiscount(
+    remaining,
+    payload.discountType,
+    payload.discountValue
+  );
+  const totalDiscount = itemDiscount + docCut;
+  const afterDiscount = Math.max(0, subtotal - totalDiscount);
+  const safeTaxRate = Math.max(
+    0,
+    Math.min(100, Number(payload.taxRate ?? 0) || 0)
+  );
+  const rawTaxAmount = Math.round((afterDiscount * safeTaxRate) / 100);
+  const taxMode: TaxMode = payload.taxMode === 'deduct' ? 'deduct' : 'add';
+  const taxAmount =
+    rawTaxAmount === 0
+      ? 0
+      : taxMode === 'deduct'
+        ? -rawTaxAmount
+        : rawTaxAmount;
+  const taxLabel =
+    safeTaxRate > 0
+      ? String(payload.taxLabel ?? '').trim() || `Pajak (${safeTaxRate}%)`
+      : '';
+  const total = Math.max(0, afterDiscount + taxAmount);
+
+  const existingRow = qtnRows[qtnIdx];
+  const rowNum = qtnIdx + 2;
+
+  await updateSheetRange(
+    spreadsheetId,
+    `'Quotation Register'!A${rowNum}:T${rowNum}`,
+    [
+      [
+        newNo,
+        String(partner[1] ?? ''),
+        String(partner[3] ?? ''),
+        String(partner[2] ?? ''),
+        String(partner[4] ?? ''),
+        payload.date,
+        payload.validUntil,
+        subtotal,
+        payload.discountType,
+        payload.discountValue,
+        totalDiscount,
+        total,
+        String(existingRow[12] || 'Terbit'),
+        payload.notes.trim(),
+        String(existingRow[14] ?? ''),
+        String(existingRow[15] ?? ''),
+        String(existingRow[16] ?? ''),
+        taxLabel,
+        safeTaxRate,
+        taxAmount,
+      ],
+    ],
+    accessToken
+  );
+
+  const oldLineIndices = qtnLineRows
+    .map((r, i) => (String(r[0] ?? '').trim() === origTrim ? i : -1))
+    .filter((i) => i >= 0);
+  if (oldLineIndices.length > 0) {
+    await deleteSheetDataRows(
+      spreadsheetId,
+      'Quotation Lines',
+      oldLineIndices,
+      accessToken
+    );
+  }
+  await appendSheetRows(spreadsheetId, 'Quotation Lines', lineRows, accessToken);
+
+  const arcIdx = archiveRows.findIndex(
+    (r) =>
+      String(r[1] ?? '').trim().toUpperCase() === 'QUOTATION' &&
+      String(r[2] ?? '').trim() === origTrim
+  );
+  if (arcIdx >= 0) {
+    const arcRowNum = arcIdx + 2;
+    await updateSheetRange(
+      spreadsheetId,
+      `'Document Archive'!C${arcRowNum}:D${arcRowNum}`,
+      [[newNo, String(partner[1] ?? '')]],
+      accessToken
+    );
+  } else {
+    await appendSheetRows(
+      spreadsheetId,
+      'Document Archive',
+      [
+        [
+          formatJakartaDateTime(),
+          'QUOTATION',
+          newNo,
+          String(partner[1] ?? ''),
+          'SHEETS-SNAPSHOT',
+          '',
+          actor.userId,
+        ],
+      ],
+      accessToken
+    );
+  }
+
+  if (newNo !== origTrim) {
+    const invUpdates = invRows
+      .map((r, i) => (String(r[1] ?? '').trim() === origTrim ? i : -1))
+      .filter((i) => i >= 0)
+      .map((idx) =>
+        updateSheetRange(
+          spreadsheetId,
+          `'Invoice Register'!B${idx + 2}`,
+          [[newNo]],
+          accessToken
+        )
+      );
+    if (invUpdates.length > 0) {
+      await Promise.all(invUpdates);
+    }
+  }
+
+  return {no: newNo, subtotal, discount: totalDiscount, tax: taxAmount, total};
+}
+
 export async function saveSqsInvoice(
   spreadsheetId: string,
   accessToken: string,

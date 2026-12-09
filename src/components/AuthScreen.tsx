@@ -32,6 +32,8 @@ interface AuthScreenProps {
   spreadsheetId: string | null;
   spreadsheetTitle: string | null;
   needsSetup: boolean;
+  sheetError?: string | null;
+  onClearSheetError?: () => void;
   onGoogleConnected: (user: FirebaseUser, token: string) => void;
   onGoogleDisconnect: () => Promise<void>;
   onSpreadsheetConnected: (id: string, title: string, needsSetup: boolean) => void;
@@ -47,6 +49,8 @@ export function AuthScreen({
   spreadsheetId,
   spreadsheetTitle,
   needsSetup,
+  sheetError,
+  onClearSheetError,
   onGoogleConnected,
   onGoogleDisconnect,
   onSpreadsheetConnected,
@@ -66,6 +70,7 @@ export function AuthScreen({
 
   async function handleGoogleLogin() {
     setError(null);
+    onClearSheetError?.();
     setSuccessMsg(null);
     setLoading(true);
     try {
@@ -198,6 +203,7 @@ export function AuthScreen({
     e.preventDefault();
     if (!spreadsheetId) return;
     setError(null);
+    onClearSheetError?.();
     setLoading(true);
     try {
       let token = accessToken;
@@ -274,12 +280,12 @@ export function AuthScreen({
       {/* Main Content: Left Reference Framing + Right Frosted Dark Glass Card */}
       <main className="relative z-10 flex-1 flex items-center justify-center lg:justify-end px-4 sm:px-8 lg:px-20 py-8">
         <div className="w-full max-w-[430px] rounded-2xl border border-emerald-400/20 bg-[#0b1510]/78 backdrop-blur-xl px-7 sm:px-9 py-8 text-white shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
-          {error && (
+          {(error || sheetError) && (
             <div
               role="alert"
               className="mb-5 rounded-xl border border-red-300/40 bg-red-950/70 px-4 py-3 text-xs text-red-100"
             >
-              {error}
+              {error || sheetError}
             </div>
           )}
 

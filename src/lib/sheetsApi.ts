@@ -142,6 +142,13 @@ export function extractSpreadsheetId(input: string): string {
   return trimmed;
 }
 
+export const DEFAULT_SPREADSHEET_ID: string | null = (() => {
+  const raw = import.meta.env.VITE_DEFAULT_SPREADSHEET_ID;
+  if (!raw || typeof raw !== 'string') return null;
+  const id = extractSpreadsheetId(raw);
+  return id || null;
+})();
+
 async function sheetsFetch<T>(
   url: string,
   accessToken: string,

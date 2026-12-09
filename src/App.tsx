@@ -3,6 +3,8 @@ import type {User as FirebaseUser} from 'firebase/auth';
 import {
   Archive,
   ArrowUpRight,
+  Check,
+  Copy,
   Database,
   FileSpreadsheet,
   LayoutDashboard,
@@ -35,8 +37,11 @@ import {
   initGoogleAuth,
 } from './lib/firebaseAuth.ts';
 import {
+  DEFAULT_SPREADSHEET_ID,
+  extractSpreadsheetId,
   getSpreadsheetMeta,
   GoogleAuthExpiredError,
+  setupSqsSchemaAndSeed,
 } from './lib/sheetsApi.ts';
 import {fetchSqsAppData, getSqsAuthStatus} from './lib/sheetsService.ts';
 import {
@@ -66,19 +71,34 @@ const NAV_ITEMS: NavItem[] = [
 const SHEET_ID_KEY = 'rmc_spreadsheet_id';
 const SHEET_TITLE_KEY = 'rmc_spreadsheet_title';
 
+function resolveInitialSpreadsheetId(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const sheetParam = params.get('sheet');
+    if (sheetParam) {
+      const extracted = extractSpreadsheetId(sheetParam);
+      if (extracted) {
+        localStorage.setItem(SHEET_ID_KEY, extracted);
+        return extracted;
+      }
+    }
+    const stored = localStorage.getItem(SHEET_ID_KEY);
+    if (stored) return stored;
+  } catch {
+    // ignore storage/URL errors
+  }
+  return DEFAULT_SPREADSHEET_ID;
+}
+
 export default function App() {
   const [googleUser, setGoogleUser] = useState<FirebaseUser | null>(null);
   // Google OAuth access token is kept strictly in JS memory
   const [accessToken, setAccessToken] = useState<string | null>(null);
 
   // Non-sensitive Spreadsheet ID & title preference
-  const [spreadsheetId, setSpreadsheetId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(SHEET_ID_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [spreadsheetId, setSpreadsheetId] = useState<string | null>(
+    resolveInitialSpreadsheetId
+  );
   const [spreadsheetTitle, setSpreadsheetTitle] = useState<string | null>(
     () => {
       try {
@@ -91,6 +111,8 @@ export default function App() {
 
   const [, setCheckingSheet] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [copiedSheetLink, setCopiedSheetLink] = useState(false);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
 
   const [appData, setAppData] = useState<AppDataPayload | null>(null);
@@ -213,18 +235,27 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Verify saved spreadsheet when Google OAuth token becomes available
+  // Verify saved/default spreadsheet when Google OAuth token becomes available
   useEffect(() => {
     if (!accessToken || !spreadsheetId) return;
     let cancelled = false;
     (async () => {
       setCheckingSheet(true);
+      setSheetError(null);
       try {
         const meta = await getSpreadsheetMeta(spreadsheetId, accessToken);
-        const status = await getSqsAuthStatus(spreadsheetId, accessToken);
+        let status: {needsSetup: boolean};
+        try {
+          status = await getSqsAuthStatus(spreadsheetId, accessToken);
+        } catch {
+          // Ensure schema tabs exist if newly linked
+          await setupSqsSchemaAndSeed(spreadsheetId, accessToken);
+          status = await getSqsAuthStatus(spreadsheetId, accessToken);
+        }
         if (!cancelled) {
           setSpreadsheetTitle(meta.properties.title);
           try {
+            localStorage.setItem(SHEET_ID_KEY, spreadsheetId);
             localStorage.setItem(SHEET_TITLE_KEY, meta.properties.title);
           } catch {
             // ignore storage errors
@@ -236,10 +267,20 @@ export default function App() {
           if (err instanceof GoogleAuthExpiredError) {
             clearGoogleAccessToken();
             setAccessToken(null);
+          } else if (
+            DEFAULT_SPREADSHEET_ID &&
+            spreadsheetId === DEFAULT_SPREADSHEET_ID
+          ) {
+            setSheetError(
+              'Akun Google ini belum memiliki akses ke Google Sheet Roblox Muslim Community. Pastikan sheet sudah dibagikan sebagai Editor ke email Google Anda, atau klik Ganti Akun Google.'
+            );
           } else {
             // Saved spreadsheet inaccessible; reset so user can choose
             setSpreadsheetId(null);
             setSpreadsheetTitle(null);
+            setSheetError(
+              'Google Sheet tersimpan tidak dapat diakses oleh akun Google ini. Silakan pilih atau hubungkan kembali spreadsheet.'
+            );
             try {
               localStorage.removeItem(SHEET_ID_KEY);
               localStorage.removeItem(SHEET_TITLE_KEY);
@@ -309,6 +350,7 @@ export default function App() {
     title: string,
     setupRequired: boolean
   ) {
+    setSheetError(null);
     setSpreadsheetId(id);
     setSpreadsheetTitle(title);
     setNeedsSetup(setupRequired);
@@ -321,6 +363,7 @@ export default function App() {
   }
 
   function handleResetSpreadsheet() {
+    setSheetError(null);
     setSpreadsheetId(null);
     setSpreadsheetTitle(null);
     setSessionUser(null);
@@ -335,6 +378,7 @@ export default function App() {
 
   async function handleGoogleDisconnect() {
     await googleSignOut();
+    setSheetError(null);
     setGoogleUser(null);
     setAccessToken(null);
     setSessionUser(null);
@@ -346,6 +390,18 @@ export default function App() {
     setAppData(null);
     setActiveTab('dashboard');
     setPreselectedQtnNo(null);
+  }
+
+  async function handleCopyAutoLoginLink() {
+    if (!spreadsheetId) return;
+    const url = `${window.location.origin}/?sheet=${encodeURIComponent(spreadsheetId)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedSheetLink(true);
+      setTimeout(() => setCopiedSheetLink(false), 2500);
+    } catch {
+      // ignore clipboard errors
+    }
   }
 
   function handleCreateInvoiceFromQuotation(qtnNo: string) {
@@ -367,6 +423,8 @@ export default function App() {
           spreadsheetId={spreadsheetId}
           spreadsheetTitle={spreadsheetTitle}
           needsSetup={needsSetup}
+          sheetError={sheetError}
+          onClearSheetError={() => setSheetError(null)}
           onGoogleConnected={(user, token) => {
             setGoogleUser(user);
             setAccessToken(token);
@@ -455,30 +513,50 @@ export default function App() {
             })}
           </nav>
 
-          <div className="p-4 space-y-3 text-xs">
-            <a
-              href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="block rounded-2xl bg-gradient-to-br from-[#00823b] to-[#009846] p-4 text-white hover:brightness-105 transition-all"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-emerald-100">
-                    Google Sheets
+          <div className="p-4 space-y-2.5 text-xs">
+            <div className="rounded-2xl bg-gradient-to-br from-[#00823b] to-[#009846] p-4 text-white">
+              <a
+                href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="block hover:opacity-95 transition-opacity"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-emerald-100">
+                      Google Sheets
+                    </div>
+                    <div className="mt-0.5 text-xs font-bold truncate">
+                      {spreadsheetTitle || 'Database RMC'}
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-xs font-bold truncate">
-                    {spreadsheetTitle || 'Database RMC'}
-                  </div>
+                  <span className="h-8 w-8 rounded-full bg-white text-[#064e2b] flex items-center justify-center shrink-0 shadow-xs">
+                    <ArrowUpRight className="h-4 w-4" />
+                  </span>
                 </div>
-                <span className="h-8 w-8 rounded-full bg-white text-[#064e2b] flex items-center justify-center shrink-0 shadow-xs">
-                  <ArrowUpRight className="h-4 w-4" />
-                </span>
-              </div>
-              <div className="mt-2.5 text-[11px] font-medium text-emerald-50">
-                Buka spreadsheet aktif
-              </div>
-            </a>
+                <div className="mt-2 text-[11px] font-medium text-emerald-50">
+                  Buka spreadsheet aktif
+                </div>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyAutoLoginLink()}
+                className="mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-black/20 hover:bg-black/30 px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {copiedSheetLink ? (
+                  <>
+                    <Check className="h-3 w-3" />
+                    Link Auto-Login Tersalin!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    Salin Link Auto-Login
+                  </>
+                )}
+              </button>
+            </div>
 
             <button
               type="button"

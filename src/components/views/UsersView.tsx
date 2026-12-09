@@ -140,20 +140,20 @@ export function UsersView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-red-200 bg-red-50 text-red-900'
+              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
+              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
           }`}
         >
           {feedback.text}
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">
+          <h2 className="text-sm font-semibold text-white">
             Pengelolaan Akun &amp; Hak Akses
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             Khusus Management. Tambahkan akun Ketua Divisi, Sekretaris, atau
             Bendahara langsung ke tab Users di Google Sheets.
           </p>
@@ -162,7 +162,7 @@ export function UsersView({
         <button
           type="button"
           onClick={() => setShowForm(!showForm)}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
         >
           {showForm ? (
             <>
@@ -179,8 +179,8 @@ export function UsersView({
       </div>
 
       {showForm && (
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-6">
-          <h3 className="text-base font-bold text-slate-900 font-display mb-4">
+        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
+          <h3 className="text-base font-bold text-white font-display mb-4">
             Tambah Akun Pengguna
           </h3>
           <form
@@ -188,7 +188,7 @@ export function UsersView({
             className="grid grid-cols-1 md:grid-cols-4 gap-4"
           >
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 User ID
               </label>
               <input
@@ -197,12 +197,12 @@ export function UsersView({
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
                 placeholder="4-30 karakter"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Nama Lengkap
               </label>
               <input
@@ -211,18 +211,18 @@ export function UsersView({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Nama pengguna"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Role / Hak Akses
               </label>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as Role)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
               >
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -233,7 +233,7 @@ export function UsersView({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Password Awal (min 10 karakter)
               </label>
               <input
@@ -243,7 +243,7 @@ export function UsersView({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimal 10 karakter"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
               />
             </div>
 
@@ -251,7 +251,7 @@ export function UsersView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-lg bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Buat Akun'}
               </button>
@@ -260,15 +260,15 @@ export function UsersView({
         </section>
       )}
 
-      <section className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-500">
+          <div className="p-8 text-center text-sm text-slate-400">
             Memuat daftar akun dari Google Sheets...
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
                 <tr>
                   <th className="px-4 py-3 font-medium">User ID</th>
                   <th className="px-4 py-3 font-medium">Nama</th>
@@ -278,27 +278,27 @@ export function UsersView({
                   <th className="px-4 py-3 font-medium text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-white/[0.08]">
                 {users.map((u) => {
                   const isSelf = u.userId === currentUser.userId;
                   return (
-                    <tr key={u.userId} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-mono font-medium text-slate-900">
+                    <tr key={u.userId} className="hover:bg-white/[0.03]">
+                      <td className="px-4 py-3 font-mono font-medium text-white">
                         {u.userId}
                         {isSelf && (
-                          <span className="ml-2 text-[11px] text-slate-500 font-sans">
+                          <span className="ml-2 text-[11px] text-emerald-400 font-sans">
                             (Anda)
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-800">{u.name}</td>
-                      <td className="px-4 py-3 font-medium text-[#064e2b]">
+                      <td className="px-4 py-3 text-slate-200">{u.name}</td>
+                      <td className="px-4 py-3 font-medium text-emerald-300">
                         {u.role}
                       </td>
                       <td className="px-4 py-3">
                         <UserStatusLabel status={u.status} />
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-600">
+                      <td className="px-4 py-3 font-mono text-slate-400">
                         {u.created}
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -306,7 +306,7 @@ export function UsersView({
                           type="button"
                           disabled={isSelf && u.status === 'Aktif'}
                           onClick={() => handleToggleStatus(u)}
-                          className="rounded-md border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                          className="rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 disabled:opacity-40 cursor-pointer whitespace-nowrap"
                         >
                           {u.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
                         </button>

@@ -4,13 +4,21 @@ export const RMC_LOGO_URL = '/assets/aistudio/Logo_Baru_RMC_dbc3102d.png';
 export const RMC_SIGNATURE_URL =
   '/assets/aistudio/Tanda_tangan_Alfi-PNG_23702339.png';
 
-export function RmcLogo({className = 'h-10 w-auto'}: {className?: string}) {
+export function RmcLogo({
+  className = 'h-10 w-auto',
+  onDark = false,
+}: {
+  className?: string;
+  onDark?: boolean;
+}) {
   const [imgFailed, setImgFailed] = useState(false);
 
   if (imgFailed) {
     return (
       <span
-        className={`inline-flex items-center font-bold tracking-wider text-[#009846] font-display ${className}`}
+        className={`inline-flex items-center font-bold tracking-wider font-display ${
+          onDark ? 'text-emerald-400' : 'text-[#009846]'
+        } ${className}`}
       >
         RMC
       </span>
@@ -23,7 +31,9 @@ export function RmcLogo({className = 'h-10 w-auto'}: {className?: string}) {
       alt="Administrasi RMC — Roblox Muslim Community"
       referrerPolicy="no-referrer"
       onError={() => setImgFailed(true)}
-      className={`object-contain select-none ${className}`}
+      className={`object-contain select-none ${
+        onDark ? 'brightness-125 contrast-110' : ''
+      } ${className}`}
     />
   );
 }

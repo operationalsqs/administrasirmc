@@ -213,8 +213,8 @@ export function FinanceView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-red-200 bg-red-50 text-red-900'
+              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
+              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
           }`}
         >
           {feedback.text}
@@ -222,27 +222,27 @@ export function FinanceView({
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-5">
-          <div className="text-xs font-medium text-slate-500">
+        <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
+          <div className="text-xs font-medium text-slate-400">
             Total Pemasukan
           </div>
-          <div className="mt-1.5 text-xl font-bold font-mono text-emerald-700">
+          <div className="mt-1.5 text-xl font-bold font-mono text-emerald-300">
             {formatRupiah(data.stats.income)}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-5">
-          <div className="text-xs font-medium text-slate-500">
+        <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
+          <div className="text-xs font-medium text-slate-400">
             Total Pengeluaran
           </div>
-          <div className="mt-1.5 text-xl font-bold font-mono text-red-700">
+          <div className="mt-1.5 text-xl font-bold font-mono text-rose-300">
             {formatRupiah(data.stats.expense)}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-5">
-          <div className="text-xs font-medium text-slate-500">Saldo Bersih</div>
+        <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
+          <div className="text-xs font-medium text-slate-400">Saldo Bersih</div>
           <div
             className={`mt-1.5 text-xl font-bold font-mono ${
-              data.stats.balance >= 0 ? 'text-[#064e2b]' : 'text-red-700'
+              data.stats.balance >= 0 ? 'text-white' : 'text-rose-300'
             }`}
           >
             {formatRupiah(data.stats.balance)}
@@ -253,26 +253,26 @@ export function FinanceView({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari ID, keterangan, klien..."
-              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#009846] focus:outline-none"
+              className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
             {(['Semua', 'Pemasukan', 'Pengeluaran'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTypeFilter(t)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                   typeFilter === t
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#00823b] text-white font-semibold'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 {t}
@@ -285,7 +285,7 @@ export function FinanceView({
           <button
             type="button"
             onClick={() => (showForm ? closeForm() : openNewForm())}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {showForm ? (
               <>
@@ -303,9 +303,9 @@ export function FinanceView({
       </div>
 
       {showForm && canRecord && (
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-6">
+        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-slate-900 font-display">
+            <h2 className="text-base font-bold text-white font-display">
               {editingTrxId
                 ? `Edit Transaksi ${editingTrxId}`
                 : 'Catat Transaksi Keuangan'}
@@ -314,7 +314,7 @@ export function FinanceView({
               <button
                 type="button"
                 onClick={closeForm}
-                className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                className="text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
               >
                 Batal Edit
               </button>
@@ -325,7 +325,7 @@ export function FinanceView({
             className="grid grid-cols-1 md:grid-cols-4 gap-4"
           >
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Tanggal
               </label>
               <input
@@ -333,18 +333,18 @@ export function FinanceView({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Jenis Transaksi
               </label>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as TransactionType)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
               >
                 <option value="Pemasukan">Pemasukan</option>
                 <option value="Pengeluaran">Pengeluaran</option>
@@ -352,7 +352,7 @@ export function FinanceView({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Kategori
               </label>
               <input
@@ -361,12 +361,12 @@ export function FinanceView({
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 placeholder="Pembayaran Program / Operasional"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Nominal (Rp)
               </label>
               <RupiahInput
@@ -380,7 +380,7 @@ export function FinanceView({
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Keterangan
               </label>
               <input
@@ -389,12 +389,12 @@ export function FinanceView({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Contoh: Pelunasan INV/RMC/001/2026 atau Biaya Acara"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Klien / Pihak Terkait
               </label>
               <input
@@ -403,7 +403,7 @@ export function FinanceView({
                 value={partner}
                 onChange={(e) => setPartner(e.target.value)}
                 placeholder="Opsional"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
               />
               <datalist id="mitra-names">
                 {data.mitra.map((m) => (
@@ -413,14 +413,14 @@ export function FinanceView({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Metode & No Referensi
               </label>
               <div className="flex gap-2">
                 <select
                   value={method}
                   onChange={(e) => setMethod(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                  className="rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                 >
                   <option value="Transfer Bank">Transfer</option>
                   <option value="Tunai">Tunai</option>
@@ -432,7 +432,7 @@ export function FinanceView({
                   value={reference}
                   onChange={(e) => setReference(e.target.value)}
                   placeholder="No. Ref"
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
+                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                 />
               </div>
             </div>
@@ -442,7 +442,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={closeForm}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
                 >
                   Batal
                 </button>
@@ -450,7 +450,7 @@ export function FinanceView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-lg bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
               >
                 {submitting
                   ? 'Menyimpan...'
@@ -463,24 +463,24 @@ export function FinanceView({
         </section>
       )}
 
-      <section className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-900">
+      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-white">
             Transaksi Keuangan (100 Terbaru)
           </h2>
-          <span className="text-xs font-mono text-slate-500">
+          <span className="text-xs font-mono text-slate-400">
             {filtered.length} transaksi
           </span>
         </div>
 
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
+          <div className="p-10 text-center text-sm text-slate-400">
             Belum ada transaksi keuangan tercatat.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
                 <tr>
                   <th className="px-4 py-3 font-medium">ID Transaksi</th>
                   <th className="px-4 py-3 font-medium">Tanggal</th>
@@ -495,42 +495,42 @@ export function FinanceView({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-white/[0.08]">
                 {filtered.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 font-mono text-slate-900 whitespace-nowrap">
+                  <tr key={t.id} className="hover:bg-white/[0.03]">
+                    <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
                       {t.id}
                     </td>
-                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                    <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
                       {formatDateIndo(t.date)}
                     </td>
                     <td className="px-4 py-3">
                       <span
                         className={`font-medium ${
                           t.type === 'Pemasukan'
-                            ? 'text-emerald-700'
-                            : 'text-red-700'
+                            ? 'text-emerald-300'
+                            : 'text-rose-300'
                         }`}
                       >
                         {t.type}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-700">{t.category}</td>
-                    <td className="px-4 py-3 text-slate-900">
+                    <td className="px-4 py-3 text-slate-300">{t.category}</td>
+                    <td className="px-4 py-3 text-white">
                       {t.description}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
+                    <td className="px-4 py-3 text-slate-300">
                       {t.partner || '-'}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
+                    <td className="px-4 py-3 text-slate-400">
                       {[t.method, t.reference].filter(Boolean).join(' · ') ||
                         '-'}
                     </td>
                     <td
                       className={`px-4 py-3 text-right font-mono font-semibold whitespace-nowrap ${
                         t.type === 'Pemasukan'
-                          ? 'text-emerald-700'
-                          : 'text-red-700'
+                          ? 'text-emerald-300'
+                          : 'text-rose-300'
                       }`}
                     >
                       {t.type === 'Pemasukan' ? '+' : '-'}{' '}
@@ -543,7 +543,7 @@ export function FinanceView({
                             type="button"
                             onClick={() => openEditForm(t)}
                             title={`Edit ${t.id}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             Edit
@@ -552,7 +552,7 @@ export function FinanceView({
                             type="button"
                             onClick={() => handleDeleteTransaction(t)}
                             title={`Hapus ${t.id}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:border-red-300 hover:bg-red-50 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer whitespace-nowrap"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             Hapus

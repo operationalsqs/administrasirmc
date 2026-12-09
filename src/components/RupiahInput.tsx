@@ -80,12 +80,12 @@ export function RupiahInput({
 
   return (
     <div
-      className={`flex items-center rounded-lg border border-slate-300 bg-white focus-within:border-[#009846] transition-colors ${
-        disabled ? 'bg-slate-50 opacity-70' : ''
+      className={`flex items-center rounded-xl border border-white/15 bg-[#0d1511] focus-within:border-[#009846] transition-colors ${
+        disabled ? 'opacity-60' : ''
       } ${className}`}
     >
       {showPrefix && (
-        <span className="pl-2.5 pr-1 text-[11px] font-semibold text-slate-500 select-none shrink-0">
+        <span className="pl-2.5 pr-1 text-[11px] font-semibold text-slate-400 select-none shrink-0">
           Rp
         </span>
       )}
@@ -101,7 +101,7 @@ export function RupiahInput({
         onChange={handleChange}
         className={`w-full bg-transparent py-2 pr-2.5 ${
           showPrefix ? 'pl-1' : 'pl-2.5'
-        } text-xs font-mono tabular-nums text-slate-900 focus:outline-none ${
+        } text-xs font-mono tabular-nums text-white placeholder:text-slate-500 focus:outline-none ${
           align === 'right' ? 'text-right' : 'text-left'
         } ${inputClassName}`}
       />

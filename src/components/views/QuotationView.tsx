@@ -283,8 +283,8 @@ export function QuotationView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-red-200 bg-red-50 text-red-900'
+              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
+              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
           }`}
         >
           <span>{feedback.text}</span>
@@ -292,7 +292,7 @@ export function QuotationView({
             <button
               type="button"
               onClick={() => onCreateInvoice(feedback.createdQtnNo!)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#00823b] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#00823b] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap shrink-0"
             >
               <Receipt className="h-3.5 w-3.5" />
               Buat Invoice Tagihan
@@ -304,27 +304,27 @@ export function QuotationView({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nomor, klien, atau PIC..."
-              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#009846] focus:outline-none"
+              className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
             {(['Semua', 'Belum Ditagih', 'Sudah Ditagih'] as const).map(
               (st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setBillingFilter(st)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                     billingFilter === st
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#00823b] text-white font-semibold'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   {st}
@@ -338,7 +338,7 @@ export function QuotationView({
           <button
             type="button"
             onClick={() => (showBuilder ? setShowBuilder(false) : openNewBuilder())}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {showBuilder ? (
               <>
@@ -356,13 +356,13 @@ export function QuotationView({
       </div>
 
       {showBuilder && canCreate && (
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-6">
-          <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-200">
+        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
+          <div className="flex items-center justify-between pb-4 mb-5 border-b border-white/10">
             <div>
-              <h2 className="text-base font-bold text-slate-900 font-display">
+              <h2 className="text-base font-bold text-white font-display">
                 Buat Quotation Baru
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-400 mt-0.5">
                 Nomor dokumen (QTN/RMC/xxx/Tahun) dibuat otomatis saat disimpan
                 ke Google Sheets dan langsung dapat dijadikan Invoice Tagihan.
               </p>
@@ -370,7 +370,7 @@ export function QuotationView({
           </div>
 
           {data.mitra.length === 0 ? (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-xl border border-amber-500/35 bg-amber-950/40 p-5 text-sm text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 Database Klien masih kosong. Tambahkan minimal satu klien
                 sebelum menerbitkan Quotation.
@@ -378,7 +378,7 @@ export function QuotationView({
               <button
                 type="button"
                 onClick={onGoToDatabase}
-                className="rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+                className="rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
               >
                 Tambah Klien di Database
               </button>
@@ -387,14 +387,14 @@ export function QuotationView({
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Klien / Instansi
                   </label>
                   <select
                     required
                     value={partnerId}
                     onChange={(e) => setPartnerId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                   >
                     <option value="">-- Pilih Klien --</option>
                     {data.mitra.map((m) => (
@@ -406,7 +406,7 @@ export function QuotationView({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Tanggal Quotation
                   </label>
                   <input
@@ -414,12 +414,12 @@ export function QuotationView({
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Berlaku Sampai (Valid Until)
                   </label>
                   <input
@@ -427,46 +427,46 @@ export function QuotationView({
                     required
                     value={validUntil}
                     onChange={(e) => setValidUntil(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-slate-800">
+                  <span className="text-xs font-semibold text-slate-200">
                     Rincian Layanan
                   </span>
                   <button
                     type="button"
                     onClick={addLine}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#064e2b] hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 hover:underline cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Tambah Baris
                   </button>
                 </div>
 
-                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <div className="overflow-x-auto border border-white/10 rounded-xl bg-[#0d1511]/60">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
                       <tr>
-                        <th className="px-3 py-2 font-medium w-44">
+                        <th className="px-3 py-2.5 font-medium w-44">
                           Preset Layanan
                         </th>
-                        <th className="px-3 py-2 font-medium">Deskripsi</th>
-                        <th className="px-3 py-2 font-medium w-20">Qty</th>
-                        <th className="px-3 py-2 font-medium w-36">
+                        <th className="px-3 py-2.5 font-medium">Deskripsi</th>
+                        <th className="px-3 py-2.5 font-medium w-20">Qty</th>
+                        <th className="px-3 py-2.5 font-medium w-36">
                           Harga Satuan (Rp)
                         </th>
-                        <th className="px-3 py-2 font-medium w-44">Diskon</th>
-                        <th className="px-3 py-2 font-medium text-right w-36">
+                        <th className="px-3 py-2.5 font-medium w-44">Diskon</th>
+                        <th className="px-3 py-2.5 font-medium text-right w-36">
                           Total Baris
                         </th>
-                        <th className="px-2 py-2 w-10"></th>
+                        <th className="px-2 py-2.5 w-10"></th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-white/[0.08]">
                       {lines.map((line, idx) => {
                         const gross =
                           (Number(line.qty) || 0) * (Number(line.price) || 0);
@@ -484,7 +484,7 @@ export function QuotationView({
                                 onChange={(e) =>
                                   handleSelectService(idx, e.target.value)
                                 }
-                                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                                className="w-full rounded-lg border border-white/15 bg-[#0d1511] px-2 py-1.5 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                               >
                                 {data.services.map((s) => (
                                   <option key={s.code} value={s.code}>
@@ -503,7 +503,7 @@ export function QuotationView({
                                   updateLine(idx, {description: e.target.value})
                                 }
                                 placeholder="Deskripsi layanan"
-                                className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                className="w-full rounded-lg border border-white/15 bg-[#0d1511] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                               />
                             </td>
                             <td className="px-3 py-2">
@@ -517,7 +517,7 @@ export function QuotationView({
                                     qty: Math.max(1, Number(e.target.value)),
                                   })
                                 }
-                                className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono text-right"
+                                className="w-full rounded-lg border border-white/15 bg-[#0d1511] px-2 py-1.5 text-xs font-mono text-right text-slate-100 focus:border-[#009846] focus:outline-none"
                               />
                             </td>
                             <td className="px-3 py-2">
@@ -527,7 +527,7 @@ export function QuotationView({
                                 onChange={(val) =>
                                   updateLine(idx, {price: val})
                                 }
-                                className="rounded!"
+                                className="rounded-lg!"
                                 inputClassName="py-1.5!"
                                 ariaLabel={`Harga satuan baris ${idx + 1}`}
                               />
@@ -543,7 +543,7 @@ export function QuotationView({
                                       discountValue: 0,
                                     })
                                   }
-                                  className="rounded border border-slate-300 bg-white px-1.5 py-1.5 text-xs"
+                                  className="rounded-lg border border-white/15 bg-[#0d1511] px-1.5 py-1.5 text-xs text-slate-100"
                                 >
                                   <option value="nominal">Rp</option>
                                   <option value="persen">%</option>
@@ -555,7 +555,7 @@ export function QuotationView({
                                       updateLine(idx, {discountValue: val})
                                     }
                                     showPrefix={false}
-                                    className="w-full rounded!"
+                                    className="w-full rounded-lg!"
                                     inputClassName="py-1.5! px-2!"
                                     ariaLabel={`Diskon baris ${idx + 1}`}
                                   />
@@ -573,12 +573,12 @@ export function QuotationView({
                                         ),
                                       })
                                     }
-                                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono text-right"
+                                    className="w-full rounded-lg border border-white/15 bg-[#0d1511] px-2 py-1.5 text-xs font-mono text-right text-slate-100"
                                   />
                                 )}
                               </div>
                             </td>
-                            <td className="px-3 py-2 text-right font-mono font-medium text-slate-900 whitespace-nowrap">
+                            <td className="px-3 py-2 text-right font-mono font-medium text-white whitespace-nowrap">
                               {formatRupiah(lineTotal)}
                             </td>
                             <td className="px-2 py-2 text-center">
@@ -586,7 +586,7 @@ export function QuotationView({
                                 type="button"
                                 disabled={lines.length <= 1}
                                 onClick={() => removeLine(idx)}
-                                className="text-slate-400 hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                                className="text-slate-500 hover:text-rose-400 disabled:opacity-30 cursor-pointer"
                                 title="Hapus baris"
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -603,7 +603,7 @@ export function QuotationView({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
                 <div className="lg:col-span-7 space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
                       Diskon Tambahan Dokumen
                     </label>
                     <div className="flex items-center gap-2 max-w-xs">
@@ -613,7 +613,7 @@ export function QuotationView({
                           setDocDiscountType(e.target.value as DiscountType);
                           setDocDiscountValue(0);
                         }}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                        className="rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100"
                       >
                         <option value="nominal">Nominal (Rp)</option>
                         <option value="persen">Persen (%)</option>
@@ -636,14 +636,14 @@ export function QuotationView({
                               Math.max(0, Math.min(100, Number(e.target.value) || 0))
                             )
                           }
-                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-right"
+                          className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-right text-slate-100"
                         />
                       )}
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
                       Catatan Quotation
                     </label>
                     <textarea
@@ -651,36 +651,36 @@ export function QuotationView({
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Syarat pembayaran, jadwal pelaksanaan, atau keterangan tambahan..."
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#009846] focus:outline-none"
+                      className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-3">
-                  <div className="flex justify-between text-xs text-slate-600">
+                <div className="lg:col-span-5 rounded-2xl border border-white/10 bg-[#18271f] p-5 space-y-3">
+                  <div className="flex justify-between text-xs text-slate-300">
                     <span>Subtotal</span>
-                    <span className="font-mono">
+                    <span className="font-mono text-white">
                       {formatRupiah(totals.subtotal)}
                     </span>
                   </div>
-                  <div className="flex justify-between text-xs text-slate-600">
+                  <div className="flex justify-between text-xs text-slate-300">
                     <span>Total Diskon</span>
-                    <span className="font-mono text-red-700">
+                    <span className="font-mono text-rose-300">
                       - {formatRupiah(totals.totalDiscount)}
                     </span>
                   </div>
-                  <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">
-                    <span className="text-sm font-bold text-[#064e2b]">
+                  <div className="pt-3 border-t border-white/10 flex justify-between items-baseline">
+                    <span className="text-sm font-bold text-white">
                       Total Akhir
                     </span>
-                    <span className="text-xl font-bold font-mono text-[#064e2b]">
+                    <span className="text-xl font-bold font-mono text-emerald-300">
                       {formatRupiah(totals.total)}
                     </span>
                   </div>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full mt-2 rounded-lg bg-[#00823b] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 transition-colors cursor-pointer"
+                    className="w-full mt-2 rounded-full bg-[#00823b] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     {submitting
                       ? 'Menyimpan ke Google Sheets...'
@@ -693,27 +693,27 @@ export function QuotationView({
         </section>
       )}
 
-      <section className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-900">
+      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-white">
             Quotation Register
           </h2>
-          <span className="text-xs font-mono text-slate-500">
+          <span className="text-xs font-mono text-slate-400">
             {filteredQuotations.length} dokumen
           </span>
         </div>
 
         {filteredQuotations.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
+          <div className="p-10 text-center text-sm text-slate-400">
             Tidak ada quotation yang sesuai filter.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
                 <tr>
                   <th className="px-4 py-3 font-medium">Nomor</th>
-                  <th className="px-4 py-3 font-medium">Perusahaan</th>
+                  <th className="px-4 py-3 font-medium">Klien / Komunitas</th>
                   <th className="px-4 py-3 font-medium">PIC</th>
                   <th className="px-4 py-3 font-medium">Tanggal</th>
                   <th className="px-4 py-3 font-medium text-right">Total</th>
@@ -721,32 +721,32 @@ export function QuotationView({
                   <th className="px-4 py-3 font-medium text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-white/[0.08]">
                 {filteredQuotations.map((q) => {
                   const linkedInv = invoiceByQtn.get(q.no);
                   return (
-                    <tr key={q.no} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-mono font-medium text-slate-900 whitespace-nowrap">
+                    <tr key={q.no} className="hover:bg-white/[0.03]">
+                      <td className="px-4 py-3 font-mono font-medium text-emerald-300 whitespace-nowrap">
                         {q.no}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-900">
+                      <td className="px-4 py-3 font-medium text-white">
                         {q.company}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{q.pic || '-'}</td>
-                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                      <td className="px-4 py-3 text-slate-300">{q.pic || '-'}</td>
+                      <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
                         {formatDateIndo(q.date)}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-medium text-slate-900 whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-mono font-medium text-white whitespace-nowrap">
                         {formatRupiah(q.total)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {linkedInv ? (
-                          <span className="text-xs font-medium text-emerald-700">
+                          <span className="text-xs font-medium text-emerald-300">
                             Sudah Ditagih ·{' '}
                             <span className="font-mono">{linkedInv.no}</span>
                           </span>
                         ) : (
-                          <span className="text-xs font-medium text-amber-700">
+                          <span className="text-xs font-medium text-amber-300">
                             Belum Ditagih
                           </span>
                         )}
@@ -757,7 +757,7 @@ export function QuotationView({
                             <button
                               type="button"
                               onClick={() => onCreateInvoice(q.no)}
-                              className="inline-flex items-center gap-1 rounded-md bg-[#00823b] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#00823b] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
                             >
                               <Receipt className="h-3.5 w-3.5" />
                               Buat Tagihan
@@ -766,7 +766,7 @@ export function QuotationView({
                           <button
                             type="button"
                             onClick={() => handleOpenPdf(q.no)}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#064e2b] hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-white/10 cursor-pointer whitespace-nowrap"
                           >
                             <FileText className="h-3.5 w-3.5" />
                             PDF
@@ -776,7 +776,7 @@ export function QuotationView({
                               type="button"
                               onClick={() => handleDeleteQuotation(q.no, q.company)}
                               title={`Hapus ${q.no}`}
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:border-red-300 hover:bg-red-50 cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer whitespace-nowrap"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                               Hapus

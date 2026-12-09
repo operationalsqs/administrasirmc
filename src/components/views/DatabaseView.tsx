@@ -33,14 +33,14 @@ const COOP_STATUS_OPTIONS: CooperationStatus[] = [
 
 function CoopStatusBadge({status}: {status: CooperationStatus}) {
   const styleMap: Record<CooperationStatus, string> = {
-    Prospek: 'bg-slate-100 text-slate-700 border-slate-200',
-    Negosiasi: 'bg-amber-50 text-amber-800 border-amber-200',
-    Aktif: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    Nonaktif: 'bg-red-50 text-red-700 border-red-200',
+    Prospek: 'bg-white/10 text-slate-300 border-white/15',
+    Negosiasi: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    Aktif: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    Nonaktif: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
   };
   return (
     <span
-      className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+      className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
         styleMap[status] ?? styleMap.Aktif
       }`}
     >
@@ -284,8 +284,8 @@ export function DatabaseView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-red-200 bg-red-50 text-red-900'
+              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
+              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
           }`}
         >
           {feedback.text}
@@ -293,14 +293,14 @@ export function DatabaseView({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+        <div className="flex items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
           <button
             type="button"
             onClick={() => setSubTab('mitra')}
-            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-4 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
               subTab === 'mitra'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#00823b] text-white font-semibold'
+                : 'text-slate-400 hover:text-white'
             }`}
           >
             Database Klien ({data.mitra.length})
@@ -308,10 +308,10 @@ export function DatabaseView({
           <button
             type="button"
             onClick={() => setSubTab('services')}
-            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-4 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
               subTab === 'services'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#00823b] text-white font-semibold'
+                : 'text-slate-400 hover:text-white'
             }`}
           >
             Database Layanan ({data.services.length})
@@ -324,7 +324,7 @@ export function DatabaseView({
             onClick={() =>
               showMitraForm ? setShowMitraForm(false) : openNewMitra()
             }
-            className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
           >
             {showMitraForm ? (
               <>
@@ -344,7 +344,7 @@ export function DatabaseView({
           <button
             type="button"
             onClick={() => (showSvcForm ? setShowSvcForm(false) : openNewSvc())}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
           >
             {showSvcForm ? (
               <>
@@ -364,15 +364,15 @@ export function DatabaseView({
       {subTab === 'mitra' && (
         <>
           {showMitraForm && canEdit && (
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-6">
+            <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 font-display">
+                  <h2 className="text-base font-bold text-white font-display">
                     {editingMitra
                       ? `Edit Data Klien · ${editingMitra.id}`
                       : 'Tambah Data Klien'}
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-400 mt-0.5">
                     Data ini otomatis terhubung untuk pembuatan Quotation dan
                     Invoice Tagihan.
                   </p>
@@ -380,7 +380,7 @@ export function DatabaseView({
                 <button
                   type="button"
                   onClick={() => setShowMitraForm(false)}
-                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -391,7 +391,7 @@ export function DatabaseView({
                 className="grid grid-cols-1 md:grid-cols-12 gap-4"
               >
                 <div className="md:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Nama Klien / Komunitas / Instansi *
                   </label>
                   <input
@@ -400,12 +400,12 @@ export function DatabaseView({
                     value={mName}
                     onChange={(e) => setMName(e.target.value)}
                     placeholder="Contoh: Komunitas Muslim / Sponsor Event"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Nama Organisasi / Badan Hukum
                   </label>
                   <input
@@ -413,12 +413,12 @@ export function DatabaseView({
                     value={mLegalName}
                     onChange={(e) => setMLegalName(e.target.value)}
                     placeholder="Contoh: PT / Yayasan / Komunitas"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Status Klien / Kerja Sama
                   </label>
                   <select
@@ -426,7 +426,7 @@ export function DatabaseView({
                     onChange={(e) =>
                       setMCoopStatus(e.target.value as CooperationStatus)
                     }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                   >
                     {COOP_STATUS_OPTIONS.map((st) => (
                       <option key={st} value={st}>
@@ -437,20 +437,20 @@ export function DatabaseView({
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Nama Pimpinan / Penanggung Jawab
                   </label>
                   <input
                     type="text"
                     value={mDirectorName}
                     onChange={(e) => setMDirectorName(e.target.value)}
-                    placeholder="Contoh: Sri Sekarsih Basirun"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    placeholder="Nama penanggung jawab"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     PIC Utama
                   </label>
                   <input
@@ -458,12 +458,12 @@ export function DatabaseView({
                     value={mPic}
                     onChange={(e) => setMPic(e.target.value)}
                     placeholder="Nama PIC utama"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Nomor Telepon / WhatsApp
                   </label>
                   <input
@@ -471,12 +471,12 @@ export function DatabaseView({
                     value={mPhone}
                     onChange={(e) => setMPhone(e.target.value)}
                     placeholder="08xx xxxx xxxx"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Email Perusahaan / PIC
                   </label>
                   <input
@@ -484,12 +484,12 @@ export function DatabaseView({
                     value={mEmail}
                     onChange={(e) => setMEmail(e.target.value)}
                     placeholder="kontak@klien.id"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-12">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Alamat Kantor / Domisili
                   </label>
                   <input
@@ -497,19 +497,19 @@ export function DatabaseView({
                     value={mAddress}
                     onChange={(e) => setMAddress(e.target.value)}
                     placeholder="Alamat lengkap klien atau instansi"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-12">
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-medium text-slate-700">
+                    <label className="block text-xs font-medium text-slate-300">
                       Riwayat Komunikasi
                     </label>
                     <button
                       type="button"
                       onClick={handleAppendTodayComm}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#064e2b] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 hover:underline cursor-pointer"
                     >
                       <CalendarPlus className="h-3.5 w-3.5" />
                       Tambah Tanggal Hari Ini
@@ -520,7 +520,7 @@ export function DatabaseView({
                     value={mCommHistory}
                     onChange={(e) => setMCommHistory(e.target.value)}
                     placeholder="Contoh: [07 Desember 2026] Follow-up penawaran sponsorship event via WhatsApp, dijadwalkan meeting pekan depan."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
@@ -528,14 +528,14 @@ export function DatabaseView({
                   <button
                     type="button"
                     onClick={() => setShowMitraForm(false)}
-                    className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                    className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
                   >
                     {submitting
                       ? 'Menyimpan...'
@@ -551,25 +551,25 @@ export function DatabaseView({
           {/* Filter & Search Klien */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="relative">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={mitraSearch}
                 onChange={(e) => setMitraSearch(e.target.value)}
                 placeholder="Cari klien, instansi, penanggung jawab, PIC..."
-                className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-full sm:w-72 focus:border-[#009846] focus:outline-none"
+                className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-full sm:w-72 focus:border-[#009846] focus:outline-none"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
               {(['Semua', ...COOP_STATUS_OPTIONS] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setCoopFilter(st)}
-                  className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1 text-[11px] font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                     coopFilter === st
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#00823b] text-white font-semibold'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   {st}
@@ -578,10 +578,10 @@ export function DatabaseView({
             </div>
           </div>
 
-          <section className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+          <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
             {filteredMitra.length === 0 ? (
               <div className="p-10 text-center">
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-slate-400">
                   {data.mitra.length === 0
                     ? 'Belum ada data klien tersimpan di Database Klien.'
                     : 'Tidak ada data klien yang cocok dengan pencarian/filter.'}
@@ -590,7 +590,7 @@ export function DatabaseView({
                   <button
                     type="button"
                     onClick={openNewMitra}
-                    className="mt-3 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer"
+                    className="mt-3 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer"
                   >
                     Tambah Klien Pertama
                   </button>
@@ -599,7 +599,7 @@ export function DatabaseView({
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                  <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
                     <tr>
                       <th className="px-4 py-3 font-medium">ID</th>
                       <th className="px-4 py-3 font-medium">
@@ -621,52 +621,52 @@ export function DatabaseView({
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-white/[0.08]">
                     {filteredMitra.map((m) => {
                       const isExpanded = expandedCommId === m.id;
                       return (
                         <tr
                           key={m.id}
-                          className="hover:bg-slate-50/70 align-top"
+                          className="hover:bg-white/[0.03] align-top"
                         >
-                          <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
+                          <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
                             {m.id}
                           </td>
                           <td className="px-4 py-3 min-w-[180px]">
-                            <div className="font-semibold text-slate-900">
+                            <div className="font-semibold text-white">
                               {m.name}
                             </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">
+                            <div className="text-[11px] text-slate-400 mt-0.5">
                               {m.legalName || 'Badan hukum belum diisi'}
                             </div>
                           </td>
                           <td className="px-4 py-3 min-w-[160px]">
-                            <div className="text-slate-900 font-medium">
+                            <div className="text-slate-200 font-medium">
                               {m.directorName || '-'}
                             </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">
+                            <div className="text-[11px] text-slate-400 mt-0.5">
                               PIC: {m.pic || '-'}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-600 min-w-[150px]">
+                          <td className="px-4 py-3 text-slate-300 min-w-[150px]">
                             <div>{m.phone || '-'}</div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">
+                            <div className="text-[11px] text-slate-400 mt-0.5">
                               {m.email || '-'}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-600 max-w-[210px]">
+                          <td className="px-4 py-3 text-slate-400 max-w-[210px]">
                             <div className="line-clamp-2">
                               {m.address || '-'}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-600 max-w-[230px]">
+                          <td className="px-4 py-3 text-slate-300 max-w-[230px]">
                             {m.commHistory ? (
                               <div>
                                 <div
                                   className={
                                     isExpanded
-                                      ? 'whitespace-pre-line text-[11px] text-slate-700'
-                                      : 'line-clamp-2 text-[11px] text-slate-700'
+                                      ? 'whitespace-pre-line text-[11px] text-slate-300'
+                                      : 'line-clamp-2 text-[11px] text-slate-300'
                                   }
                                 >
                                   {m.commHistory}
@@ -679,7 +679,7 @@ export function DatabaseView({
                                         isExpanded ? null : m.id
                                       )
                                     }
-                                    className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#064e2b] hover:underline cursor-pointer"
+                                    className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300 hover:underline cursor-pointer"
                                   >
                                     <MessageSquareText className="h-3 w-3" />
                                     {isExpanded ? 'Ringkas' : 'Lihat lengkap'}
@@ -687,7 +687,7 @@ export function DatabaseView({
                                 )}
                               </div>
                             ) : (
-                              <span className="text-slate-400">-</span>
+                              <span className="text-slate-500">-</span>
                             )}
                           </td>
                           <td className="px-4 py-3">
@@ -698,7 +698,7 @@ export function DatabaseView({
                               <button
                                 type="button"
                                 onClick={() => openEditMitra(m)}
-                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-[#009846] hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-[#009846] hover:bg-white/10 cursor-pointer whitespace-nowrap"
                               >
                                 <Pencil className="h-3 w-3" />
                                 Edit
@@ -719,8 +719,8 @@ export function DatabaseView({
       {subTab === 'services' && (
         <>
           {showSvcForm && canEdit && (
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-6">
-              <h2 className="text-base font-bold text-slate-900 font-display mb-4">
+            <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
+              <h2 className="text-base font-bold text-white font-display mb-4">
                 {editingSvc
                   ? `Edit Layanan ${editingSvc.code}`
                   : 'Tambah Layanan Baru'}
@@ -730,7 +730,7 @@ export function DatabaseView({
                 className="grid grid-cols-1 md:grid-cols-5 gap-4"
               >
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Kode Layanan
                   </label>
                   <input
@@ -740,11 +740,11 @@ export function DatabaseView({
                     value={sCode}
                     onChange={(e) => setSCode(e.target.value)}
                     placeholder="RMC-XXX"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono disabled:bg-slate-100"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 disabled:opacity-50 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Nama Layanan
                   </label>
                   <input
@@ -753,11 +753,11 @@ export function DatabaseView({
                     value={sName}
                     onChange={(e) => setSName(e.target.value)}
                     placeholder="Nama program atau add-on"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Satuan
                   </label>
                   <input
@@ -766,11 +766,11 @@ export function DatabaseView({
                     value={sUnit}
                     onChange={(e) => setSUnit(e.target.value)}
                     placeholder="1 Pack / Per hari"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Harga (Rp)
                   </label>
                   <RupiahInput
@@ -783,7 +783,7 @@ export function DatabaseView({
                   />
                 </div>
                 <div className="md:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Catatan
                   </label>
                   <input
@@ -791,14 +791,14 @@ export function DatabaseView({
                     value={sNote}
                     onChange={(e) => setSNote(e.target.value)}
                     placeholder="Paket utama / Add-on / keterangan"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
                 <div className="flex items-end justify-end gap-2">
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                    className="w-full rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan Layanan'}
                   </button>
@@ -807,10 +807,10 @@ export function DatabaseView({
             </section>
           )}
 
-          <section className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+          <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
                   <tr>
                     <th className="px-4 py-3 font-medium">Kode Layanan</th>
                     <th className="px-4 py-3 font-medium">Nama Layanan</th>
@@ -824,20 +824,20 @@ export function DatabaseView({
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-white/[0.08]">
                   {data.services.map((s) => (
-                    <tr key={s.code} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-mono font-semibold text-[#064e2b] whitespace-nowrap">
+                    <tr key={s.code} className="hover:bg-white/[0.03]">
+                      <td className="px-4 py-3 font-mono font-semibold text-emerald-300 whitespace-nowrap">
                         {s.code}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-900">
+                      <td className="px-4 py-3 font-medium text-white">
                         {s.name}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{s.unit}</td>
-                      <td className="px-4 py-3 text-right font-mono text-slate-900 whitespace-nowrap">
+                      <td className="px-4 py-3 text-slate-300">{s.unit}</td>
+                      <td className="px-4 py-3 text-right font-mono text-slate-100 whitespace-nowrap">
                         {formatRupiah(s.price)}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">
+                      <td className="px-4 py-3 text-slate-400">
                         {s.note || '-'}
                       </td>
                       {canEdit && (
@@ -845,7 +845,7 @@ export function DatabaseView({
                           <button
                             type="button"
                             onClick={() => openEditSvc(s)}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
                           >
                             <Pencil className="h-3 w-3" />
                             Edit

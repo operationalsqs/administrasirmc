@@ -891,6 +891,7 @@ export async function saveSqsQuotation(
   accessToken: string,
   actor: SessionUser,
   payload: {
+    no?: string;
     partnerId: string;
     date: string;
     validUntil: string;
@@ -928,10 +929,22 @@ export async function saveSqsQuotation(
   if (!partner) throw new Error('Data klien tidak ditemukan.');
   if (!payload.items.length) throw new Error('Isi minimal satu layanan.');
 
-  const no = generateDocNumber(
-    'QTN',
-    qtnRows.map((r) => String(r[0] ?? ''))
-  );
+  const customNo = String(payload.no ?? '').trim();
+  if (
+    customNo &&
+    qtnRows.some(
+      (r) => String(r[0] ?? '').trim().toLowerCase() === customNo.toLowerCase()
+    )
+  ) {
+    throw new Error(`Nomor Quotation "${customNo}" sudah terdaftar di Google Sheets.`);
+  }
+
+  const no =
+    customNo ||
+    generateDocNumber(
+      'QTN',
+      qtnRows.map((r) => String(r[0] ?? ''))
+    );
 
   let subtotal = 0;
   let itemDiscount = 0;

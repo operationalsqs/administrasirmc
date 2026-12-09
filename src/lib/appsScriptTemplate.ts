@@ -762,7 +762,15 @@ function saveQuotation_(ss, actor, payload) {
   var items = payload.items || [];
   if (!items.length) throw new Error('Isi minimal satu layanan.');
 
-  var no = generateDocNumber_('QTN', qtnRows.map(function(r) { return String(r[0] || ''); }));
+  var customNo = String(payload.no || '').trim();
+  if (customNo) {
+    for (var qIdx = 0; qIdx < qtnRows.length; qIdx++) {
+      if (String(qtnRows[qIdx][0] || '').trim().toLowerCase() === customNo.toLowerCase()) {
+        throw new Error('Nomor Quotation "' + customNo + '" sudah terdaftar.');
+      }
+    }
+  }
+  var no = customNo || generateDocNumber_('QTN', qtnRows.map(function(r) { return String(r[0] || ''); }));
   var subtotal = 0;
   var itemDiscount = 0;
   var lineRows = [];

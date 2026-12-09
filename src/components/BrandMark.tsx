@@ -1,6 +1,7 @@
 import {useState} from 'react';
 
 export const RMC_LOGO_URL = '/assets/aistudio/Logo_Baru_RMC_dbc3102d.png';
+export const RMC_EMBLEM_URL = '/assets/aistudio/IMG_0822_f4efd15c.PNG';
 export const RMC_SIGNATURE_URL =
   '/assets/aistudio/Tanda_tangan_Alfi-PNG_23702339.png';
 
@@ -65,3 +66,31 @@ export function DirectorSignature({
     />
   );
 }
+
+export function RmcStamp({className = ''}: {className?: string}) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none select-none inline-flex items-center justify-center rounded-full border-2 border-[#00823b]/60 p-1 -rotate-12 opacity-45 mix-blend-multiply ${className}`}
+    >
+      <div className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-[#00823b]/45 p-2.5 bg-[#009846]/[0.03]">
+        {imgFailed ? (
+          <span className="text-xs font-extrabold tracking-widest text-[#00823b]">
+            RMC
+          </span>
+        ) : (
+          <img
+            src={RMC_EMBLEM_URL}
+            alt=""
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="h-full w-full object-contain saturate-90 contrast-110"
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+

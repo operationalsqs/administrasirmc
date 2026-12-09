@@ -135,3 +135,75 @@ export function buildInvoiceShareMessage(params: {
 
   return lines.join('\n');
 }
+
+export interface DocumentNoteEntry {
+  kind: 'heading' | 'point' | 'text';
+  marker?: string;
+  text: string;
+}
+
+export function parseDocumentNotes(raw: string | undefined | null): DocumentNoteEntry[] {
+  const input = String(raw ?? '').trim();
+  if (!input) return [];
+
+  // Normalize line breaks and break inline numbered items (e.g., "1. ... 2. ... 3. ...")
+  // onto separate lines without splitting decimals or numbers inside dates/currency.
+  let expanded = input.replace(/\r\n?/g, '\n');
+  expanded = expanded.replace(/(\S)[ \t]+(\d{1,2}\.)[ \t]+(?=[A-Za-zÀ-ÿ("'])/g, '$1\n$2 ');
+  expanded = expanded.replace(/(\S)[ \t]+([•▪◦])[ \t]+/g, '$1\n$2 ');
+
+  // Separate common leading headings like "TERMS & CONDITIONS <subtitle>" onto their own line
+  expanded = expanded.replace(
+    /^(TERMS\s*&\s*CONDITIONS|SYARAT\s*(?:&|DAN)\s*KETENTUAN)\s+(?=\S)/i,
+    '$1\n'
+  );
+
+  const rawLines = expanded
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const entries: DocumentNoteEntry[] = [];
+  for (const line of rawLines) {
+    const numMatch = line.match(/^(\d{1,2}\.)\s+(.+)$/);
+    if (numMatch) {
+      entries.push({
+        kind: 'point',
+        marker: numMatch[1],
+        text: numMatch[2].trim(),
+      });
+      continue;
+    }
+
+    const bulletMatch = line.match(/^(?:[-*•▪◦])\s+(.+)$/);
+    if (bulletMatch) {
+      entries.push({
+        kind: 'point',
+        marker: '•',
+        text: bulletMatch[1].trim(),
+      });
+      continue;
+    }
+
+    if (
+      /^(TERMS\s*&\s*CONDITIONS|SYARAT\s*(?:&|DAN)\s*KETENTUAN|KETENTUAN\s+PEMBAYARAN.*)$/i.test(
+        line
+      )
+    ) {
+      entries.push({
+        kind: 'heading',
+        text: line,
+      });
+      continue;
+    }
+
+    entries.push({
+      kind: rawLines.length > 1 && entries.length > 0 ? 'point' : 'text',
+      marker: rawLines.length > 1 && entries.length > 0 ? '•' : undefined,
+      text: line,
+    });
+  }
+
+  return entries;
+}
+

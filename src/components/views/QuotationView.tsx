@@ -41,6 +41,23 @@ interface DraftLine {
 
 type BillingFilter = 'Semua' | 'Belum Ditagih' | 'Sudah Ditagih';
 
+function suggestNextQuotationNo(
+  quotations: Array<{no: string}>,
+  dateStr: string
+): string {
+  const yearMatch = String(dateStr || '').match(/^(\d{4})/);
+  const year = yearMatch ? yearMatch[1] : todayYmd().slice(0, 4);
+  const maxSeq = quotations
+    .map((q) => q.no)
+    .filter((n) => n.includes(`/${year}`))
+    .reduce((max, n) => {
+      const m = n.match(/\/(\d+)\/\d{4}$/);
+      const num = m ? Number(m[1]) : 0;
+      return Number.isFinite(num) && num > max ? num : max;
+    }, 0);
+  return `QTN/RMC/${String(maxSeq + 1).padStart(3, '0')}/${year}`;
+}
+
 export function QuotationView({
   data,
   accessToken,
@@ -60,6 +77,9 @@ export function QuotationView({
   const [search, setSearch] = useState('');
   const [billingFilter, setBillingFilter] = useState<BillingFilter>('Semua');
 
+  const [quotationNo, setQuotationNo] = useState(() =>
+    suggestNextQuotationNo(data.quotations, todayYmd())
+  );
   const [partnerId, setPartnerId] = useState(data.mitra[0]?.id ?? '');
   const [date, setDate] = useState(todayYmd());
   const [validUntil, setValidUntil] = useState(addDaysYmd(14));
@@ -129,6 +149,7 @@ export function QuotationView({
     if (!partnerId && data.mitra[0]) {
       setPartnerId(data.mitra[0].id);
     }
+    setQuotationNo(suggestNextQuotationNo(data.quotations, date));
     setShowBuilder(true);
   }
 
@@ -186,10 +207,25 @@ export function QuotationView({
       return;
     }
 
+    const customNo = quotationNo.trim();
+    if (
+      customNo &&
+      data.quotations.some(
+        (q) => q.no.trim().toLowerCase() === customNo.toLowerCase()
+      )
+    ) {
+      setFeedback({
+        type: 'error',
+        text: `Nomor Quotation "${customNo}" sudah ada. Silakan gunakan nomor lain.`,
+      });
+      return;
+    }
+
     const partnerObj = data.mitra.find((m) => m.id === chosenPartnerId);
+    const targetNoLabel = customNo ? ` (${customNo})` : '';
     onConfirm({
       title: 'Simpan Quotation ke Google Sheets',
-      description: `Quotation baru untuk ${partnerObj?.name || chosenPartnerId} senilai ${formatRupiah(totals.total)} (${lines.length} baris layanan) akan ditambahkan ke sheet Quotation Register, Quotation Lines, dan Document Archive. Lanjutkan?`,
+      description: `Quotation baru${targetNoLabel} untuk ${partnerObj?.name || chosenPartnerId} senilai ${formatRupiah(totals.total)} (${lines.length} baris layanan) akan ditambahkan ke sheet Quotation Register, Quotation Lines, dan Document Archive. Lanjutkan?`,
       confirmLabel: 'Simpan Quotation',
       onConfirm: async () => {
         setSubmitting(true);
@@ -199,6 +235,7 @@ export function QuotationView({
             accessToken,
             data.user,
             {
+              no: customNo || undefined,
               partnerId: chosenPartnerId,
               date,
               validUntil,
@@ -212,6 +249,7 @@ export function QuotationView({
           setShowBuilder(false);
           setNotes('');
           setDocDiscountValue(0);
+          setQuotationNo('');
           setFeedback({
             type: 'success',
             text: `Quotation ${res.no} berhasil disimpan (${formatRupiah(res.total)}) dan siap dijadikan Invoice Tagihan.`,
@@ -363,8 +401,8 @@ export function QuotationView({
                 Buat Quotation Baru
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Nomor dokumen (QTN/RMC/xxx/Tahun) dibuat otomatis saat disimpan
-                ke Google Sheets dan langsung dapat dijadikan Invoice Tagihan.
+                Nomor quotation bisa diisi manual (mis. melanjutkan nomor
+                sebelumnya) atau dikosongkan agar dibuat otomatis saat disimpan.
               </p>
             </div>
           </div>
@@ -385,7 +423,20 @@ export function QuotationView({
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Nomor Quotation (Manual / Otomatis)
+                  </label>
+                  <input
+                    type="text"
+                    value={quotationNo}
+                    onChange={(e) => setQuotationNo(e.target.value)}
+                    placeholder="Contoh: QTN/RMC/010/2026"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                  />
+                </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1.5">
                     Klien / Instansi

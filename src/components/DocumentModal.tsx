@@ -5,12 +5,13 @@ import {
   calcDiscount,
   formatDateIndo,
   formatRupiah,
+  parseDocumentNotes,
 } from '../lib/format.ts';
 import {
   RMC_COMPANY,
   type DocumentArchiveEntry,
 } from '../types/sqs.ts';
-import {DirectorSignature, RmcLogo} from './BrandMark.tsx';
+import {DirectorSignature, RmcLogo, RmcStamp} from './BrandMark.tsx';
 
 interface DocumentModalProps {
   entry: DocumentArchiveEntry;
@@ -21,6 +22,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
   const doc = entry.snapshot;
   const isInv = doc.type === 'INVOICE';
   const [copied, setCopied] = useState(false);
+  const parsedNotes = parseDocumentNotes(doc.notes);
 
   const dueAmount = Number(doc.due ?? Math.max(0, doc.total - Number(doc.paid ?? 0)));
   const paidAmount = Number(doc.paid ?? 0);
@@ -382,22 +384,45 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
             )
           )}
 
-          {doc.notes && (
-            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-              <span className="font-semibold text-slate-800">Catatan:</span>{' '}
-              {doc.notes}
+          {parsedNotes.length > 0 && (
+            <div className="mt-5 rounded-lg border border-slate-200/70 border-l-4 border-l-[#009846]/45 bg-slate-50/45 px-4 py-3 text-[11px] leading-relaxed text-slate-600 opacity-70">
+              <div className="font-semibold uppercase tracking-wider text-[10px] text-slate-500 mb-1.5">
+                Note · Catatan
+              </div>
+              <div className="space-y-1.5">
+                {parsedNotes.map((item, idx) =>
+                  item.kind === 'heading' ? (
+                    <div
+                      key={idx}
+                      className="font-semibold text-slate-700 pt-0.5"
+                    >
+                      {item.text}
+                    </div>
+                  ) : item.kind === 'point' ? (
+                    <div key={idx} className="flex items-start gap-2">
+                      <span className="font-semibold text-slate-500 shrink-0 min-w-[16px]">
+                        {item.marker}
+                      </span>
+                      <span>{item.text}</span>
+                    </div>
+                  ) : (
+                    <div key={idx}>{item.text}</div>
+                  )
+                )}
+              </div>
             </div>
           )}
 
-          {/* Signature */}
+          {/* Signature with RMC Stamp */}
           <div className="mt-10 flex justify-end">
             <div className="w-72 text-center text-xs">
               <div>Hormat kami,</div>
               <div className="font-bold text-[#064e2b] mt-0.5">
                 {RMC_COMPANY.COMPANY}
               </div>
-              <div className="flex justify-center my-2">
-                <DirectorSignature className="h-20 w-auto max-w-[230px]" />
+              <div className="relative flex items-center justify-center my-2 min-h-[84px]">
+                <RmcStamp className="absolute left-5 top-1/2 -translate-y-1/2" />
+                <DirectorSignature className="relative z-10 h-20 w-auto max-w-[230px]" />
               </div>
               <div className="font-bold underline text-[#064e2b]">
                 {RMC_COMPANY.DIRECTOR}

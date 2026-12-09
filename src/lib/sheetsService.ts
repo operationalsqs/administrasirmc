@@ -1,19 +1,12 @@
 import {
   ROLES,
   type AppDataPayload,
-  type ClientProgressStatus,
-  type ClientProgressStep,
   type CooperationStatus,
   type DiscountType,
   type DocumentArchiveEntry,
   type InvoiceSummary,
   type LineItem,
   type Mitra,
-  type MouInvestmentItem,
-  type MouPackageType,
-  type MouPaymentStage,
-  type MouRecord,
-  type MouStatus,
   type PaymentStatus,
   type QuotationSummary,
   type Role,
@@ -110,7 +103,16 @@ function normalizeDateStr(v: unknown): string {
   return raw;
 }
 
-// Compatible with Code.gs sha256(salt + password)
+function normalizeRole(raw: unknown): Role {
+  const trimmed = String(raw ?? '').trim();
+  if (ROLES.includes(trimmed as Role)) return trimmed as Role;
+  if (trimmed === 'Admin Utama' || trimmed === 'Admin') return 'Management';
+  if (trimmed === 'Direktur') return 'Ketua Divisi';
+  if (trimmed === 'Finance') return 'Bendahara';
+  return 'Bendahara';
+}
+
+// Compatible with sha256(salt + password)
 async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -141,7 +143,7 @@ function generateDocNumber(
       return Number.isFinite(num) && num > max ? num : max;
     }, 0);
   const seq = maxSeq + 1;
-  return `${prefix}/SQS/${String(seq).padStart(3, '0')}/${year}`;
+  return `${prefix}/RMC/${String(seq).padStart(3, '0')}/${year}`;
 }
 
 export async function getSqsAuthStatus(
@@ -183,10 +185,10 @@ export async function setupFirstSqsAdmin(
         userId,
         hash,
         salt,
-        'Admin Utama',
+        'Management',
         'Aktif',
         formatJakartaDateTime(),
-        payload.name.trim() || 'Administrator',
+        payload.name.trim() || 'Management RMC',
       ],
     ],
     accessToken
@@ -213,16 +215,9 @@ export async function loginSqsUser(
     throw new Error('User ID atau password salah.');
   }
 
-  const rawRole = String(row[3] ?? 'Finance');
-  const role: Role = ROLES.includes(rawRole as Role)
-    ? (rawRole as Role)
-    : rawRole === 'Admin'
-      ? 'Admin Utama'
-      : 'Finance';
-
   return {
     userId: String(row[0] ?? cleanId),
-    role,
+    role: normalizeRole(row[3]),
     name: String(row[6] ?? row[0] ?? cleanId),
   };
 }
@@ -232,7 +227,7 @@ export async function listSqsUsers(
   accessToken: string,
   actor: SessionUser
 ): Promise<UserSummary[]> {
-  if (actor.role !== 'Admin Utama') {
+  if (actor.role !== 'Management') {
     throw new Error(
       `Akses ditolak. Hak akses akun ${actor.role} tidak mengizinkan tindakan ini.`
     );
@@ -240,11 +235,7 @@ export async function listSqsUsers(
   const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
   return rows.map((r) => ({
     userId: String(r[0] ?? ''),
-    role: (ROLES.includes(String(r[3]) as Role)
-      ? String(r[3])
-      : String(r[3]) === 'Admin'
-        ? 'Admin Utama'
-        : 'Finance') as Role,
+    role: normalizeRole(r[3]),
     status: (String(r[4] ?? 'Aktif') === 'Nonaktif'
       ? 'Nonaktif'
       : 'Aktif') as UserStatus,
@@ -259,8 +250,8 @@ export async function createSqsUser(
   actor: SessionUser,
   payload: {userId: string; password: string; role: Role; name: string}
 ): Promise<void> {
-  if (actor.role !== 'Admin Utama') {
-    throw new Error('Akses ditolak. Hanya Admin Utama yang dapat membuat akun.');
+  if (actor.role !== 'Management') {
+    throw new Error('Akses ditolak. Hanya Management yang dapat membuat akun.');
   }
 
   const id = payload.userId.trim();
@@ -306,12 +297,12 @@ export async function setSqsUserStatus(
   targetUserId: string,
   status: UserStatus
 ): Promise<void> {
-  if (actor.role !== 'Admin Utama') {
-    throw new Error('Akses ditolak. Hanya Admin Utama yang dapat mengubah status akun.');
+  if (actor.role !== 'Management') {
+    throw new Error('Akses ditolak. Hanya Management yang dapat mengubah status akun.');
   }
   if (targetUserId === actor.userId && status !== 'Aktif') {
     throw new Error(
-      'Admin yang sedang login tidak dapat menonaktifkan akunnya sendiri.'
+      'Akun Management yang sedang login tidak dapat menonaktifkan akunnya sendiri.'
     );
   }
   const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
@@ -331,10 +322,7 @@ export async function fetchSqsAppData(
   accessToken: string,
   user: SessionUser
 ): Promise<AppDataPayload> {
-  const isMainAdmin = user.role === 'Admin Utama';
-  const tableNames = Object.keys(SQS_TABLES).filter(
-    (name) => isMainAdmin || name !== 'Timeline Client'
-  );
+  const tableNames = Object.keys(SQS_TABLES);
   const ranges = tableNames.map((name) => `'${name}'!A2:Z`);
 
   let results;
@@ -364,26 +352,23 @@ export async function fetchSqsAppData(
   const invLineRows = byTable('Invoice Lines').filter((r) => String(r[0] ?? '').trim());
   const trxRows = byTable('Transaksi Keuangan').filter((r) => String(r[0] ?? '').trim());
   const archiveRows = byTable('Document Archive').filter((r) => String(r[2] ?? '').trim());
-  const timelineRows = isMainAdmin
-    ? byTable('Timeline Client').filter((r) => String(r[0] ?? '').trim())
-    : [];
-  const mouRows = byTable('MoU Kerja Sama').filter((r) => String(r[0] ?? '').trim());
 
   const validCoopStatuses: CooperationStatus[] = [
     'Prospek',
     'Negosiasi',
     'Aktif',
-    'MoU Ditandatangani',
     'Nonaktif',
   ];
 
   const mitra: Mitra[] = mitraRows.map((r) => {
-    const rawCoop = String(r[9] ?? '').trim() as CooperationStatus;
+    const rawCoop = String(r[9] ?? '').trim();
     const cooperationStatus: CooperationStatus = validCoopStatuses.includes(
-      rawCoop
+      rawCoop as CooperationStatus
     )
-      ? rawCoop
-      : 'Aktif';
+      ? (rawCoop as CooperationStatus)
+      : rawCoop === 'MoU Ditandatangani'
+        ? 'Aktif'
+        : 'Aktif';
     return {
       id: String(r[0] ?? ''),
       name: String(r[1] ?? ''),
@@ -595,7 +580,6 @@ export async function fetchSqsAppData(
     );
   });
 
-  // Ensure every Quotation and Invoice has a previewable archive entry even if Document Archive row is missing
   quotations.forEach((q) => {
     const key = `QUOTATION:${q.no}`;
     if (!archiveMap.has(key)) {
@@ -617,102 +601,6 @@ export async function fetchSqsAppData(
 
   const archive = Array.from(archiveMap.values());
 
-  const clientProgress: ClientProgressStep[] = timelineRows.map((r, i) => {
-    const rawStatus = String(r[4] ?? '').trim();
-    const status: ClientProgressStatus =
-      rawStatus === 'Selesai'
-        ? 'Selesai'
-        : rawStatus === 'Berjalan'
-          ? 'Berjalan'
-          : 'Belum Mulai';
-    return {
-      id: String(r[0] ?? ''),
-      clientName: String(r[1] ?? '').trim(),
-      order: Number(r[2] ?? i + 1) || i + 1,
-      title: String(r[3] ?? '').trim(),
-      status,
-      targetDate: normalizeDateStr(r[5]),
-      completedDate: normalizeDateStr(r[6]),
-      pic: String(r[7] ?? '').trim(),
-      notes: String(r[8] ?? '').trim(),
-    };
-  });
-
-  const mous: MouRecord[] = mouRows.map((r) => {
-    let details: {
-      scope?: string[];
-      sharedTargets?: string;
-      investmentBreakdown?: MouInvestmentItem[];
-      paymentStages?: MouPaymentStage[];
-      invoiceNo?: string;
-      cityDomicile?: string;
-      evaluationNotes?: string;
-      signedFileName?: string;
-      signedUploadedAt?: string;
-      includeFirstPartySign?: boolean;
-    } = {};
-    try {
-      const rawJson = String(r[13] ?? '').trim();
-      if (rawJson) details = JSON.parse(rawJson);
-    } catch {
-      details = {};
-    }
-
-    const rawPkg = String(r[11] ?? '').trim();
-    const packageName: MouPackageType =
-      rawPkg === 'Program Reguler' ||
-      rawPkg === 'Program Profesional' ||
-      rawPkg === 'Program Priority' ||
-      rawPkg === 'Custom'
-        ? rawPkg
-        : 'Program Priority';
-
-    const rawStatus = String(r[17] ?? '').trim();
-    const status: MouStatus =
-      rawStatus === 'Menunggu TTD' ||
-      rawStatus === 'Aktif (Signed)' ||
-      rawStatus === 'Selesai' ||
-      rawStatus === 'Draft'
-        ? rawStatus
-        : 'Draft';
-
-    return {
-      id: String(r[0] ?? ''),
-      no: String(r[1] ?? ''),
-      date: normalizeDateStr(r[2]),
-      clientName: String(r[3] ?? '').trim(),
-      legalName: String(r[4] ?? '').trim(),
-      licenseNo: String(r[5] ?? '').trim(),
-      address: String(r[6] ?? '').trim(),
-      directorName: String(r[7] ?? '').trim(),
-      pic: String(r[8] ?? '').trim(),
-      email: String(r[9] ?? '').trim(),
-      phone: String(r[10] ?? '').trim(),
-      packageName,
-      investmentAmount: money(r[12]),
-      investmentBreakdown: Array.isArray(details.investmentBreakdown)
-        ? details.investmentBreakdown
-        : [],
-      scope: Array.isArray(details.scope) ? details.scope : [],
-      sharedTargets: String(details.sharedTargets ?? ''),
-      paymentStages: Array.isArray(details.paymentStages)
-        ? details.paymentStages
-        : [],
-      invoiceNo: String(details.invoiceNo ?? ''),
-      cityDomicile: String(details.cityDomicile ?? 'Jakarta'),
-      startDate: normalizeDateStr(r[14]),
-      endDate: normalizeDateStr(r[15]),
-      nextEvalDate: normalizeDateStr(r[16]),
-      evaluationNotes: String(details.evaluationNotes ?? ''),
-      status,
-      signedFileName: String(details.signedFileName ?? ''),
-      signedFileUrl: String(r[18] ?? '').trim(),
-      signedUploadedAt: String(details.signedUploadedAt ?? ''),
-      includeFirstPartySign: Boolean(details.includeFirstPartySign ?? true),
-      createdBy: String(r[19] ?? '').trim(),
-    };
-  });
-
   const income = transactions
     .filter((t) => t.type === 'Pemasukan')
     .reduce((s, t) => s + t.amount, 0);
@@ -728,8 +616,6 @@ export async function fetchSqsAppData(
     invoices: [...invoices].reverse(),
     transactions: [...transactions].reverse().slice(0, 100),
     archive: [...archive].reverse(),
-    clientProgress,
-    mous: [...mous].reverse(),
     stats: {
       quotationCount: quotations.length,
       invoiceCount: invoices.length,
@@ -744,22 +630,25 @@ export async function fetchSqsAppData(
   };
 }
 
+const ADMIN_WRITE_ROLES: Role[] = ['Management', 'Sekretaris', 'Bendahara'];
+const FINANCE_WRITE_ROLES: Role[] = ['Management', 'Bendahara'];
+
 export async function createSqsMitra(
   spreadsheetId: string,
   accessToken: string,
   actor: SessionUser,
   payload: Omit<Mitra, 'id'>
 ): Promise<Mitra> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
-    throw new Error('Akses ditolak untuk menambah mitra.');
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+    throw new Error('Akses ditolak untuk menambah data klien.');
   }
   const rows = await getSheetRows(spreadsheetId, 'Database Mitra', accessToken);
   const maxNum = rows.reduce((m, r) => {
-    const match = String(r[0] ?? '').match(/MTR-(\d+)/i);
+    const match = String(r[0] ?? '').match(/(?:MTR|KLN)-(\d+)/i);
     const num = match ? Number(match[1]) : 0;
     return Number.isFinite(num) && num > m ? num : m;
   }, rows.length);
-  const id = `MTR-${String(maxNum + 1).padStart(3, '0')}`;
+  const id = `KLN-${String(maxNum + 1).padStart(3, '0')}`;
   const item: Mitra = {
     id,
     name: payload.name.trim(),
@@ -801,12 +690,12 @@ export async function updateSqsMitra(
   id: string,
   payload: Omit<Mitra, 'id'>
 ): Promise<void> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
-    throw new Error('Akses ditolak untuk mengubah mitra.');
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
+    throw new Error('Akses ditolak untuk mengubah data klien.');
   }
   const rows = await getSheetRows(spreadsheetId, 'Database Mitra', accessToken);
   const idx = rows.findIndex((r) => String(r[0] ?? '') === id);
-  if (idx < 0) throw new Error('Mitra tidak ditemukan.');
+  if (idx < 0) throw new Error('Data klien tidak ditemukan.');
   await updateSheetRange(
     spreadsheetId,
     `'Database Mitra'!A${idx + 2}:J${idx + 2}`,
@@ -834,7 +723,7 @@ export async function createSqsService(
   actor: SessionUser,
   payload: ServiceItem
 ): Promise<void> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menambah layanan.');
   }
   const code = payload.code.trim().toUpperCase();
@@ -857,7 +746,7 @@ export async function updateSqsService(
   code: string,
   payload: Omit<ServiceItem, 'code'>
 ): Promise<void> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk mengubah layanan.');
   }
   const rows = await getSheetRows(spreadsheetId, 'Database Layanan', accessToken);
@@ -892,7 +781,7 @@ export async function saveSqsQuotation(
     }>;
   }
 ): Promise<{no: string; subtotal: number; discount: number; total: number}> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk membuat quotation.');
   }
 
@@ -902,7 +791,7 @@ export async function saveSqsQuotation(
   ]);
 
   const partner = mitraRows.find((r) => String(r[0] ?? '') === payload.partnerId);
-  if (!partner) throw new Error('Mitra tidak ditemukan.');
+  if (!partner) throw new Error('Data klien tidak ditemukan.');
   if (!payload.items.length) throw new Error('Isi minimal satu layanan.');
 
   const no = generateDocNumber(
@@ -1002,7 +891,7 @@ export async function saveSqsInvoice(
   actor: SessionUser,
   payload: {qtnNo: string; date: string; dueDate: string; paid?: number}
 ): Promise<{no: string; total: number; paid: number; due: number; status: PaymentStatus}> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk membuat invoice.');
   }
 
@@ -1103,7 +992,7 @@ export async function updateSqsInvoicePayment(
   paid: number,
   dueDate?: string
 ): Promise<{due: number; status: string}> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk memperbarui pembayaran.');
   }
   const rows = await getSheetRows(spreadsheetId, 'Invoice Register', accessToken);
@@ -1161,8 +1050,8 @@ export async function recordSqsTransaction(
     reference: string;
   }
 ): Promise<{id: string}> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
-    throw new Error('Akses ditolak untuk mencatat transaksi.');
+  if (!FINANCE_WRITE_ROLES.includes(actor.role)) {
+    throw new Error('Akses ditolak untuk mencatat transaksi keuangan.');
   }
   const amt = money(payload.amount);
   if (!payload.description.trim() || amt <= 0) {
@@ -1206,8 +1095,8 @@ export async function updateSqsTransaction(
     reference: string;
   }
 ): Promise<void> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
-    throw new Error('Akses ditolak untuk mengubah transaksi.');
+  if (!FINANCE_WRITE_ROLES.includes(actor.role)) {
+    throw new Error('Akses ditolak untuk mengubah transaksi keuangan.');
   }
   const amt = money(payload.amount);
   if (!payload.description.trim() || amt <= 0) {
@@ -1248,8 +1137,8 @@ export async function deleteSqsTransaction(
   actor: SessionUser,
   id: string
 ): Promise<void> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
-    throw new Error('Akses ditolak untuk menghapus transaksi.');
+  if (!FINANCE_WRITE_ROLES.includes(actor.role)) {
+    throw new Error('Akses ditolak untuk menghapus transaksi keuangan.');
   }
   const rows = await getSheetRows(
     spreadsheetId,
@@ -1276,7 +1165,7 @@ export async function deleteSqsQuotation(
   actor: SessionUser,
   qtnNo: string
 ): Promise<void> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menghapus quotation.');
   }
   const [qtnRows, qtnLineRows, invRows, archiveRows] = await Promise.all([
@@ -1326,7 +1215,7 @@ export async function deleteSqsInvoice(
   actor: SessionUser,
   invNo: string
 ): Promise<void> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
+  if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menghapus invoice.');
   }
   const [invRows, invLineRows, archiveRows] = await Promise.all([
@@ -1360,411 +1249,4 @@ export async function deleteSqsInvoice(
     deleteSheetDataRows(spreadsheetId, 'Invoice Lines', lineIndices, accessToken),
     deleteSheetDataRows(spreadsheetId, 'Document Archive', arcIndices, accessToken),
   ]);
-}
-
-function assertMainAdminTimeline(actor: SessionUser): void {
-  if (actor.role !== 'Admin Utama') {
-    throw new Error(
-      'Akses ditolak. Fitur Timeline Client hanya tersedia untuk akun Admin Utama.'
-    );
-  }
-}
-
-function buildStepId(suffix = ''): string {
-  const rand = Math.random().toString(36).slice(2, 5).toUpperCase();
-  return `TL-${formatJakartaTrxStamp()}-${rand}${suffix}`;
-}
-
-export async function saveSqsClientProgress(
-  spreadsheetId: string,
-  accessToken: string,
-  actor: SessionUser,
-  payload: {
-    clientName: string;
-    title: string;
-    status: ClientProgressStatus;
-    targetDate: string;
-    completedDate?: string;
-    pic: string;
-    notes: string;
-  }
-): Promise<{id: string}> {
-  assertMainAdminTimeline(actor);
-  const clientName = payload.clientName.trim();
-  const title = payload.title.trim();
-  if (!clientName || !title) {
-    throw new Error('Nama client dan judul progres wajib diisi.');
-  }
-
-  const existing = await getSheetRows(
-    spreadsheetId,
-    'Timeline Client',
-    accessToken
-  );
-  const clientSteps = existing.filter(
-    (r) => String(r[1] ?? '').trim().toLowerCase() === clientName.toLowerCase()
-  );
-  const maxOrder = clientSteps.reduce((m, r) => {
-    const n = Number(r[2] ?? 0);
-    return Number.isFinite(n) && n > m ? n : m;
-  }, 0);
-
-  const id = buildStepId();
-  const completedDate =
-    payload.status === 'Selesai'
-      ? (payload.completedDate?.trim() || formatJakartaYmd())
-      : '';
-
-  await appendSheetRows(
-    spreadsheetId,
-    'Timeline Client',
-    [
-      [
-        id,
-        clientName,
-        maxOrder + 1,
-        title,
-        payload.status,
-        payload.targetDate.trim(),
-        completedDate,
-        payload.pic.trim() || actor.name,
-        payload.notes.trim(),
-      ],
-    ],
-    accessToken
-  );
-
-  return {id};
-}
-
-export async function batchSeedSqsClientProgress(
-  spreadsheetId: string,
-  accessToken: string,
-  actor: SessionUser,
-  clientName: string,
-  steps: Array<{
-    title: string;
-    status?: ClientProgressStatus;
-    targetDate?: string;
-    pic?: string;
-    notes?: string;
-  }>
-): Promise<number> {
-  assertMainAdminTimeline(actor);
-  const cleanClient = clientName.trim();
-  if (!cleanClient) throw new Error('Nama client tidak valid.');
-  if (steps.length === 0) return 0;
-
-  const existing = await getSheetRows(
-    spreadsheetId,
-    'Timeline Client',
-    accessToken
-  );
-  const clientSteps = existing.filter(
-    (r) => String(r[1] ?? '').trim().toLowerCase() === cleanClient.toLowerCase()
-  );
-  const maxOrder = clientSteps.reduce((m, r) => {
-    const n = Number(r[2] ?? 0);
-    return Number.isFinite(n) && n > m ? n : m;
-  }, 0);
-
-  const rowsToAdd = steps.map((s, idx) => {
-    const st: ClientProgressStatus = s.status ?? 'Belum Mulai';
-    return [
-      buildStepId(String(idx + 1)),
-      cleanClient,
-      maxOrder + idx + 1,
-      s.title.trim(),
-      st,
-      (s.targetDate ?? '').trim(),
-      st === 'Selesai' ? formatJakartaYmd() : '',
-      (s.pic ?? actor.name).trim(),
-      (s.notes ?? '').trim(),
-    ];
-  });
-
-  await appendSheetRows(
-    spreadsheetId,
-    'Timeline Client',
-    rowsToAdd,
-    accessToken
-  );
-  return rowsToAdd.length;
-}
-
-export async function updateSqsClientProgress(
-  spreadsheetId: string,
-  accessToken: string,
-  actor: SessionUser,
-  id: string,
-  payload: {
-    title?: string;
-    status?: ClientProgressStatus;
-    targetDate?: string;
-    completedDate?: string;
-    pic?: string;
-    notes?: string;
-    order?: number;
-  }
-): Promise<void> {
-  assertMainAdminTimeline(actor);
-  const rows = await getSheetRows(
-    spreadsheetId,
-    'Timeline Client',
-    accessToken
-  );
-  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
-  if (idx < 0) throw new Error(`Tahap progres ${id} tidak ditemukan.`);
-
-  const cur = rows[idx];
-  const nextStatus: ClientProgressStatus =
-    payload.status ??
-    ((String(cur[4] ?? '') as ClientProgressStatus) || 'Belum Mulai');
-  const nextTitle =
-    payload.title !== undefined ? payload.title.trim() : String(cur[3] ?? '');
-  if (!nextTitle) throw new Error('Judul progres tidak boleh kosong.');
-
-  const nextCompleted =
-    nextStatus === 'Selesai'
-      ? (payload.completedDate !== undefined
-          ? payload.completedDate.trim()
-          : String(cur[6] ?? '').trim()) || formatJakartaYmd()
-      : '';
-
-  const rowNum = idx + 2;
-  await updateSheetRange(
-    spreadsheetId,
-    `'Timeline Client'!A${rowNum}:I${rowNum}`,
-    [
-      [
-        String(cur[0] ?? id),
-        String(cur[1] ?? ''),
-        payload.order !== undefined ? payload.order : Number(cur[2] ?? idx + 1) || idx + 1,
-        nextTitle,
-        nextStatus,
-        payload.targetDate !== undefined
-          ? payload.targetDate.trim()
-          : String(cur[5] ?? ''),
-        nextCompleted,
-        payload.pic !== undefined ? payload.pic.trim() : String(cur[7] ?? ''),
-        payload.notes !== undefined
-          ? payload.notes.trim()
-          : String(cur[8] ?? ''),
-      ],
-    ],
-    accessToken
-  );
-}
-
-export async function deleteSqsClientProgress(
-  spreadsheetId: string,
-  accessToken: string,
-  actor: SessionUser,
-  id: string
-): Promise<void> {
-  assertMainAdminTimeline(actor);
-  const rows = await getSheetRows(
-    spreadsheetId,
-    'Timeline Client',
-    accessToken
-  );
-  const indices = rows
-    .map((r, i) => (String(r[0] ?? '').trim() === id ? i : -1))
-    .filter((i) => i >= 0);
-  if (indices.length === 0) {
-    throw new Error(`Tahap progres ${id} tidak ditemukan.`);
-  }
-  await deleteSheetDataRows(
-    spreadsheetId,
-    'Timeline Client',
-    indices,
-    accessToken
-  );
-}
-
-const ROMAN_MONTHS = [
-  'I',
-  'II',
-  'III',
-  'IV',
-  'V',
-  'VI',
-  'VII',
-  'VIII',
-  'IX',
-  'X',
-  'XI',
-  'XII',
-];
-
-function generateMouNumber(existingNumbers: string[], dateStr: string): string {
-  const m = dateStr.match(/^(\d{4})-(\d{2})-/);
-  const year = m?.[1] ?? formatJakartaYmd().slice(0, 4);
-  const monthIdx = Math.max(0, Math.min(11, (Number(m?.[2] ?? 1) || 1) - 1));
-  const roman = ROMAN_MONTHS[monthIdx] ?? 'I';
-  const maxSeq = existingNumbers
-    .filter((n) => n.endsWith(`/${year}`))
-    .reduce((max, n) => {
-      const match = n.match(/^(\d+)\/SQS-MoU\//);
-      const num = match ? Number(match[1]) : 0;
-      return Number.isFinite(num) && num > max ? num : max;
-    }, 0);
-  const seq = maxSeq + 1;
-  return `${String(seq).padStart(3, '0')}/SQS-MoU/${roman}/${year}`;
-}
-
-function serializeMouDetails(payload: Omit<MouRecord, 'id' | 'no' | 'createdBy'>): string {
-  return JSON.stringify({
-    scope: payload.scope,
-    sharedTargets: payload.sharedTargets,
-    investmentBreakdown: payload.investmentBreakdown,
-    paymentStages: payload.paymentStages,
-    invoiceNo: payload.invoiceNo,
-    cityDomicile: payload.cityDomicile,
-    evaluationNotes: payload.evaluationNotes,
-    signedFileName: payload.signedFileName,
-    signedUploadedAt: payload.signedUploadedAt,
-    includeFirstPartySign: payload.includeFirstPartySign,
-  });
-}
-
-export async function saveSqsMou(
-  spreadsheetId: string,
-  accessToken: string,
-  actor: SessionUser,
-  payload: Omit<MouRecord, 'id' | 'no' | 'createdBy'> & {customNo?: string}
-): Promise<{id: string; no: string}> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
-    throw new Error('Akses ditolak untuk membuat MoU.');
-  }
-  if (!payload.clientName.trim()) {
-    throw new Error('Nama perusahaan client wajib diisi.');
-  }
-  if (payload.signedFileUrl.length > 48000) {
-    throw new Error(
-      'Ukuran file tanda tangan terlalu besar untuk Google Sheets. Gunakan gambar lebih kecil atau masukkan link Google Drive.'
-    );
-  }
-
-  const rows = await getSheetRows(spreadsheetId, 'MoU Kerja Sama', accessToken);
-  const maxNum = rows.reduce((m, r) => {
-    const match = String(r[0] ?? '').match(/MOU-(\d+)/i);
-    const num = match ? Number(match[1]) : 0;
-    return Number.isFinite(num) && num > m ? num : m;
-  }, rows.length);
-  const id = `MOU-${String(maxNum + 1).padStart(3, '0')}`;
-  const no =
-    payload.customNo?.trim() ||
-    generateMouNumber(
-      rows.map((r) => String(r[1] ?? '')),
-      payload.date || formatJakartaYmd()
-    );
-
-  const detailsJson = serializeMouDetails(payload);
-
-  await appendSheetRows(
-    spreadsheetId,
-    'MoU Kerja Sama',
-    [
-      [
-        id,
-        no,
-        payload.date,
-        payload.clientName.trim(),
-        payload.legalName.trim(),
-        payload.licenseNo.trim(),
-        payload.address.trim(),
-        payload.directorName.trim(),
-        payload.pic.trim(),
-        payload.email.trim(),
-        payload.phone.trim(),
-        payload.packageName,
-        money(payload.investmentAmount),
-        detailsJson,
-        payload.startDate,
-        payload.endDate,
-        payload.nextEvalDate,
-        payload.status,
-        payload.signedFileUrl.trim(),
-        actor.userId,
-      ],
-    ],
-    accessToken
-  );
-
-  return {id, no};
-}
-
-export async function updateSqsMou(
-  spreadsheetId: string,
-  accessToken: string,
-  actor: SessionUser,
-  id: string,
-  payload: Omit<MouRecord, 'id' | 'createdBy'>
-): Promise<void> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
-    throw new Error('Akses ditolak untuk mengubah MoU.');
-  }
-  if (payload.signedFileUrl.length > 48000) {
-    throw new Error(
-      'Ukuran file tanda tangan terlalu besar untuk Google Sheets. Gunakan gambar lebih kecil atau masukkan link Google Drive.'
-    );
-  }
-  const rows = await getSheetRows(spreadsheetId, 'MoU Kerja Sama', accessToken);
-  const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
-  if (idx < 0) throw new Error(`MoU ${id} tidak ditemukan.`);
-
-  const rowNum = idx + 2;
-  const detailsJson = serializeMouDetails(payload);
-  await updateSheetRange(
-    spreadsheetId,
-    `'MoU Kerja Sama'!A${rowNum}:T${rowNum}`,
-    [
-      [
-        id,
-        payload.no.trim(),
-        payload.date,
-        payload.clientName.trim(),
-        payload.legalName.trim(),
-        payload.licenseNo.trim(),
-        payload.address.trim(),
-        payload.directorName.trim(),
-        payload.pic.trim(),
-        payload.email.trim(),
-        payload.phone.trim(),
-        payload.packageName,
-        money(payload.investmentAmount),
-        detailsJson,
-        payload.startDate,
-        payload.endDate,
-        payload.nextEvalDate,
-        payload.status,
-        payload.signedFileUrl.trim(),
-        String(rows[idx][19] ?? actor.userId),
-      ],
-    ],
-    accessToken
-  );
-}
-
-export async function deleteSqsMou(
-  spreadsheetId: string,
-  accessToken: string,
-  actor: SessionUser,
-  id: string
-): Promise<void> {
-  if (!['Admin Utama', 'Finance'].includes(actor.role)) {
-    throw new Error('Akses ditolak untuk menghapus MoU.');
-  }
-  const rows = await getSheetRows(spreadsheetId, 'MoU Kerja Sama', accessToken);
-  const indices = rows
-    .map((r, i) => (String(r[0] ?? '').trim() === id ? i : -1))
-    .filter((i) => i >= 0);
-  if (indices.length === 0) throw new Error(`MoU ${id} tidak ditemukan.`);
-  await deleteSheetDataRows(
-    spreadsheetId,
-    'MoU Kerja Sama',
-    indices,
-    accessToken
-  );
 }

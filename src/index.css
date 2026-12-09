@@ -9,7 +9,7 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #eef2f6;
+    background-color: #eef4f0;
     color: #0f172a;
   }
 
@@ -30,7 +30,7 @@
 
   body {
     background: #ffffff !important;
-    color: #17324d !important;
+    color: #064e2b !important;
   }
 
   .no-print {

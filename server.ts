@@ -22,11 +22,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SQS Administration System listening on http://localhost:${PORT}`);
+    console.log(`Administrasi RMC listening on http://localhost:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start SQS server:', err);
+  console.error('Failed to start Administrasi RMC server:', err);
   process.exit(1);
 });

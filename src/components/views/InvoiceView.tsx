@@ -56,7 +56,9 @@ export function InvoiceView({
   onConfirm,
 }: InvoiceViewProps) {
   const canEdit =
-    data.user.role === 'Admin Utama' || data.user.role === 'Finance';
+    data.user.role === 'Management' ||
+    data.user.role === 'Sekretaris' ||
+    data.user.role === 'Bendahara';
 
   const [showBuilder, setShowBuilder] = useState(false);
   const [search, setSearch] = useState('');
@@ -392,7 +394,7 @@ export function InvoiceView({
               <button
                 type="button"
                 onClick={() => openShareModal(actionInvObj)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#17324d] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#00823b] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
               >
                 <Send className="h-3.5 w-3.5" />
                 {actionInvObj.due === 0
@@ -422,8 +424,8 @@ export function InvoiceView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari invoice, QTN, atau mitra..."
-              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#17324d] focus:outline-none"
+              placeholder="Cari invoice, QTN, atau klien..."
+              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#009846] focus:outline-none"
             />
           </div>
 
@@ -459,7 +461,7 @@ export function InvoiceView({
               setInitialPaidInput(0);
               setShowBuilder(!showBuilder);
             }}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {showBuilder ? (
               <>
@@ -580,7 +582,7 @@ export function InvoiceView({
                             onClick={() =>
                               setDueDate(addDaysToYmd(date, preset.days))
                             }
-                            className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-[#17324d] hover:text-[#17324d] cursor-pointer"
+                            className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-[#009846] hover:text-[#064e2b] cursor-pointer"
                           >
                             {preset.label}
                           </button>
@@ -684,7 +686,7 @@ export function InvoiceView({
                         <div className="text-[11px] text-slate-500">
                           Sisa yang Ditagihkan
                         </div>
-                        <div className="text-lg font-bold font-mono text-[#17324d]">
+                        <div className="text-lg font-bold font-mono text-[#064e2b]">
                           {formatRupiah(Math.max(0, activeQtn.total - computedInitialPaid))}
                         </div>
                         <div
@@ -706,7 +708,7 @@ export function InvoiceView({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-[#17324d] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1e4266] disabled:opacity-60 cursor-pointer"
+                  className="rounded-lg bg-[#00823b] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting
                     ? 'Menerbitkan...'
@@ -794,7 +796,7 @@ export function InvoiceView({
                 ) : (
                   <>
                     <span className="text-slate-500">Sisa Tagihan:</span>{' '}
-                    <span className="font-mono font-bold text-[#17324d]">
+                    <span className="font-mono font-bold text-[#064e2b]">
                       {formatRupiah(shareInv.due)}
                     </span>
                   </>
@@ -843,7 +845,7 @@ export function InvoiceView({
               <button
                 type="button"
                 onClick={() => void handleCopyShareMessage(shareInv)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
               >
                 {copiedShare ? (
                   <>
@@ -887,7 +889,7 @@ export function InvoiceView({
                 Nomor:{' '}
                 <span className="font-mono font-semibold">{editingInv.no}</span>
               </div>
-              <div>Mitra: {editingInv.company}</div>
+              <div>Klien: {editingInv.company}</div>
               <div>
                 Total Tagihan:{' '}
                 <span className="font-mono font-semibold">
@@ -956,7 +958,7 @@ export function InvoiceView({
                               )
                             )
                           }
-                          className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-[#17324d] hover:text-[#17324d] cursor-pointer"
+                          className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-[#009846] hover:text-[#064e2b] cursor-pointer"
                         >
                           {preset.label}
                         </button>
@@ -1052,7 +1054,7 @@ export function InvoiceView({
                       setEditPaidMode('nominal');
                       setEditPaidInput(editingInv.total);
                     }}
-                    className="text-[#17324d] font-semibold hover:underline cursor-pointer"
+                    className="text-[#064e2b] font-semibold hover:underline cursor-pointer"
                   >
                     Lunasi Penuh
                   </button>
@@ -1070,7 +1072,7 @@ export function InvoiceView({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] disabled:opacity-60 cursor-pointer"
+                  className="rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
@@ -1152,7 +1154,7 @@ export function InvoiceView({
                         <button
                           type="button"
                           onClick={() => openShareModal(inv)}
-                          className="inline-flex items-center gap-1 rounded-md bg-[#17324d] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 rounded-md bg-[#00823b] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
                         >
                           <Send className="h-3.5 w-3.5" />
                           {inv.paid > 0 && inv.due > 0 ? 'Kirim Sisa' : 'Kirim'}
@@ -1160,7 +1162,7 @@ export function InvoiceView({
                         <button
                           type="button"
                           onClick={() => handleOpenPdf(inv.no)}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#17324d] hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#064e2b] hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                         >
                           <FileText className="h-3.5 w-3.5" />
                           PDF

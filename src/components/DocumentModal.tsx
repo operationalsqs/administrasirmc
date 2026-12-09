@@ -7,10 +7,10 @@ import {
   formatRupiah,
 } from '../lib/format.ts';
 import {
-  SQS_COMPANY,
+  RMC_COMPANY,
   type DocumentArchiveEntry,
 } from '../types/sqs.ts';
-import {DirectorSignature, SqsLogo} from './BrandMark.tsx';
+import {DirectorSignature, RmcLogo} from './BrandMark.tsx';
 
 interface DocumentModalProps {
   entry: DocumentArchiveEntry;
@@ -97,7 +97,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#064e2b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#00823b] transition-colors cursor-pointer whitespace-nowrap"
             >
               <Printer className="h-4 w-4" />
               Cetak / Simpan PDF
@@ -114,19 +114,19 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
         </div>
 
         {/* Printable A4 Sheet */}
-        <div className="p-8 sm:p-12 text-[#26384d] text-[13px] leading-relaxed bg-white">
+        <div className="p-8 sm:p-12 text-[#1e3528] text-[13px] leading-relaxed bg-white">
           {/* Letterhead */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b-4 border-[#c59a45]">
-            <SqsLogo className="h-14 sm:h-16 w-auto max-w-[240px] shrink-0" />
-            <div className="sm:text-right">
-              <div className="text-lg font-bold text-[#17324d] tracking-tight font-display">
-                {SQS_COMPANY.COMPANY}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b-4 border-[#009846]">
+            <RmcLogo className="h-14 sm:h-16 w-auto max-w-[260px] shrink-0" />
+            <div className="sm:text-right max-w-sm">
+              <div className="text-lg font-bold text-[#064e2b] tracking-tight font-display">
+                {RMC_COMPANY.COMPANY}
               </div>
               <div className="text-xs text-slate-600 mt-1">
-                {SQS_COMPANY.ADDRESS}
+                {RMC_COMPANY.ADDRESS}
               </div>
               <div className="text-xs text-slate-600">
-                {SQS_COMPANY.EMAIL} | {SQS_COMPANY.PHONE}
+                {RMC_COMPANY.EMAIL} | {RMC_COMPANY.PHONE}
               </div>
             </div>
           </div>
@@ -155,7 +155,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
                 )
               )}
             </div>
-            <div className="text-right text-[#17324d] text-3xl font-bold tracking-tight font-display">
+            <div className="text-right text-[#064e2b] text-3xl font-bold tracking-tight font-display">
               {isInv ? (isPaidOff ? 'INVOICE' : 'INVOICE / TAGIHAN') : 'QUOTATION'}
             </div>
           </div>
@@ -207,23 +207,23 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           {/* Line Items Table */}
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="bg-[#17324d] text-white">
-                <th className="border border-[#17324d] px-3 py-2.5 text-center w-10">
+              <tr className="bg-[#064e2b] text-white">
+                <th className="border border-[#064e2b] px-3 py-2.5 text-center w-10">
                   No
                 </th>
-                <th className="border border-[#17324d] px-3 py-2.5 text-left">
+                <th className="border border-[#064e2b] px-3 py-2.5 text-left">
                   Deskripsi
                 </th>
-                <th className="border border-[#17324d] px-3 py-2.5 text-center w-14">
+                <th className="border border-[#064e2b] px-3 py-2.5 text-center w-14">
                   Qty
                 </th>
-                <th className="border border-[#17324d] px-3 py-2.5 text-right w-32">
+                <th className="border border-[#064e2b] px-3 py-2.5 text-right w-32">
                   Harga Satuan
                 </th>
-                <th className="border border-[#17324d] px-3 py-2.5 text-right w-32">
+                <th className="border border-[#064e2b] px-3 py-2.5 text-right w-32">
                   Diskon
                 </th>
-                <th className="border border-[#17324d] px-3 py-2.5 text-right w-32">
+                <th className="border border-[#064e2b] px-3 py-2.5 text-right w-32">
                   Jumlah
                 </th>
               </tr>
@@ -287,10 +287,10 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
                   </td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 px-2 border-b-2 border-[#c59a45] text-sm font-bold text-[#17324d]">
+                  <td className="py-2.5 px-2 border-b-2 border-[#009846] text-sm font-bold text-[#064e2b]">
                     {isInv ? 'Total Tagihan' : 'Total'}
                   </td>
-                  <td className="py-2.5 px-2 border-b-2 border-[#c59a45] text-right font-mono text-sm font-bold text-[#17324d]">
+                  <td className="py-2.5 px-2 border-b-2 border-[#009846] text-right font-mono text-sm font-bold text-[#064e2b]">
                     {formatRupiah(doc.total)}
                   </td>
                 </tr>
@@ -325,10 +325,10 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
                         </td>
                       </tr>
                       <tr className="bg-slate-50">
-                        <td className="py-2.5 px-2 border-b border-slate-300 text-base font-bold text-[#17324d]">
+                        <td className="py-2.5 px-2 border-b border-slate-300 text-base font-bold text-[#064e2b]">
                           Sisa Tagihan
                         </td>
-                        <td className="py-2.5 px-2 border-b border-slate-300 text-right font-mono text-base font-bold text-[#17324d]">
+                        <td className="py-2.5 px-2 border-b border-slate-300 text-right font-mono text-base font-bold text-[#064e2b]">
                           {formatRupiah(dueAmount)}
                         </td>
                       </tr>
@@ -352,31 +352,31 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
                     {formatRupiah(paidAmount)}
                   </span>{' '}
                   telah diterima penuh oleh{' '}
-                  <span className="font-semibold">{SQS_COMPANY.COMPANY}</span>.
+                  <span className="font-semibold">{RMC_COMPANY.COMPANY}</span>.
                   Terima kasih atas kepercayaan dan kerja sama Anda.
                 </div>
               </div>
             ) : (
-              <div className="mt-6 rounded-lg border border-[#c59a45]/60 bg-amber-50/40 px-4 py-3 text-xs space-y-1">
-                <div className="font-bold text-[#17324d]">
+              <div className="mt-6 rounded-lg border border-[#009846]/45 bg-emerald-50/45 px-4 py-3 text-xs space-y-1">
+                <div className="font-bold text-[#064e2b]">
                   Informasi Pembayaran (Transfer Bank)
                 </div>
                 <div className="text-slate-800">
                   Transfer ke{' '}
-                  <span className="font-mono font-bold text-[#17324d]">
-                    {SQS_COMPANY.BANK_ACCOUNT}
+                  <span className="font-mono font-bold text-[#064e2b]">
+                    {RMC_COMPANY.BANK_ACCOUNT}
                   </span>{' '}
-                  <span className="font-semibold">({SQS_COMPANY.BANK_NAME})</span>{' '}
+                  <span className="font-semibold">({RMC_COMPANY.BANK_NAME})</span>{' '}
                   a.n.{' '}
-                  <span className="font-semibold">{SQS_COMPANY.BANK_HOLDER}</span>
+                  <span className="font-semibold">{RMC_COMPANY.BANK_HOLDER}</span>
                 </div>
                 <div className="text-slate-600">
                   Mohon selesaikan pembayaran sebelum{' '}
                   <span className="font-semibold text-slate-800">
                     {formatDateIndo(doc.dueDate)}
                   </span>{' '}
-                  dan konfirmasi bukti transfer ke {SQS_COMPANY.PHONE} /{' '}
-                  {SQS_COMPANY.EMAIL}.
+                  dan konfirmasi bukti transfer ke {RMC_COMPANY.PHONE} /{' '}
+                  {RMC_COMPANY.EMAIL}.
                 </div>
               </div>
             )
@@ -393,22 +393,21 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           <div className="mt-10 flex justify-end">
             <div className="w-72 text-center text-xs">
               <div>Hormat kami,</div>
-              <div className="font-bold text-[#17324d] mt-0.5">
-                {SQS_COMPANY.COMPANY}
+              <div className="font-bold text-[#064e2b] mt-0.5">
+                {RMC_COMPANY.COMPANY}
               </div>
               <div className="flex justify-center my-2">
                 <DirectorSignature className="h-20 w-auto max-w-[230px]" />
               </div>
-              <div className="font-bold underline text-[#17324d]">
-                {SQS_COMPANY.DIRECTOR}
+              <div className="font-bold underline text-[#064e2b]">
+                {RMC_COMPANY.DIRECTOR}
               </div>
-              <div className="text-slate-600">{SQS_COMPANY.DIRECTOR_TITLE}</div>
             </div>
           </div>
 
           {/* Footer */}
-          <div className="mt-8 pt-3 border-t border-[#c59a45] text-center text-[11px] text-slate-500">
-            Dokumen diterbitkan melalui SQS Administration System.
+          <div className="mt-8 pt-3 border-t border-[#009846] text-center text-[11px] text-slate-500">
+            Dokumen diterbitkan melalui sistem {RMC_COMPANY.COMPANY}.
           </div>
         </div>
       </div>

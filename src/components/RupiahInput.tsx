@@ -80,7 +80,7 @@ export function RupiahInput({
 
   return (
     <div
-      className={`flex items-center rounded-lg border border-slate-300 bg-white focus-within:border-[#17324d] transition-colors ${
+      className={`flex items-center rounded-lg border border-slate-300 bg-white focus-within:border-[#009846] transition-colors ${
         disabled ? 'bg-slate-50 opacity-70' : ''
       } ${className}`}
     >

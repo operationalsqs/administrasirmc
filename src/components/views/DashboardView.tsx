@@ -10,18 +10,16 @@ import {
 } from 'lucide-react';
 import {formatDateIndo, formatRupiah, todayYmd} from '../../lib/format.ts';
 import type {AppDataPayload, DocumentArchiveEntry} from '../../types/sqs.ts';
-import {SqsLogo} from '../BrandMark.tsx';
+import {RmcLogo} from '../BrandMark.tsx';
 import {PaymentStatusLabel} from '../StatusText.tsx';
 
 export type NavTab =
   | 'dashboard'
   | 'quotations'
   | 'invoices'
-  | 'mou'
   | 'finance'
   | 'database'
   | 'archive'
-  | 'timeline'
   | 'users';
 
 interface DashboardViewProps {
@@ -77,7 +75,7 @@ function CircularProgress({percent}: {percent: number}) {
   const c = 2 * Math.PI * r;
   const offset = c - (safe / 100) * c;
   const strokeColor =
-    safe >= 100 ? '#16a34a' : safe > 0 ? '#c59a45' : '#cbd5e1';
+    safe >= 100 ? '#009846' : safe > 0 ? '#d97706' : '#cbd5e1';
 
   return (
     <div className="inline-flex items-center gap-2 shrink-0">
@@ -139,7 +137,6 @@ export function DashboardView({
   });
   const [selectedCalYmd, setSelectedCalYmd] = useState<string>(today);
 
-  // Build chart bars from real transactions & documents
   const chartSeries = useMemo(() => {
     if (chartMode === 'ringkas') {
       const items = [
@@ -153,7 +150,6 @@ export function DashboardView({
       return items;
     }
 
-    // Last 6 months net cashflow / activity from transactions & invoices
     const [nowY, nowM] = today.split('-').map(Number);
     const months: Array<{ym: string; label: string; value: number}> = [];
     for (let i = 5; i >= 0; i--) {
@@ -174,7 +170,6 @@ export function DashboardView({
         target.value += trx.amount;
       }
     }
-    // Also incorporate invoice billed value when transaction entries haven't been logged for a month
     for (const inv of invoices) {
       const ym = inv.date.slice(0, 7);
       const target = monthMap.get(ym);
@@ -292,13 +287,13 @@ export function DashboardView({
         {/* Top Row: 3 Summary Cards */}
         <div>
           <div className="flex items-center justify-between mb-3.5">
-            <h2 className="text-base font-bold text-[#17324d] font-display">
+            <h2 className="text-base font-bold text-[#064e2b] font-display">
               Ringkasan Operasional
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('archive')}
-              className="text-xs font-medium text-slate-500 hover:text-[#17324d] hover:underline cursor-pointer whitespace-nowrap"
+              className="text-xs font-medium text-slate-500 hover:text-[#064e2b] hover:underline cursor-pointer whitespace-nowrap"
             >
               Lihat Semua Arsip
             </button>
@@ -308,10 +303,10 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('quotations')}
-              className="text-left rounded-2xl border border-slate-200/90 bg-white p-5 transition-colors hover:border-[#c59a45] cursor-pointer"
+              className="text-left rounded-2xl border border-slate-200/90 bg-white p-5 transition-colors hover:border-[#009846] cursor-pointer"
             >
               <div className="flex items-start gap-3">
-                <div className="h-10 w-10 rounded-xl bg-[#eef2f6] text-[#17324d] flex items-center justify-center shrink-0">
+                <div className="h-10 w-10 rounded-xl bg-emerald-50 text-[#064e2b] flex items-center justify-center shrink-0">
                   <FileSpreadsheet className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
@@ -332,7 +327,7 @@ export function DashboardView({
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-500">Siap Ditagih</div>
-                  <div className="mt-0.5 text-xs font-bold text-[#9a7223] tabular-nums">
+                  <div className="mt-0.5 text-xs font-bold text-[#00823b] tabular-nums">
                     {unbilledQuotations.length} dokumen
                   </div>
                 </div>
@@ -342,10 +337,10 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('invoices')}
-              className="text-left rounded-2xl border border-slate-200/90 bg-white p-5 transition-colors hover:border-[#c59a45] cursor-pointer"
+              className="text-left rounded-2xl border border-slate-200/90 bg-white p-5 transition-colors hover:border-[#009846] cursor-pointer"
             >
               <div className="flex items-start gap-3">
-                <div className="h-10 w-10 rounded-xl bg-[#fdf6e7] text-[#9a7223] flex items-center justify-center shrink-0">
+                <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
                   <Receipt className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
@@ -376,10 +371,10 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('finance')}
-              className="text-left rounded-2xl border border-slate-200/90 bg-white p-5 transition-colors hover:border-[#c59a45] cursor-pointer"
+              className="text-left rounded-2xl border border-slate-200/90 bg-white p-5 transition-colors hover:border-[#009846] cursor-pointer"
             >
               <div className="flex items-start gap-3">
-                <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <div className="h-10 w-10 rounded-xl bg-emerald-50 text-[#00823b] flex items-center justify-center shrink-0">
                   <Wallet className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
@@ -387,7 +382,7 @@ export function DashboardView({
                     Saldo Kas
                   </div>
                   <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                    {data.mitra.length} mitra · {data.services.length} layanan
+                    {data.mitra.length} klien · {data.services.length} layanan
                   </div>
                 </div>
               </div>
@@ -396,7 +391,7 @@ export function DashboardView({
                   <div className="text-[11px] text-slate-500">Saldo Bersih</div>
                   <div
                     className={`mt-0.5 text-xs font-bold font-mono tabular-nums truncate ${
-                      stats.balance >= 0 ? 'text-[#17324d]' : 'text-red-700'
+                      stats.balance >= 0 ? 'text-[#064e2b]' : 'text-red-700'
                     }`}
                   >
                     {formatRupiah(stats.balance)}
@@ -404,7 +399,7 @@ export function DashboardView({
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-500">Pemasukan</div>
-                  <div className="mt-0.5 text-xs font-bold text-emerald-700 font-mono tabular-nums truncate">
+                  <div className="mt-0.5 text-xs font-bold text-[#00823b] font-mono tabular-nums truncate">
                     {formatRupiah(stats.income)}
                   </div>
                 </div>
@@ -415,20 +410,19 @@ export function DashboardView({
 
         {/* Middle Row: Bar Activity Chart & Quotation Queue */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Activity Chart Card */}
           <section className="lg:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-[#17324d] font-display">
+                <h2 className="text-base font-bold text-[#064e2b] font-display">
                   Aktivitas Keuangan
                 </h2>
                 <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
-                  <span className="inline-flex items-center justify-center h-5 w-5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+                  <span className="inline-flex items-center justify-center h-5 w-5 rounded bg-emerald-50 text-[#00823b] font-semibold">
                     <ArrowUpRight className="h-3.5 w-3.5" />
                   </span>
                   <span>
                     Kas Masuk{' '}
-                    <strong className="text-emerald-700 font-mono tabular-nums">
+                    <strong className="text-[#00823b] font-mono tabular-nums">
                       {formatRupiah(stats.income)}
                     </strong>
                     <span aria-hidden="true"> · </span>
@@ -488,7 +482,7 @@ export function DashboardView({
                     className="group relative flex flex-col items-center justify-end h-full cursor-pointer focus:outline-none"
                   >
                     {isFocused && (
-                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-10 rounded-lg bg-[#17324d] px-2.5 py-1 text-[10px] font-mono font-semibold text-white whitespace-nowrap shadow-md">
+                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-10 rounded-lg bg-[#064e2b] px-2.5 py-1 text-[10px] font-mono font-semibold text-white whitespace-nowrap shadow-md">
                         {formatCompactRp(bar.value)}
                       </div>
                     )}
@@ -497,15 +491,15 @@ export function DashboardView({
                         style={{height: `${pct}%`}}
                         className={`w-3.5 sm:w-4 rounded-full transition-colors ${
                           isFocused
-                            ? 'bg-[#c59a45]'
-                            : 'bg-[#17324d] group-hover:bg-[#24496e]'
+                            ? 'bg-[#009846]'
+                            : 'bg-[#064e2b] group-hover:bg-[#00823b]'
                         }`}
                       />
                     </div>
                     <span
                       className={`mt-2.5 text-[11px] font-medium whitespace-nowrap ${
                         isFocused
-                          ? 'text-[#17324d] font-bold'
+                          ? 'text-[#064e2b] font-bold'
                           : 'text-slate-500'
                       }`}
                     >
@@ -517,16 +511,15 @@ export function DashboardView({
             </div>
           </section>
 
-          {/* Queue Card (Siap Ditagih) */}
           <section className="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-[#17324d] font-display">
+              <h2 className="text-base font-bold text-[#064e2b] font-display">
                 Siap Ditagih
               </h2>
               <button
                 type="button"
                 onClick={() => onNavigate('quotations')}
-                className="text-xs font-medium text-[#17324d] hover:underline cursor-pointer whitespace-nowrap"
+                className="text-xs font-medium text-[#064e2b] hover:underline cursor-pointer whitespace-nowrap"
               >
                 Semua QTN
               </button>
@@ -546,9 +539,9 @@ export function DashboardView({
                   .map((q, idx) => {
                     const billed = invoicedQtnNos.has(q.no);
                     const iconTints = [
-                      'bg-[#eef2f6] text-[#17324d]',
-                      'bg-[#fdf6e7] text-[#9a7223]',
-                      'bg-emerald-50 text-emerald-700',
+                      'bg-emerald-50 text-[#064e2b]',
+                      'bg-emerald-100/70 text-[#00823b]',
+                      'bg-teal-50 text-teal-800',
                       'bg-slate-100 text-slate-700',
                     ];
                     return (
@@ -591,7 +584,7 @@ export function DashboardView({
         {/* Bottom Row: Tagihan Berjalan with Payment Progress Rings */}
         <section className="rounded-2xl border border-slate-200/90 bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h2 className="text-base font-bold text-[#17324d] font-display">
+            <h2 className="text-base font-bold text-[#064e2b] font-display">
               Tagihan Berjalan
             </h2>
 
@@ -624,7 +617,7 @@ export function DashboardView({
                 type="button"
                 onClick={() => onNavigate('invoices')}
                 title="Buat Invoice Tagihan"
-                className="h-7 w-7 rounded-full bg-[#c59a45] text-[#11263c] flex items-center justify-center hover:bg-[#b58b39] cursor-pointer shrink-0"
+                className="h-7 w-7 rounded-full bg-[#00823b] text-white flex items-center justify-center hover:bg-[#009846] cursor-pointer shrink-0"
               >
                 <Plus className="h-4 w-4" />
               </button>
@@ -652,7 +645,7 @@ export function DashboardView({
                     className="w-full py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 rounded-xl px-2 -mx-2 transition-colors text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="h-10 w-10 rounded-xl bg-[#17324d]/8 text-[#17324d] flex items-center justify-center shrink-0 font-bold text-xs font-display">
+                      <div className="h-10 w-10 rounded-xl bg-emerald-50 text-[#064e2b] flex items-center justify-center shrink-0 font-bold text-xs font-display">
                         {inv.company.slice(0, 2).toUpperCase()}
                       </div>
                       <div className="min-w-0">
@@ -675,7 +668,7 @@ export function DashboardView({
                         <div
                           className={`text-xs font-bold tabular-nums ${
                             inv.due === 0
-                              ? 'text-emerald-700 font-display tracking-wide'
+                              ? 'text-[#00823b] font-display tracking-wide'
                               : 'text-slate-900 font-mono'
                           }`}
                         >
@@ -694,10 +687,10 @@ export function DashboardView({
 
       {/* Right Rail */}
       <div className="xl:col-span-4 space-y-6">
-        {/* Executive Navy & Gold Action Card */}
-        <section className="rounded-2xl bg-[#17324d] text-white p-6 relative overflow-hidden">
+        {/* RMC Forest & Emerald Action Card */}
+        <section className="rounded-2xl bg-[#072617] text-white p-6 relative overflow-hidden">
           <svg
-            className="absolute -right-6 -bottom-6 h-40 w-40 text-[#c59a45]/15 pointer-events-none"
+            className="absolute -right-6 -bottom-6 h-40 w-40 text-[#009846]/20 pointer-events-none"
             viewBox="0 0 160 160"
             fill="none"
             aria-hidden="true"
@@ -707,25 +700,27 @@ export function DashboardView({
           </svg>
 
           <div className="relative z-10">
-            <SqsLogo className="h-7 w-auto" />
+            <div className="inline-flex items-center rounded-lg bg-white/95 px-2.5 py-1">
+              <RmcLogo className="h-6 w-auto" />
+            </div>
             <h2 className="mt-4 text-lg font-bold font-display leading-snug text-white">
               Terbitkan Dokumen Cepat
             </h2>
-            <p className="mt-1.5 text-xs text-slate-300 leading-relaxed max-w-[26ch]">
-              Buat penawaran baru dan ubah langsung menjadi Invoice Tagihan BSI.
+            <p className="mt-1.5 text-xs text-emerald-100/80 leading-relaxed max-w-[26ch]">
+              Buat penawaran baru dan ubah langsung menjadi Invoice Tagihan SeaBank.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => onNavigate('quotations')}
-                className="rounded-xl bg-[#c59a45] px-4 py-2 text-xs font-bold text-[#11263c] hover:bg-[#d4aa55] transition-colors cursor-pointer whitespace-nowrap"
+                className="rounded-xl bg-[#00823b] px-4 py-2 text-xs font-bold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap"
               >
                 + Buat Quotation
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('invoices')}
-                className="rounded-xl border border-white/20 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+                className="rounded-xl border border-white/25 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
               >
                 Buat Tagihan
               </button>
@@ -789,11 +784,11 @@ export function DashboardView({
                   onClick={() => setSelectedCalYmd(cell.ymd)}
                   className={`h-8 w-8 mx-auto rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                     isToday
-                      ? 'bg-[#c59a45] text-[#11263c] font-bold'
+                      ? 'bg-[#00823b] text-white font-bold'
                       : isSelected
-                        ? 'bg-[#17324d] text-white font-semibold'
+                        ? 'bg-[#064e2b] text-white font-semibold'
                         : hasDue
-                          ? 'ring-1 ring-[#17324d] text-[#17324d] font-semibold hover:bg-slate-100'
+                          ? 'ring-1 ring-[#009846] text-[#064e2b] font-semibold hover:bg-emerald-50'
                           : cell.inMonth
                             ? 'text-slate-700 hover:bg-slate-100'
                             : 'text-slate-300 hover:bg-slate-50'
@@ -807,7 +802,7 @@ export function DashboardView({
 
           {selectedCalInvoices.length > 0 && (
             <div className="mt-4 pt-3 border-t border-slate-100 space-y-1.5">
-              <div className="text-[11px] font-semibold text-[#17324d]">
+              <div className="text-[11px] font-semibold text-[#064e2b]">
                 Jatuh Tempo {formatDateIndo(selectedCalYmd)}:
               </div>
               {selectedCalInvoices.map((inv) => (
@@ -815,7 +810,7 @@ export function DashboardView({
                   key={inv.no}
                   type="button"
                   onClick={() => openInvoiceDoc(inv.no)}
-                  className="w-full flex items-center justify-between text-[11px] text-slate-700 hover:text-[#17324d] cursor-pointer"
+                  className="w-full flex items-center justify-between text-[11px] text-slate-700 hover:text-[#064e2b] cursor-pointer"
                 >
                   <span className="truncate">
                     {inv.no} · {inv.company}
@@ -832,14 +827,14 @@ export function DashboardView({
         {/* Jatuh Tempo Terdekat */}
         <section className="rounded-2xl border border-slate-200/90 bg-white p-5">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-[#17324d] font-display">
+            <h2 className="text-base font-bold text-[#064e2b] font-display">
               Jatuh Tempo Tagihan
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('invoices')}
               title="Kelola Tagihan"
-              className="h-7 w-7 rounded-full bg-[#c59a45] text-[#11263c] flex items-center justify-center hover:bg-[#b58b39] cursor-pointer shrink-0"
+              className="h-7 w-7 rounded-full bg-[#00823b] text-white flex items-center justify-center hover:bg-[#009846] cursor-pointer shrink-0"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -856,10 +851,10 @@ export function DashboardView({
                   key={inv.no}
                   type="button"
                   onClick={() => openInvoiceDoc(inv.no)}
-                  className="w-full flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-3 hover:border-[#c59a45]/60 transition-colors text-left cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-3 hover:border-[#009846]/50 transition-colors text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="h-9 w-9 rounded-xl bg-white border border-slate-200/80 text-[#17324d] flex items-center justify-center shrink-0">
+                    <div className="h-9 w-9 rounded-xl bg-white border border-slate-200/80 text-[#064e2b] flex items-center justify-center shrink-0">
                       <Receipt className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">

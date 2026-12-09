@@ -38,8 +38,8 @@ export function ArchiveView({data, onOpenArchiveDoc}: ArchiveViewProps) {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nomor dokumen atau mitra..."
-              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#17324d] focus:outline-none"
+              placeholder="Cari nomor dokumen atau klien..."
+              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#009846] focus:outline-none"
             />
           </div>
 
@@ -82,7 +82,7 @@ export function ArchiveView({data, onOpenArchiveDoc}: ArchiveViewProps) {
                   <th className="px-4 py-3 font-medium">Jenis</th>
                   <th className="px-4 py-3 font-medium">Nomor Dokumen</th>
                   <th className="px-4 py-3 font-medium">Versi</th>
-                  <th className="px-4 py-3 font-medium">Nama Mitra</th>
+                  <th className="px-4 py-3 font-medium">Nama Klien</th>
                   <th className="px-4 py-3 font-medium text-right">Nilai</th>
                   <th className="px-4 py-3 font-medium">Dibuat Oleh</th>
                   <th className="px-4 py-3 font-medium text-right">Dokumen</th>
@@ -94,7 +94,7 @@ export function ArchiveView({data, onOpenArchiveDoc}: ArchiveViewProps) {
                     <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">
                       {entry.date}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-[#17324d]">
+                    <td className="px-4 py-3 font-semibold text-[#064e2b]">
                       {entry.type}
                     </td>
                     <td className="px-4 py-3 font-mono text-slate-900 whitespace-nowrap">
@@ -116,7 +116,7 @@ export function ArchiveView({data, onOpenArchiveDoc}: ArchiveViewProps) {
                       <button
                         type="button"
                         onClick={() => onOpenArchiveDoc(entry)}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#17324d] hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#064e2b] hover:bg-emerald-50 cursor-pointer whitespace-nowrap"
                       >
                         <FileText className="h-3.5 w-3.5" />
                         Buka / Cetak PDF

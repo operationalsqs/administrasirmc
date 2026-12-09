@@ -1,23 +1,31 @@
-export type Role = 'Admin Utama' | 'Direktur' | 'Finance';
+export type Role = 'Management' | 'Ketua Divisi' | 'Sekretaris' | 'Bendahara';
 export type UserStatus = 'Aktif' | 'Nonaktif';
 export type DiscountType = 'nominal' | 'persen';
 export type PaymentStatus = 'Lunas' | 'Dibayar Sebagian' | 'Belum Dibayar';
 export type TransactionType = 'Pemasukan' | 'Pengeluaran';
 
-export const ROLES: Role[] = ['Admin Utama', 'Direktur', 'Finance'];
+export const ROLES: Role[] = [
+  'Management',
+  'Ketua Divisi',
+  'Sekretaris',
+  'Bendahara',
+];
 
-export const SQS_COMPANY = {
-  COMPANY: 'PT SAUDAGAR SUKSES TRAVELINDO',
-  ADDRESS: 'Ruko Ruby Commercial, Summarecon Bekasi, Blok TC 09, Bekasi',
-  EMAIL: 'saudagarqs@gmail.com',
-  PHONE: '0877 4164 6848',
-  DIRECTOR: 'ROHENDI RAHIM',
-  DIRECTOR_TITLE: 'DIREKTUR UTAMA',
-  BANK_NAME: 'BSI',
-  BANK_ACCOUNT: '5151055558',
-  BANK_HOLDER: 'PT Saudagar Sukses Travelindo',
+export const RMC_COMPANY = {
+  COMPANY: 'Administrasi RMC',
+  ORG_FULL: 'Roblox Muslim Community',
+  ADDRESS:
+    'Jl. Flamboyan 4 No. 8 Blok AA4, Pamulang Barat, Kec. Pamulang, Kota Tangerang Selatan, Banten 15416',
+  EMAIL: 'robloxmuslimcommunity@gmail.com',
+  PHONE: '085286131106',
+  DIRECTOR: 'Muhammad Alfi Maulana',
+  BANK_NAME: 'SeaBank',
+  BANK_ACCOUNT: '901099280624',
+  BANK_HOLDER: 'Akbar Hasan Ibrahim',
   TIMEZONE: 'Asia/Jakarta',
 } as const;
+
+export const SQS_COMPANY = RMC_COMPANY;
 
 export interface SessionUser {
   userId: string;
@@ -33,12 +41,7 @@ export interface UserSummary {
   name: string;
 }
 
-export type CooperationStatus =
-  | 'Prospek'
-  | 'Negosiasi'
-  | 'Aktif'
-  | 'MoU Ditandatangani'
-  | 'Nonaktif';
+export type CooperationStatus = 'Prospek' | 'Negosiasi' | 'Aktif' | 'Nonaktif';
 
 export interface Mitra {
   id: string;
@@ -153,75 +156,6 @@ export interface DocumentArchiveEntry {
   snapshot: ArchivedDocumentSnapshot;
 }
 
-export type ClientProgressStatus = 'Belum Mulai' | 'Berjalan' | 'Selesai';
-
-export interface ClientProgressStep {
-  id: string;
-  clientName: string;
-  order: number;
-  title: string;
-  status: ClientProgressStatus;
-  targetDate: string;
-  completedDate: string;
-  pic: string;
-  notes: string;
-}
-
-export type MouPackageType =
-  | 'Program Reguler'
-  | 'Program Profesional'
-  | 'Program Priority'
-  | 'Custom';
-
-export type MouStatus =
-  | 'Draft'
-  | 'Menunggu TTD'
-  | 'Aktif (Signed)'
-  | 'Selesai';
-
-export interface MouPaymentStage {
-  label: string;
-  amount: number;
-  dueInfo: string;
-}
-
-export interface MouInvestmentItem {
-  description: string;
-  amount: number;
-}
-
-export interface MouRecord {
-  id: string;
-  no: string;
-  date: string;
-  clientName: string;
-  legalName: string;
-  licenseNo: string;
-  address: string;
-  directorName: string;
-  pic: string;
-  email: string;
-  phone: string;
-  packageName: MouPackageType;
-  investmentAmount: number;
-  investmentBreakdown: MouInvestmentItem[];
-  scope: string[];
-  sharedTargets: string;
-  paymentStages: MouPaymentStage[];
-  invoiceNo: string;
-  cityDomicile: string;
-  startDate: string;
-  endDate: string;
-  nextEvalDate: string;
-  evaluationNotes: string;
-  status: MouStatus;
-  signedFileName: string;
-  signedFileUrl: string;
-  signedUploadedAt: string;
-  includeFirstPartySign: boolean;
-  createdBy: string;
-}
-
 export interface DashboardStats {
   quotationCount: number;
   invoiceCount: number;
@@ -242,7 +176,5 @@ export interface AppDataPayload {
   invoices: InvoiceSummary[];
   transactions: TransactionRecord[];
   archive: DocumentArchiveEntry[];
-  clientProgress: ClientProgressStep[];
-  mous: MouRecord[];
   stats: DashboardStats;
 }

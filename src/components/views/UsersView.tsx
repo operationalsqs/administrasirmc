@@ -34,7 +34,7 @@ export function UsersView({
 
   const [userId, setUserId] = useState('');
   const [name, setName] = useState('');
-  const [role, setRole] = useState<Role>('Finance');
+  const [role, setRole] = useState<Role>('Sekretaris');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -154,15 +154,15 @@ export function UsersView({
             Pengelolaan Akun &amp; Hak Akses
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Khusus Admin Utama. Tambahkan akun Direktur atau Finance langsung ke
-            tab Users di Google Sheets.
+            Khusus Management. Tambahkan akun Ketua Divisi, Sekretaris, atau
+            Bendahara langsung ke tab Users di Google Sheets.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowForm(!showForm)}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
         >
           {showForm ? (
             <>
@@ -251,7 +251,7 @@ export function UsersView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-lg bg-[#17324d] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] disabled:opacity-60 cursor-pointer"
+                className="rounded-lg bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Buat Akun'}
               </button>
@@ -292,7 +292,7 @@ export function UsersView({
                         )}
                       </td>
                       <td className="px-4 py-3 text-slate-800">{u.name}</td>
-                      <td className="px-4 py-3 font-medium text-[#17324d]">
+                      <td className="px-4 py-3 font-medium text-[#064e2b]">
                         {u.role}
                       </td>
                       <td className="px-4 py-3">

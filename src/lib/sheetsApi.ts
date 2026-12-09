@@ -117,46 +117,13 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Oleh',
     'Catatan',
   ],
-  'Timeline Client': [
-    'ID Step',
-    'Nama Client',
-    'Urutan',
-    'Judul Progres',
-    'Status',
-    'Tanggal Target',
-    'Tanggal Selesai',
-    'PIC',
-    'Catatan',
-  ],
-  'MoU Kerja Sama': [
-    'ID MoU',
-    'No MoU',
-    'Tanggal MoU',
-    'Nama Perusahaan Travel',
-    'Nama Badan Hukum',
-    'Izin PPIU/PIHK',
-    'Alamat Kantor',
-    'Nama Direktur',
-    'PIC',
-    'Email',
-    'Telepon',
-    'Paket Program',
-    'Nilai Investasi',
-    'Rincian JSON',
-    'Tanggal Mulai',
-    'Berlaku Sampai',
-    'Jadwal Evaluasi',
-    'Status MoU',
-    'File TTD',
-    'Dibuat Oleh',
-  ],
 };
 
 const DEFAULT_SERVICES_ROWS: Array<Array<string | number>> = [
-  ['SQS-PQT', 'Investasi Program SQS', '1 Pack', 15000000, 'Paket utama'],
-  ['ADD-PS', 'Public Speaking', 'Per hari', 7500000, 'Add-on'],
-  ['ADD-TOS', 'Training Offline System', 'Per hari', 5000000, 'Add-on'],
-  ['ADD-LW', 'Leadership Workshop', 'Per hari', 15000000, 'Add-on'],
+  ['RMC-PKT', 'Paket Program RMC', '1 Pack', 5000000, 'Paket utama'],
+  ['RMC-EVT', 'Event & Sponsorship RMC', 'Per event', 3000000, 'Program acara'],
+  ['RMC-MED', 'Publikasi & Media Partner', 'Per paket', 1500000, 'Media'],
+  ['RMC-KLS', 'Kelas & Workshop Komunitas', 'Per sesi', 2000000, 'Edukasi'],
 ];
 
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -232,7 +199,7 @@ export async function getSpreadsheetMeta(
 
 export async function createSqsSpreadsheet(
   accessToken: string,
-  title = 'SQS Management System - PT Saudagar Sukses Travelindo'
+  title = 'Administrasi RMC - Roblox Muslim Community'
 ): Promise<SpreadsheetMetadata> {
   const sheetNames = Object.keys(SQS_TABLES);
   const created = await sheetsFetch<SpreadsheetMetadata>(
@@ -348,7 +315,7 @@ export async function setupSqsSchemaAndSeed(
             },
             cell: {
               userEnteredFormat: {
-                backgroundColor: {red: 0.09, green: 0.196, blue: 0.302},
+                backgroundColor: {red: 0.024, green: 0.306, blue: 0.169},
                 textFormat: {
                   foregroundColor: {red: 1, green: 1, blue: 1},
                   bold: true,

@@ -1,32 +1,34 @@
 import {useState} from 'react';
 
-export const SQS_LOGO_URL = '/assets/aistudio/SQS-logo-transparent_f2f1502e.png';
-export const SQS_SIGNATURE_URL =
-  '/assets/aistudio/Gold_SQS_Signature_Logo_ff6b8dc4.png';
+export const RMC_LOGO_URL = '/assets/aistudio/Logo_Baru_RMC_dbc3102d.png';
+export const RMC_SIGNATURE_URL =
+  '/assets/aistudio/Tanda_tangan_Alfi-PNG_23702339.png';
 
-export function SqsLogo({className = 'h-10 w-auto'}: {className?: string}) {
+export function RmcLogo({className = 'h-10 w-auto'}: {className?: string}) {
   const [imgFailed, setImgFailed] = useState(false);
 
   if (imgFailed) {
     return (
       <span
-        className={`inline-flex items-center font-bold tracking-wider text-[#c59a45] font-display ${className}`}
+        className={`inline-flex items-center font-bold tracking-wider text-[#009846] font-display ${className}`}
       >
-        SQS
+        RMC
       </span>
     );
   }
 
   return (
     <img
-      src={SQS_LOGO_URL}
-      alt="SQS - Saudagar Quantum System"
+      src={RMC_LOGO_URL}
+      alt="Administrasi RMC — Roblox Muslim Community"
       referrerPolicy="no-referrer"
       onError={() => setImgFailed(true)}
       className={`object-contain select-none ${className}`}
     />
   );
 }
+
+export const SqsLogo = RmcLogo;
 
 export function DirectorSignature({
   className = 'h-20 w-auto max-w-[230px]',
@@ -37,16 +39,16 @@ export function DirectorSignature({
 
   if (imgFailed) {
     return (
-      <span className="inline-flex h-16 items-center text-xs font-semibold italic text-[#17324d]">
-        TTD Direktur Utama
+      <span className="inline-flex h-16 items-center text-xs font-semibold italic text-[#064e2b]">
+        TTD Muhammad Alfi Maulana
       </span>
     );
   }
 
   return (
     <img
-      src={SQS_SIGNATURE_URL}
-      alt="Tanda Tangan Direktur Utama - PT Saudagar Sukses Travelindo"
+      src={RMC_SIGNATURE_URL}
+      alt="Tanda Tangan Muhammad Alfi Maulana - Administrasi RMC"
       referrerPolicy="no-referrer"
       onError={() => setImgFailed(true)}
       className={`object-contain select-none ${className}`}

@@ -35,7 +35,7 @@ export function ConfirmDialog({
               className={`h-5 w-5 shrink-0 ${
                 request.variant === 'danger'
                   ? 'text-red-600'
-                  : 'text-[#c59a45]'
+                  : 'text-[#009846]'
               }`}
             />
             <h3 className="text-base font-bold text-slate-900 font-display">
@@ -72,7 +72,7 @@ export function ConfirmDialog({
             className={`rounded-lg px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-60 ${
               request.variant === 'danger'
                 ? 'bg-red-700 hover:bg-red-800'
-                : 'bg-[#17324d] hover:bg-[#1e4266]'
+                : 'bg-[#064e2b] hover:bg-[#00823b]'
             }`}
           >
             {busy

@@ -1,4 +1,4 @@
-import {SQS_COMPANY, type DiscountType} from '../types/sqs.ts';
+import {RMC_COMPANY as SQS_COMPANY, type DiscountType} from '../types/sqs.ts';
 
 export function formatRupiah(value: number | string | undefined | null): string {
   const num = Number(value ?? 0);

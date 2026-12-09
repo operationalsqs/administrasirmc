@@ -4,10 +4,8 @@ import {
   Archive,
   ArrowUpRight,
   Database,
-  FileSignature,
   FileSpreadsheet,
   LayoutDashboard,
-  ListChecks,
   LogOut,
   Menu,
   Receipt,
@@ -18,12 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import {AuthScreen} from './components/AuthScreen.tsx';
-import {SqsLogo} from './components/BrandMark.tsx';
+import {RmcLogo} from './components/BrandMark.tsx';
 import {ConfirmDialog, type ConfirmRequest} from './components/ConfirmDialog.tsx';
 import {DocumentModal} from './components/DocumentModal.tsx';
-import {MouDocumentModal} from './components/MouDocumentModal.tsx';
 import {ArchiveView} from './components/views/ArchiveView.tsx';
-import {ClientTimelineView} from './components/views/ClientTimelineView.tsx';
 import {
   DashboardView,
   type NavTab,
@@ -31,7 +27,6 @@ import {
 import {DatabaseView} from './components/views/DatabaseView.tsx';
 import {FinanceView} from './components/views/FinanceView.tsx';
 import {InvoiceView} from './components/views/InvoiceView.tsx';
-import {MouView} from './components/views/MouView.tsx';
 import {QuotationView} from './components/views/QuotationView.tsx';
 import {UsersView} from './components/views/UsersView.tsx';
 import {
@@ -45,10 +40,9 @@ import {
 } from './lib/sheetsApi.ts';
 import {fetchSqsAppData, getSqsAuthStatus} from './lib/sheetsService.ts';
 import {
-  SQS_COMPANY,
+  RMC_COMPANY,
   type AppDataPayload,
   type DocumentArchiveEntry,
-  type MouRecord,
   type SessionUser,
 } from './types/sqs.ts';
 
@@ -63,16 +57,14 @@ const NAV_ITEMS: NavItem[] = [
   {id: 'dashboard', label: 'Ringkasan', icon: LayoutDashboard},
   {id: 'quotations', label: 'Quotation', icon: FileSpreadsheet},
   {id: 'invoices', label: 'Invoice / Tagihan', icon: Receipt},
-  {id: 'mou', label: 'MoU Kerja Sama', icon: FileSignature},
   {id: 'finance', label: 'Keuangan', icon: Wallet},
-  {id: 'database', label: 'Database', icon: Database},
+  {id: 'database', label: 'Database Klien', icon: Database},
   {id: 'archive', label: 'Arsip Dokumen', icon: Archive},
-  {id: 'timeline', label: 'Timeline Client', icon: ListChecks, adminOnly: true},
   {id: 'users', label: 'Manajemen Akun', icon: Users, adminOnly: true},
 ];
 
-const SHEET_ID_KEY = 'sqs_spreadsheet_id';
-const SHEET_TITLE_KEY = 'sqs_spreadsheet_title';
+const SHEET_ID_KEY = 'rmc_spreadsheet_id';
+const SHEET_TITLE_KEY = 'rmc_spreadsheet_title';
 
 export default function App() {
   const [googleUser, setGoogleUser] = useState<FirebaseUser | null>(null);
@@ -110,7 +102,6 @@ export default function App() {
   const [previewDoc, setPreviewDoc] = useState<DocumentArchiveEntry | null>(
     null
   );
-  const [previewMou, setPreviewMou] = useState<MouRecord | null>(null);
 
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -121,7 +112,7 @@ export default function App() {
 
     const results: Array<{
       key: string;
-      kind: 'INVOICE' | 'QUOTATION' | 'MITRA';
+      kind: 'INVOICE' | 'QUOTATION' | 'KLIEN';
       title: string;
       subtitle: string;
       onSelect: () => void;
@@ -191,10 +182,10 @@ export default function App() {
         m.pic.toLowerCase().includes(q)
       ) {
         results.push({
-          key: `mtr-${m.id}`,
-          kind: 'MITRA',
+          key: `kln-${m.id}`,
+          kind: 'KLIEN',
           title: m.name,
-          subtitle: `Mitra · PIC ${m.pic || '-'}`,
+          subtitle: `Klien · PIC ${m.pic || '-'}`,
           onSelect: () => {
             setGlobalSearch('');
             setActiveTab('database');
@@ -350,7 +341,7 @@ export default function App() {
     setAppData(null);
   }
 
-  function handleSqsLogout() {
+  function handleRmcLogout() {
     setSessionUser(null);
     setAppData(null);
     setActiveTab('dashboard');
@@ -392,13 +383,13 @@ export default function App() {
   }
 
   const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.adminOnly || sessionUser.role === 'Admin Utama'
+    (item) => !item.adminOnly || sessionUser.role === 'Management'
   );
   const currentNav = visibleNav.find((n) => n.id === activeTab) ?? visibleNav[0];
 
   return (
-    <div className="min-h-screen bg-[#eef2f6] lg:p-4 flex">
-      <div className="flex-1 flex min-w-0 bg-[#f8f9fb] lg:rounded-[28px] lg:border lg:border-slate-200/90 lg:shadow-[0_14px_44px_rgba(15,35,56,0.06)] overflow-hidden">
+    <div className="min-h-screen bg-[#ebf2ed] lg:p-4 flex">
+      <div className="flex-1 flex min-w-0 bg-[#f7faf8] lg:rounded-[28px] lg:border lg:border-emerald-950/10 lg:shadow-[0_14px_44px_rgba(6,78,43,0.07)] overflow-hidden">
         <ConfirmDialog
           request={confirmReq}
           busy={confirmBusy}
@@ -409,10 +400,6 @@ export default function App() {
           <DocumentModal entry={previewDoc} onClose={() => setPreviewDoc(null)} />
         )}
 
-        {previewMou && (
-          <MouDocumentModal mou={previewMou} onClose={() => setPreviewMou(null)} />
-        )}
-
         {mobileMenuOpen && (
           <div
             className="fixed inset-0 z-30 bg-slate-900/50 lg:hidden no-print"
@@ -421,18 +408,18 @@ export default function App() {
         )}
 
         <aside
-          className={`no-print fixed lg:static inset-y-0 left-0 z-40 w-[256px] shrink-0 bg-[#13293f] text-white flex flex-col lg:my-3 lg:ml-3 lg:rounded-2xl transition-transform duration-200 ${
+          className={`no-print fixed lg:static inset-y-0 left-0 z-40 w-[256px] shrink-0 bg-[#072617] text-white flex flex-col lg:my-3 lg:ml-3 lg:rounded-2xl transition-transform duration-200 ${
             mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
           }`}
         >
-          <div className="px-6 py-6 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <SqsLogo className="h-10 w-auto max-w-[165px]" />
+          <div className="px-5 py-5 flex items-center justify-between gap-3">
+            <div className="min-w-0 rounded-xl bg-white/95 px-3 py-1.5 shadow-xs">
+              <RmcLogo className="h-8 w-auto max-w-[160px]" />
             </div>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden text-slate-300 hover:text-white cursor-pointer"
+              className="lg:hidden text-emerald-200 hover:text-white cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -453,13 +440,13 @@ export default function App() {
                   }}
                   className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs transition-colors cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'bg-[#c59a45] text-[#11263c] font-bold shadow-xs'
-                      : 'text-slate-300 font-medium hover:bg-white/8 hover:text-white'
+                      ? 'bg-[#00823b] text-white font-bold shadow-xs'
+                      : 'text-emerald-100/80 font-medium hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      active ? 'text-[#11263c]' : 'text-slate-400'
+                      active ? 'text-white' : 'text-emerald-300/75'
                     }`}
                   />
                   {item.label}
@@ -473,30 +460,30 @@ export default function App() {
               href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`}
               target="_blank"
               rel="noreferrer"
-              className="block rounded-2xl bg-gradient-to-br from-[#c59a45] to-[#d9b263] p-4 text-[#11263c] hover:brightness-105 transition-all"
+              className="block rounded-2xl bg-gradient-to-br from-[#00823b] to-[#009846] p-4 text-white hover:brightness-105 transition-all"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold opacity-80">
+                  <div className="text-[11px] font-semibold text-emerald-100">
                     Google Sheets
                   </div>
                   <div className="mt-0.5 text-xs font-bold truncate">
-                    {spreadsheetTitle || 'Database SQS'}
+                    {spreadsheetTitle || 'Database RMC'}
                   </div>
                 </div>
-                <span className="h-8 w-8 rounded-full bg-white text-[#11263c] flex items-center justify-center shrink-0 shadow-xs">
+                <span className="h-8 w-8 rounded-full bg-white text-[#064e2b] flex items-center justify-center shrink-0 shadow-xs">
                   <ArrowUpRight className="h-4 w-4" />
                 </span>
               </div>
-              <div className="mt-2.5 text-[11px] font-medium opacity-85">
+              <div className="mt-2.5 text-[11px] font-medium text-emerald-50">
                 Buka spreadsheet aktif
               </div>
             </a>
 
             <button
               type="button"
-              onClick={handleSqsLogout}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-3 py-2.5 text-xs font-medium text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+              onClick={handleRmcLogout}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-3 py-2.5 text-xs font-medium text-emerald-100 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" />
               Keluar Akun
@@ -516,13 +503,13 @@ export default function App() {
                 <Menu className="h-4 w-4" />
               </button>
               <div className="min-w-0">
-                <h1 className="text-xl font-bold text-[#17324d] font-display truncate">
+                <h1 className="text-xl font-bold text-[#064e2b] font-display truncate">
                   {activeTab === 'dashboard'
                     ? `Selamat datang, ${sessionUser.name}`
                     : currentNav.label}
                 </h1>
                 <div className="text-xs text-slate-500 truncate">
-                  {SQS_COMPANY.COMPANY} · {sessionUser.role}
+                  {RMC_COMPANY.COMPANY} · {sessionUser.role}
                 </div>
               </div>
             </div>
@@ -534,8 +521,8 @@ export default function App() {
                   type="text"
                   value={globalSearch}
                   onChange={(e) => setGlobalSearch(e.target.value)}
-                  placeholder="Cari quotation, invoice, mitra..."
-                  className="pl-9 pr-4 py-2 rounded-full border border-slate-200/90 bg-white text-xs text-slate-900 w-60 focus:border-[#c59a45] focus:outline-none"
+                  placeholder="Cari quotation, invoice, klien..."
+                  className="pl-9 pr-4 py-2 rounded-full border border-slate-200/90 bg-white text-xs text-slate-900 w-60 focus:border-[#009846] focus:outline-none"
                 />
                 {quickSearchResults.length > 0 && (
                   <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white shadow-xl z-50 overflow-hidden divide-y divide-slate-100">
@@ -544,7 +531,7 @@ export default function App() {
                         key={item.key}
                         type="button"
                         onClick={item.onSelect}
-                        className="w-full px-4 py-2.5 text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                        className="w-full px-4 py-2.5 text-left hover:bg-emerald-50/50 transition-colors cursor-pointer"
                       >
                         <div className="text-xs font-semibold text-slate-900 truncate">
                           {item.title}
@@ -561,7 +548,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void refreshData()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-[#c59a45] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-[#009846] cursor-pointer whitespace-nowrap"
                 title="Sinkronkan ulang data dari Google Sheets"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
@@ -569,7 +556,7 @@ export default function App() {
               </button>
 
               <div
-                className="hidden sm:flex h-9 w-9 rounded-full bg-[#17324d] text-[#f4e7c6] font-bold font-display items-center justify-center shrink-0"
+                className="hidden sm:flex h-9 w-9 rounded-full bg-[#064e2b] text-emerald-100 font-bold font-display items-center justify-center shrink-0"
                 title={`${sessionUser.name} (${sessionUser.role})`}
               >
                 {sessionUser.name
@@ -603,85 +590,63 @@ export default function App() {
                     onOpenArchiveDoc={setPreviewDoc}
                   />
                 )}
-              {activeTab === 'quotations' && (
-                <QuotationView
-                  data={appData}
-                  accessToken={accessToken}
-                  spreadsheetId={spreadsheetId}
-                  onRefresh={refreshData}
-                  onOpenArchiveDoc={setPreviewDoc}
-                  onGoToDatabase={() => setActiveTab('database')}
-                  onCreateInvoice={handleCreateInvoiceFromQuotation}
-                  onConfirm={handleConfirmRequest}
-                />
-              )}
-              {activeTab === 'invoices' && (
-                <InvoiceView
-                  data={appData}
-                  accessToken={accessToken}
-                  spreadsheetId={spreadsheetId}
-                  preselectedQtnNo={preselectedQtnNo}
-                  onClearPreselectedQtn={() => setPreselectedQtnNo(null)}
-                  onRefresh={refreshData}
-                  onOpenArchiveDoc={setPreviewDoc}
-                  onConfirm={handleConfirmRequest}
-                />
-              )}
-              {activeTab === 'mou' && (
-                <MouView
-                  data={appData}
-                  accessToken={accessToken}
-                  spreadsheetId={spreadsheetId}
-                  onRefresh={refreshData}
-                  onOpenMouDoc={setPreviewMou}
-                  onConfirm={handleConfirmRequest}
-                />
-              )}
-              {activeTab === 'finance' && (
-                <FinanceView
-                  data={appData}
-                  accessToken={accessToken}
-                  spreadsheetId={spreadsheetId}
-                  onRefresh={refreshData}
-                  onConfirm={handleConfirmRequest}
-                />
-              )}
-              {activeTab === 'database' && (
-                <DatabaseView
-                  data={appData}
-                  accessToken={accessToken}
-                  spreadsheetId={spreadsheetId}
-                  onRefresh={refreshData}
-                  onConfirm={handleConfirmRequest}
-                />
-              )}
-              {activeTab === 'archive' && (
-                <ArchiveView
-                  data={appData}
-                  onOpenArchiveDoc={setPreviewDoc}
-                />
-              )}
-              {activeTab === 'timeline' &&
-                sessionUser.role === 'Admin Utama' && (
-                  <ClientTimelineView
+                {activeTab === 'quotations' && (
+                  <QuotationView
                     data={appData}
                     accessToken={accessToken}
                     spreadsheetId={spreadsheetId}
                     onRefresh={refreshData}
                     onOpenArchiveDoc={setPreviewDoc}
-                    onOpenMouDoc={setPreviewMou}
+                    onGoToDatabase={() => setActiveTab('database')}
+                    onCreateInvoice={handleCreateInvoiceFromQuotation}
                     onConfirm={handleConfirmRequest}
                   />
                 )}
-              {activeTab === 'users' &&
-                sessionUser.role === 'Admin Utama' && (
-                  <UsersView
+                {activeTab === 'invoices' && (
+                  <InvoiceView
+                    data={appData}
                     accessToken={accessToken}
                     spreadsheetId={spreadsheetId}
-                    currentUser={sessionUser}
+                    preselectedQtnNo={preselectedQtnNo}
+                    onClearPreselectedQtn={() => setPreselectedQtnNo(null)}
+                    onRefresh={refreshData}
+                    onOpenArchiveDoc={setPreviewDoc}
                     onConfirm={handleConfirmRequest}
                   />
                 )}
+                {activeTab === 'finance' && (
+                  <FinanceView
+                    data={appData}
+                    accessToken={accessToken}
+                    spreadsheetId={spreadsheetId}
+                    onRefresh={refreshData}
+                    onConfirm={handleConfirmRequest}
+                  />
+                )}
+                {activeTab === 'database' && (
+                  <DatabaseView
+                    data={appData}
+                    accessToken={accessToken}
+                    spreadsheetId={spreadsheetId}
+                    onRefresh={refreshData}
+                    onConfirm={handleConfirmRequest}
+                  />
+                )}
+                {activeTab === 'archive' && (
+                  <ArchiveView
+                    data={appData}
+                    onOpenArchiveDoc={setPreviewDoc}
+                  />
+                )}
+                {activeTab === 'users' &&
+                  sessionUser.role === 'Management' && (
+                    <UsersView
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      currentUser={sessionUser}
+                      onConfirm={handleConfirmRequest}
+                    />
+                  )}
               </>
             )}
           </main>

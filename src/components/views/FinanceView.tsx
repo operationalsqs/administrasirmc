@@ -30,7 +30,7 @@ export function FinanceView({
   onConfirm,
 }: FinanceViewProps) {
   const canRecord =
-    data.user.role === 'Admin Utama' || data.user.role === 'Finance';
+    data.user.role === 'Management' || data.user.role === 'Bendahara';
 
   const [showForm, setShowForm] = useState(false);
   const [editingTrxId, setEditingTrxId] = useState<string | null>(null);
@@ -242,7 +242,7 @@ export function FinanceView({
           <div className="text-xs font-medium text-slate-500">Saldo Bersih</div>
           <div
             className={`mt-1.5 text-xl font-bold font-mono ${
-              data.stats.balance >= 0 ? 'text-[#17324d]' : 'text-red-700'
+              data.stats.balance >= 0 ? 'text-[#064e2b]' : 'text-red-700'
             }`}
           >
             {formatRupiah(data.stats.balance)}
@@ -258,8 +258,8 @@ export function FinanceView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari ID, keterangan, mitra..."
-              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#17324d] focus:outline-none"
+              placeholder="Cari ID, keterangan, klien..."
+              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#009846] focus:outline-none"
             />
           </div>
 
@@ -285,7 +285,7 @@ export function FinanceView({
           <button
             type="button"
             onClick={() => (showForm ? closeForm() : openNewForm())}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {showForm ? (
               <>
@@ -388,14 +388,14 @@ export function FinanceView({
                 required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Contoh: Pelunasan INV/SQS/001/2026 atau Biaya Akomodasi"
+                placeholder="Contoh: Pelunasan INV/RMC/001/2026 atau Biaya Acara"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Mitra / Pihak Terkait
+                Klien / Pihak Terkait
               </label>
               <input
                 type="text"
@@ -450,7 +450,7 @@ export function FinanceView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-lg bg-[#17324d] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] disabled:opacity-60 cursor-pointer"
+                className="rounded-lg bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
               >
                 {submitting
                   ? 'Menyimpan...'
@@ -487,7 +487,7 @@ export function FinanceView({
                   <th className="px-4 py-3 font-medium">Jenis</th>
                   <th className="px-4 py-3 font-medium">Kategori</th>
                   <th className="px-4 py-3 font-medium">Keterangan</th>
-                  <th className="px-4 py-3 font-medium">Mitra</th>
+                  <th className="px-4 py-3 font-medium">Klien / Pihak</th>
                   <th className="px-4 py-3 font-medium">Metode / Ref</th>
                   <th className="px-4 py-3 font-medium text-right">Nominal</th>
                   {canRecord && (

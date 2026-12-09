@@ -52,7 +52,9 @@ export function QuotationView({
   onConfirm,
 }: QuotationViewProps) {
   const canCreate =
-    data.user.role === 'Admin Utama' || data.user.role === 'Finance';
+    data.user.role === 'Management' ||
+    data.user.role === 'Sekretaris' ||
+    data.user.role === 'Bendahara';
 
   const [showBuilder, setShowBuilder] = useState(false);
   const [search, setSearch] = useState('');
@@ -179,7 +181,7 @@ export function QuotationView({
     if (!chosenPartnerId) {
       setFeedback({
         type: 'error',
-        text: 'Pilih mitra terlebih dahulu. Jika belum ada mitra, tambahkan di menu Database.',
+        text: 'Pilih klien terlebih dahulu. Jika belum ada klien, tambahkan di menu Database Klien.',
       });
       return;
     }
@@ -290,7 +292,7 @@ export function QuotationView({
             <button
               type="button"
               onClick={() => onCreateInvoice(feedback.createdQtnNo!)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#17324d] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#00823b] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap shrink-0"
             >
               <Receipt className="h-3.5 w-3.5" />
               Buat Invoice Tagihan
@@ -307,8 +309,8 @@ export function QuotationView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nomor, mitra, atau PIC..."
-              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#17324d] focus:outline-none"
+              placeholder="Cari nomor, klien, atau PIC..."
+              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#009846] focus:outline-none"
             />
           </div>
 
@@ -336,7 +338,7 @@ export function QuotationView({
           <button
             type="button"
             onClick={() => (showBuilder ? setShowBuilder(false) : openNewBuilder())}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {showBuilder ? (
               <>
@@ -361,7 +363,7 @@ export function QuotationView({
                 Buat Quotation Baru
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Nomor dokumen (QTN/SQS/xxx/Tahun) dibuat otomatis saat disimpan
+                Nomor dokumen (QTN/RMC/xxx/Tahun) dibuat otomatis saat disimpan
                 ke Google Sheets dan langsung dapat dijadikan Invoice Tagihan.
               </p>
             </div>
@@ -370,15 +372,15 @@ export function QuotationView({
           {data.mitra.length === 0 ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                Database Mitra masih kosong. Tambahkan minimal satu perusahaan
-                mitra sebelum menerbitkan Quotation.
+                Database Klien masih kosong. Tambahkan minimal satu klien
+                sebelum menerbitkan Quotation.
               </div>
               <button
                 type="button"
                 onClick={onGoToDatabase}
-                className="rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap"
+                className="rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
               >
-                Tambah Mitra di Database
+                Tambah Klien di Database
               </button>
             </div>
           ) : (
@@ -386,15 +388,15 @@ export function QuotationView({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Mitra / Perusahaan
+                    Klien / Instansi
                   </label>
                   <select
                     required
                     value={partnerId}
                     onChange={(e) => setPartnerId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#17324d] focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#009846] focus:outline-none"
                   >
-                    <option value="">-- Pilih Mitra --</option>
+                    <option value="">-- Pilih Klien --</option>
                     {data.mitra.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name} ({m.pic || m.id})
@@ -412,7 +414,7 @@ export function QuotationView({
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#17324d] focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
 
@@ -425,7 +427,7 @@ export function QuotationView({
                     required
                     value={validUntil}
                     onChange={(e) => setValidUntil(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#17324d] focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#009846] focus:outline-none"
                   />
                 </div>
               </div>
@@ -438,7 +440,7 @@ export function QuotationView({
                   <button
                     type="button"
                     onClick={addLine}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#17324d] hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#064e2b] hover:underline cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Tambah Baris
@@ -649,7 +651,7 @@ export function QuotationView({
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Syarat pembayaran, jadwal pelaksanaan, atau keterangan tambahan..."
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#17324d] focus:outline-none"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#009846] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -668,17 +670,17 @@ export function QuotationView({
                     </span>
                   </div>
                   <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">
-                    <span className="text-sm font-bold text-[#17324d]">
+                    <span className="text-sm font-bold text-[#064e2b]">
                       Total Akhir
                     </span>
-                    <span className="text-xl font-bold font-mono text-[#17324d]">
+                    <span className="text-xl font-bold font-mono text-[#064e2b]">
                       {formatRupiah(totals.total)}
                     </span>
                   </div>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full mt-2 rounded-lg bg-[#17324d] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1e4266] disabled:opacity-60 transition-colors cursor-pointer"
+                    className="w-full mt-2 rounded-lg bg-[#00823b] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     {submitting
                       ? 'Menyimpan ke Google Sheets...'
@@ -755,7 +757,7 @@ export function QuotationView({
                             <button
                               type="button"
                               onClick={() => onCreateInvoice(q.no)}
-                              className="inline-flex items-center gap-1 rounded-md bg-[#17324d] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1 rounded-md bg-[#00823b] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
                             >
                               <Receipt className="h-3.5 w-3.5" />
                               Buat Tagihan
@@ -764,7 +766,7 @@ export function QuotationView({
                           <button
                             type="button"
                             onClick={() => handleOpenPdf(q.no)}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#17324d] hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#064e2b] hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                           >
                             <FileText className="h-3.5 w-3.5" />
                             PDF

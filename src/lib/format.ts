@@ -136,9 +136,30 @@ export function buildInvoiceShareMessage(params: {
   return lines.join('\n');
 }
 
+export const DEFAULT_QUOTATION_TC = `TERMS & CONDITIONS
+Ketentuan Pembayaran dan Pelaksanaan Pekerjaan
+
+1. Down Payment (DP)
+Pembayaran uang muka sebesar 65% dari total nilai penawaran wajib dibayarkan paling lambat 14 (empat belas) hari kalender sejak tanggal invoice diterbitkan.
+2. Pelunasan Pembayaran
+Sisa pembayaran sebesar 35% wajib dilunasi paling lambat 14 (empat belas) hari kalender sebelum tanggal berakhirnya event.
+3. Pelaksanaan Pekerjaan
+Proses pengerjaan proyek akan dimulai setelah pembayaran DP diterima dan dikonfirmasi oleh pihak RMC.
+4. Perubahan Pekerjaan
+Setiap perubahan atau penambahan ruang lingkup pekerjaan di luar kesepakatan awal akan dibahas dan disepakati bersama, termasuk penyesuaian biaya dan waktu pengerjaan apabila diperlukan.
+5. Koordinasi dan Persetujuan
+Pihak client wajib memberikan informasi, materi, serta persetujuan yang diperlukan agar proses pengerjaan dapat berjalan sesuai timeline yang telah disepakati.
+6. Maintenance dan Technical Support
+Dukungan teknis dan pemeliharaan dilaksanakan sesuai ruang lingkup serta periode layanan yang tercantum dalam penawaran.
+7. Ketentuan Pajak
+Ketentuan perpajakan atas transaksi ini akan mengikuti peraturan perpajakan yang berlaku. Mekanisme pemotongan dan penyerahan bukti potong pajak akan disepakati sesuai status perpajakan para pihak.
+8. Persetujuan Penawaran
+Dengan menyetujui quotation ini, kedua belah pihak dianggap telah memahami dan menyetujui seluruh ruang lingkup pekerjaan, ketentuan pembayaran, serta ketentuan pelaksanaan yang tercantum di dalamnya.`;
+
 export interface DocumentNoteEntry {
   kind: 'heading' | 'point' | 'text';
   marker?: string;
+  title?: string;
   text: string;
 }
 
@@ -194,6 +215,19 @@ export function parseDocumentNotes(raw: string | undefined | null): DocumentNote
         kind: 'heading',
         text: line,
       });
+      continue;
+    }
+
+    const prev = entries[entries.length - 1];
+    if (
+      prev &&
+      prev.kind === 'point' &&
+      !prev.title &&
+      prev.text.length <= 70 &&
+      !/[.!?]$/.test(prev.text)
+    ) {
+      prev.title = prev.text;
+      prev.text = line;
       continue;
     }
 

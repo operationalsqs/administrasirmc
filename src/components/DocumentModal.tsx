@@ -454,10 +454,17 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
                       </div>
                     ) : item.kind === 'point' ? (
                       <div key={idx} className="flex items-start gap-2.5">
-                        <span className="font-semibold text-slate-500 shrink-0 min-w-[18px]">
+                        <span className="font-semibold text-slate-600 shrink-0 min-w-[20px]">
                           {item.marker}
                         </span>
-                        <span>{item.text}</span>
+                        <div>
+                          {item.title && (
+                            <div className="font-semibold text-slate-700">
+                              {item.title}
+                            </div>
+                          )}
+                          <div>{item.text}</div>
+                        </div>
                       </div>
                     ) : (
                       <div key={idx}>{item.text}</div>

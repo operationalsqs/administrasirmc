@@ -3,6 +3,7 @@ import {FileText, Plus, Receipt, Search, Trash2, X} from 'lucide-react';
 import {
   addDaysYmd,
   calcDiscount,
+  DEFAULT_QUOTATION_TC,
   formatDateIndo,
   formatRupiah,
   todayYmd,
@@ -92,7 +93,7 @@ export function QuotationView({
   const [taxRate, setTaxRate] = useState(0);
   const [taxMode, setTaxMode] = useState<TaxMode>('add');
   const [taxLabel, setTaxLabel] = useState('');
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(DEFAULT_QUOTATION_TC);
   const [lines, setLines] = useState<DraftLine[]>(() => {
     const firstSvc = data.services[0];
     return [
@@ -159,6 +160,9 @@ export function QuotationView({
     setFeedback(null);
     if (!partnerId && data.mitra[0]) {
       setPartnerId(data.mitra[0].id);
+    }
+    if (!notes.trim()) {
+      setNotes(DEFAULT_QUOTATION_TC);
     }
     setQuotationNo(suggestNextQuotationNo(data.quotations, date));
     setShowBuilder(true);
@@ -302,7 +306,7 @@ export function QuotationView({
           );
           await onRefresh();
           setShowBuilder(false);
-          setNotes('');
+          setNotes(DEFAULT_QUOTATION_TC);
           setDocDiscountValue(0);
           setTaxPreset('none');
           setTaxRate(0);
@@ -864,15 +868,37 @@ export function QuotationView({
                   )}
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                      Catatan Quotation
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label className="block text-xs font-medium text-slate-300">
+                        Catatan Quotation (Terms &amp; Conditions Otomatis)
+                      </label>
+                      <div className="flex items-center gap-2.5 text-[11px]">
+                        {notes !== DEFAULT_QUOTATION_TC && (
+                          <button
+                            type="button"
+                            onClick={() => setNotes(DEFAULT_QUOTATION_TC)}
+                            className="text-emerald-300 hover:underline cursor-pointer"
+                          >
+                            Isi T&amp;C Default
+                          </button>
+                        )}
+                        {notes && (
+                          <button
+                            type="button"
+                            onClick={() => setNotes('')}
+                            className="text-slate-400 hover:text-rose-300 cursor-pointer"
+                          >
+                            Kosongkan
+                          </button>
+                        )}
+                      </div>
+                    </div>
                     <textarea
-                      rows={3}
+                      rows={6}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Syarat pembayaran, jadwal pelaksanaan, atau keterangan tambahan..."
-                      className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                      className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none leading-relaxed"
                     />
                   </div>
                 </div>

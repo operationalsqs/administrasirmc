@@ -73,11 +73,11 @@ export function RmcStamp({className = ''}: {className?: string}) {
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none select-none inline-flex items-center justify-center rounded-full border-2 border-[#00823b]/60 p-1 -rotate-12 opacity-45 mix-blend-multiply ${className}`}
+      className={`pointer-events-none select-none inline-flex items-center justify-center rounded-full border-2 border-[#00823b]/60 p-[3px] -rotate-12 opacity-45 mix-blend-multiply ${className}`}
     >
-      <div className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-[#00823b]/45 p-2.5 bg-[#009846]/[0.03]">
+      <div className="flex h-14 w-14 items-center justify-center rounded-full border border-dashed border-[#00823b]/45 p-2 bg-[#009846]/[0.03]">
         {imgFailed ? (
-          <span className="text-xs font-extrabold tracking-widest text-[#00823b]">
+          <span className="text-[11px] font-extrabold tracking-widest text-[#00823b]">
             RMC
           </span>
         ) : (

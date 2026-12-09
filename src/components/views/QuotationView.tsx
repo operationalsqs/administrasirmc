@@ -250,11 +250,18 @@ export function QuotationView({
           setNotes('');
           setDocDiscountValue(0);
           setQuotationNo('');
-          setFeedback({
-            type: 'success',
-            text: `Quotation ${res.no} berhasil disimpan (${formatRupiah(res.total)}) dan siap dijadikan Invoice Tagihan.`,
-            createdQtnNo: res.no,
-          });
+          if (customNo && res.no !== customNo) {
+            setFeedback({
+              type: 'error',
+              text: `Quotation tersimpan sebagai ${res.no} (bukan ${customNo}) karena kode Apps Script (Code.gs) di Google Sheet masih versi lama. Salin ulang Code.gs di Manajemen Akun lalu Deploy dengan memilih "Versi baru".`,
+            });
+          } else {
+            setFeedback({
+              type: 'success',
+              text: `Quotation ${res.no} berhasil disimpan (${formatRupiah(res.total)}) dan siap dijadikan Invoice Tagihan.`,
+              createdQtnNo: res.no,
+            });
+          }
         } catch (err) {
           setFeedback({
             type: 'error',

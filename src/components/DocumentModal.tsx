@@ -118,10 +118,10 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
         </div>
 
         {/* Printable A4 Sheet - Page 1 */}
-        <div className="p-8 sm:p-12 print:p-0 text-[#1e3528] text-[13px] leading-relaxed bg-white">
+        <div className="p-6 sm:p-10 print:p-0 text-[#1e3528] text-[13px] print:text-[12px] leading-relaxed print:leading-snug bg-white">
           {/* Letterhead */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b-4 border-[#009846]">
-            <RmcLogo className="h-14 sm:h-16 w-auto max-w-[260px] shrink-0" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 print:pb-3 border-b-4 border-[#009846]">
+            <RmcLogo className="h-14 sm:h-16 print:h-12 w-auto max-w-[260px] shrink-0" />
             <div className="sm:text-right max-w-sm">
               <div className="text-lg font-bold text-[#064e2b] tracking-tight font-display">
                 {RMC_COMPANY.COMPANY}
@@ -136,7 +136,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           </div>
 
           {/* Document Title & Invoice Billing Status */}
-          <div className="my-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="my-5 print:my-3 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
               {isInv && (
                 isPaidOff ? (
@@ -159,13 +159,13 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
                 )
               )}
             </div>
-            <div className="text-right text-[#064e2b] text-3xl font-bold tracking-tight font-display">
+            <div className="text-right text-[#064e2b] text-2xl sm:text-3xl print:text-2xl font-bold tracking-tight font-display">
               {isInv ? (isPaidOff ? 'INVOICE' : 'INVOICE / TAGIHAN') : 'QUOTATION'}
             </div>
           </div>
 
           {/* Meta Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 mb-7">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 mb-5 print:mb-3.5">
             <div className="sm:col-span-8 space-y-1">
               <div>
                 <span className="font-semibold text-slate-800">Nomor:</span>{' '}
@@ -212,22 +212,22 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           <table className="w-full border-collapse text-xs">
             <thead>
               <tr className="bg-[#064e2b] text-white">
-                <th className="border border-[#064e2b] px-3 py-2.5 text-center w-10">
+                <th className="border border-[#064e2b] px-3 py-2 print:py-1.5 text-center w-10">
                   No
                 </th>
-                <th className="border border-[#064e2b] px-3 py-2.5 text-left">
+                <th className="border border-[#064e2b] px-3 py-2 print:py-1.5 text-left">
                   Deskripsi
                 </th>
-                <th className="border border-[#064e2b] px-3 py-2.5 text-center w-14">
+                <th className="border border-[#064e2b] px-3 py-2 print:py-1.5 text-center w-14">
                   Qty
                 </th>
-                <th className="border border-[#064e2b] px-3 py-2.5 text-right w-32">
+                <th className="border border-[#064e2b] px-3 py-2 print:py-1.5 text-right w-32">
                   Harga Satuan
                 </th>
-                <th className="border border-[#064e2b] px-3 py-2.5 text-right w-32">
+                <th className="border border-[#064e2b] px-3 py-2 print:py-1.5 text-right w-32">
                   Diskon
                 </th>
-                <th className="border border-[#064e2b] px-3 py-2.5 text-right w-32">
+                <th className="border border-[#064e2b] px-3 py-2 print:py-1.5 text-right w-32">
                   Jumlah
                 </th>
               </tr>
@@ -246,22 +246,22 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
                     : formatRupiah(cut);
                 return (
                   <tr key={`${it.code}-${idx}`}>
-                    <td className="border border-slate-300 px-3 py-2 text-center font-mono">
+                    <td className="border border-slate-300 px-3 py-1.5 text-center font-mono">
                       {idx + 1}
                     </td>
-                    <td className="border border-slate-300 px-3 py-2">
+                    <td className="border border-slate-300 px-3 py-1.5">
                       {it.description}
                     </td>
-                    <td className="border border-slate-300 px-3 py-2 text-center font-mono">
+                    <td className="border border-slate-300 px-3 py-1.5 text-center font-mono">
                       {it.qty}
                     </td>
-                    <td className="border border-slate-300 px-3 py-2 text-right font-mono">
+                    <td className="border border-slate-300 px-3 py-1.5 text-right font-mono">
                       {formatRupiah(it.price)}
                     </td>
-                    <td className="border border-slate-300 px-3 py-2 text-right font-mono">
+                    <td className="border border-slate-300 px-3 py-1.5 text-right font-mono">
                       {discountLabel}
                     </td>
-                    <td className="border border-slate-300 px-3 py-2 text-right font-mono font-medium">
+                    <td className="border border-slate-300 px-3 py-1.5 text-right font-mono font-medium">
                       {formatRupiah(it.total)}
                     </td>
                   </tr>
@@ -271,7 +271,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           </table>
 
           {/* Totals */}
-          <div className="mt-5 flex justify-end">
+          <div className="print-avoid-break mt-4 print:mt-3 flex justify-end">
             <table className="w-full sm:w-80 border-collapse text-xs">
               <tbody>
                 <tr>
@@ -346,7 +346,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           {/* Payment Bank Transfer / Settlement Confirmation */}
           {isInv && (
             isPaidOff ? (
-              <div className="mt-6 rounded-lg border border-emerald-300 bg-emerald-50/60 px-4 py-3 text-xs space-y-1">
+              <div className="print-avoid-break mt-4 print:mt-3 rounded-lg border border-emerald-300 bg-emerald-50/60 px-4 py-2.5 text-xs space-y-1">
                 <div className="font-bold text-emerald-800 uppercase tracking-wide">
                   Keterangan Pelunasan · LUNAS
                 </div>
@@ -361,7 +361,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
                 </div>
               </div>
             ) : (
-              <div className="mt-6 rounded-lg border border-[#009846]/45 bg-emerald-50/45 px-4 py-3 text-xs space-y-1">
+              <div className="print-avoid-break mt-4 print:mt-3 rounded-lg border border-[#009846]/45 bg-emerald-50/45 px-4 py-2.5 text-xs space-y-1">
                 <div className="font-bold text-[#064e2b]">
                   Informasi Pembayaran (Transfer Bank)
                 </div>
@@ -387,15 +387,15 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           )}
 
           {/* Signature with RMC Stamp */}
-          <div className="mt-10 flex justify-end">
+          <div className="print-avoid-break mt-6 print:mt-4 flex justify-end">
             <div className="w-72 text-center text-xs">
               <div>Hormat kami,</div>
               <div className="font-bold text-[#064e2b] mt-0.5">
-                {RMC_COMPANY.COMPANY}
+                Ketua RMC
               </div>
-              <div className="relative flex items-center justify-center my-2 min-h-[84px]">
-                <RmcStamp className="absolute left-5 top-1/2 -translate-y-1/2" />
-                <DirectorSignature className="relative z-10 h-20 w-auto max-w-[230px]" />
+              <div className="relative flex items-center justify-center my-1.5 min-h-[76px]">
+                <RmcStamp className="absolute left-9 top-1/2 -translate-y-1/2" />
+                <DirectorSignature className="relative z-10 h-[72px] w-auto max-w-[220px]" />
               </div>
               <div className="font-bold underline text-[#064e2b]">
                 {RMC_COMPANY.DIRECTOR}
@@ -404,7 +404,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           </div>
 
           {/* Footer Page 1 */}
-          <div className="mt-8 pt-3 border-t border-[#009846] flex items-center justify-between text-[11px] text-slate-500">
+          <div className="print-avoid-break mt-5 print:mt-3 pt-2.5 border-t border-[#009846] flex items-center justify-between text-[11px] text-slate-500">
             <span>
               Dokumen diterbitkan melalui sistem {RMC_COMPANY.COMPANY}.
             </span>
@@ -414,66 +414,39 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
           </div>
         </div>
 
-        {/* Printable A4 Sheet - Page 2 (Terms & Conditions / Notes) */}
+        {/* Printable A4 Sheet - Page 2 (Notes Only) */}
         {hasSecondPage && (
           <>
             <div className="no-print bg-slate-200/80 border-y border-slate-300 px-6 py-2.5 flex items-center justify-center gap-3 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
-              <span>Halaman 2 · Syarat &amp; Ketentuan / Catatan</span>
+              <span>Halaman 2 · Catatan</span>
             </div>
 
-            <div className="print-page-break p-8 sm:p-12 print:p-0 text-[#1e3528] text-[13px] leading-relaxed bg-white min-h-[540px] print:min-h-[252mm] flex flex-col justify-between">
-              <div>
-                {/* Compact Header Page 2 */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b-2 border-[#009846]">
-                  <RmcLogo className="h-10 w-auto max-w-[190px] shrink-0" />
-                  <div className="sm:text-right text-xs text-slate-600">
-                    <div className="font-bold text-[#064e2b] font-display">
-                      {isInv ? 'INVOICE' : 'QUOTATION'} ·{' '}
-                      <span className="font-mono">{doc.no}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      {doc.company} · {formatDateIndo(doc.date)}
-                    </div>
-                  </div>
+            <div className="print-page-break p-6 sm:p-10 print:p-0 text-[#1e3528] text-[13px] leading-relaxed bg-white">
+              <div className="rounded-xl border border-slate-200/70 border-l-4 border-l-[#009846]/45 bg-slate-50/45 px-5 py-4 text-xs leading-relaxed text-slate-600 opacity-75">
+                <div className="font-semibold uppercase tracking-wider text-[11px] text-slate-500 mb-3">
+                  Note · Catatan
                 </div>
-
-                {/* Note / Terms & Conditions Content */}
-                <div className="mt-6 rounded-xl border border-slate-200/70 border-l-4 border-l-[#009846]/45 bg-slate-50/45 px-5 py-4 text-xs leading-relaxed text-slate-600 opacity-75">
-                  <div className="font-semibold uppercase tracking-wider text-[11px] text-slate-500 mb-3">
-                    Note · Catatan &amp; Ketentuan
-                  </div>
-                  <div className="space-y-2.5">
-                    {parsedNotes.map((item, idx) =>
-                      item.kind === 'heading' ? (
-                        <div
-                          key={idx}
-                          className="font-semibold text-slate-700 pt-1 text-[12px]"
-                        >
-                          {item.text}
-                        </div>
-                      ) : item.kind === 'point' ? (
-                        <div key={idx} className="flex items-start gap-2.5">
-                          <span className="font-semibold text-slate-500 shrink-0 min-w-[18px]">
-                            {item.marker}
-                          </span>
-                          <span>{item.text}</span>
-                        </div>
-                      ) : (
-                        <div key={idx}>{item.text}</div>
-                      )
-                    )}
-                  </div>
+                <div className="space-y-2.5">
+                  {parsedNotes.map((item, idx) =>
+                    item.kind === 'heading' ? (
+                      <div
+                        key={idx}
+                        className="font-semibold text-slate-700 pt-1 text-[12px]"
+                      >
+                        {item.text}
+                      </div>
+                    ) : item.kind === 'point' ? (
+                      <div key={idx} className="flex items-start gap-2.5">
+                        <span className="font-semibold text-slate-500 shrink-0 min-w-[18px]">
+                          {item.marker}
+                        </span>
+                        <span>{item.text}</span>
+                      </div>
+                    ) : (
+                      <div key={idx}>{item.text}</div>
+                    )
+                  )}
                 </div>
-              </div>
-
-              {/* Footer Page 2 */}
-              <div className="mt-10 pt-3 border-t border-[#009846] flex items-center justify-between text-[11px] text-slate-500">
-                <span>
-                  {RMC_COMPANY.COMPANY} · {RMC_COMPANY.EMAIL}
-                </span>
-                <span className="font-mono text-slate-400">
-                  Halaman 2 dari 2
-                </span>
               </div>
             </div>
           </>

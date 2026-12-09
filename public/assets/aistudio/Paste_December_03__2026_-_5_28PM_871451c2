@@ -1,0 +1,950 @@
+/** SQS MANAGEMENT SYSTEM - ROLE & APPROVAL VERSION */
+
+const SQS = {
+  SPREADSHEET_ID: '',
+  TIMEZONE: 'Asia/Jakarta',
+  COMPANY: 'PT SAUDAGAR SUKSES TRAVELINDO',
+  ADDRESS: 'Ruko Ruby Commercial, Summarecon Bekasi, Blok TC 09, Bekasi',
+  EMAIL: 'saudagarqs@gmail.com',
+  PHONE: '0877 4164 6848',
+  DIRECTOR: 'ROHENDI RAHIM',
+  DIRECTOR_TITLE: 'DIREKTUR UTAMA',
+  LOGO_FILE_ID: '1N19u44kriTvrwBqAQSDrHfmfVd4x5hms',
+  SIGNATURE_FILE_ID: '1aNC0dqbrdE1ruBowUQsu4pCU8pXdBwbs'
+};
+
+const TABLES = {
+  'Database Mitra':['ID Mitra','Nama Perusahaan','Alamat','Nama PIC','Email','Telepon'],
+  'Database Layanan':['Kode Layanan','Nama Layanan','Satuan','Harga (Rp)','Catatan'],
+  'Quotation Register':['No Quotation','Nama Perusahaan','PIC','Alamat','Email','Tanggal','Valid Until','Subtotal','Diskon Tipe','Diskon Nilai','Total Diskon','Total','Status','Catatan','Disetujui Oleh','Waktu Persetujuan','Catatan Persetujuan'],
+  'Quotation Lines':['No Quotation','Kode Layanan','Deskripsi','Qty','Harga Satuan','Diskon Tipe','Diskon Nilai','Total Baris','Urutan'],
+  'Invoice Register':['No Invoice','No Quotation','Nama Perusahaan','PIC','Alamat','Tanggal','Due Date','Subtotal','Diskon Tipe','Diskon Nilai','Total Diskon','Total','Status','Paid','Total Due','Status Persetujuan','Disetujui Oleh','Waktu Persetujuan','Catatan Persetujuan'],
+  'Invoice Lines':['No Invoice','Kode Layanan','Deskripsi','Qty','Harga Satuan','Diskon Tipe','Diskon Nilai','Total Baris','Urutan'],
+  'Transaksi Keuangan':['ID Transaksi','Tanggal','Jenis','Kategori','Keterangan','Mitra','Nominal','Metode','No Referensi'],
+  'Users':['User ID','Password Hash','Salt','Role','Status','Dibuat Pada','Nama'],
+  'Document Archive':['Tanggal','Jenis Dokumen','Nomor Dokumen','Nama Mitra','Drive File ID','URL PDF','Dibuat Oleh'],
+  'Approval Log':['Waktu','Jenis Dokumen','Nomor Dokumen','Aksi','Oleh','Catatan']
+};
+
+const ROLES = ['Admin Utama','Direktur','Finance'];
+
+function doGet(){
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('SQS Administration System')
+    .addMetaTag('viewport','width=device-width, initial-scale=1');
+}
+
+function getSS(){
+  return SQS.SPREADSHEET_ID
+    ? SpreadsheetApp.openById(SQS.SPREADSHEET_ID)
+    : SpreadsheetApp.getActiveSpreadsheet();
+}
+
+/*
+ * Fungsi setupSQS disediakan untuk instalasi baru saja.
+ * Karena tab SQS lu sudah tersedia, jangan jalankan fungsi ini lagi.
+ */
+function setupSQS(){
+  const ss=getSS();
+
+  Object.keys(TABLES).forEach(name=>{
+    let sh=ss.getSheetByName(name);
+    if(!sh) sh=ss.insertSheet(name);
+
+    const headers=TABLES[name];
+
+    if(sh.getLastRow()===0){
+      sh.getRange(1,1,1,headers.length).setValues([headers]);
+    } else {
+      const current=sh.getRange(1,1,1,Math.max(sh.getLastColumn(),1))
+        .getValues()[0].map(String);
+
+      headers.forEach(h=>{
+        if(!current.includes(h)){
+          sh.getRange(1,sh.getLastColumn()+1).setValue(h);
+        }
+      });
+    }
+
+    sh.setFrozenRows(1);
+    sh.getRange(1,1,1,sh.getLastColumn())
+      .setBackground('#17324d')
+      .setFontColor('#ffffff')
+      .setFontWeight('bold');
+  });
+
+  const userSheet=ss.getSheetByName('Users');
+
+  if(userSheet.getLastRow()>1){
+    const ur=getRows('Users');
+    ur.forEach((r,i)=>{
+      if(r[3]==='Admin'){
+        userSheet.getRange(i+2,4).setValue('Admin Utama');
+      }
+    });
+  }
+
+  const invSheet=ss.getSheetByName('Invoice Register');
+
+  if(invSheet.getLastRow()>1){
+    const ir=getRows('Invoice Register');
+    ir.forEach((r,i)=>{
+      if(!r[15]){
+        invSheet.getRange(i+2,16).setValue('Menunggu Persetujuan');
+      }
+    });
+  }
+
+  const svc=ss.getSheetByName('Database Layanan');
+
+  if(svc.getLastRow()===1){
+    svc.getRange(2,1,4,5).setValues([
+      ['SQS-PQT','Investasi Program SQS','1 Pack',15000000,'Paket utama'],
+      ['ADD-PS','Public Speaking','Per hari',7500000,'Add-on'],
+      ['ADD-TOS','Training Offline System','Per hari',5000000,'Add-on'],
+      ['ADD-LW','Leadership Workshop','Per hari',15000000,'Add-on']
+    ]);
+  }
+
+  return 'Setup selesai.';
+}
+
+function getRows(name){
+  const sh=getSS().getSheetByName(name);
+  return (!sh||sh.getLastRow()<2)
+    ? []
+    : sh.getRange(2,1,sh.getLastRow()-1,sh.getLastColumn()).getValues();
+}
+
+function appendRow(name,row){
+  getSS().getSheetByName(name).appendRow(row);
+}
+
+function col(name,header){
+  const sh=getSS().getSheetByName(name);
+  const h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+  return h.indexOf(header)+1;
+}
+
+function setCell(name,rowNum,header,value){
+  getSS().getSheetByName(name)
+    .getRange(rowNum,col(name,header)).setValue(value);
+}
+
+function money(v){
+  if(typeof v === 'number'){
+    return Math.round(v || 0);
+  }
+
+  const value = String(v || '').replace(/[^\d-]/g,'');
+  return Math.round(Number(value) || 0);
+}
+
+function calculateDiscount(amount,type,value){
+  value=Math.max(0,Number(value)||0);
+  return type==='persen'
+    ? Math.min(amount,Math.round(amount*Math.min(value,100)/100))
+    : Math.min(amount,money(value));
+}
+
+// LOGIN DAN PASSWORD
+
+function sha256(text){
+  return Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    text,
+    Utilities.Charset.UTF_8
+  ).map(b=>('0'+((b<0?b+256:b).toString(16))).slice(-2)).join('');
+}
+
+function getAuthStatus(){
+  return {
+    needsSetup:getRows('Users').filter(r=>r[4]==='Aktif').length===0
+  };
+}
+
+function setupFirstAdmin(userId,password,name){
+  if(getRows('Users').length){
+    throw new Error('Akun sudah dibuat. Silakan login.');
+  }
+
+  userId=String(userId||'').trim();
+
+  if(!/^[a-zA-Z0-9._-]{4,30}$/.test(userId)){
+    throw new Error('User ID minimal 4 karakter.');
+  }
+
+  if(String(password||'').length<10){
+    throw new Error('Password minimal 10 karakter.');
+  }
+
+  const salt=Utilities.getUuid();
+
+  appendRow('Users',[
+    userId,sha256(salt+password),salt,
+    'Admin Utama','Aktif',new Date(),
+    String(name||'Administrator')
+  ]);
+
+  return {ok:true};
+}
+
+function login(userId,password){
+  const row=getRows('Users').find(r=>
+    String(r[0])===String(userId).trim() && r[4]==='Aktif'
+  );
+
+  if(!row || sha256(row[2]+String(password||''))!==row[1]){
+    throw new Error('User ID atau password salah.');
+  }
+
+  const token=Utilities.getUuid()+Utilities.getUuid();
+
+  const session={
+    userId:row[0],
+    role:row[3],
+    name:row[6]||row[0]
+  };
+
+  CacheService.getScriptCache().put(
+    'SQS_SESSION_'+token,
+    JSON.stringify(session),
+    21600
+  );
+
+  return {
+    token,
+    userId:session.userId,
+    role:session.role,
+    name:session.name
+  };
+}
+
+function requireAuth(token){
+  if(!token){
+    throw new Error('Sesi habis. Silakan login kembali.');
+  }
+
+  const raw=CacheService.getScriptCache().get('SQS_SESSION_'+token);
+
+  if(!raw){
+    throw new Error('Sesi habis. Silakan login kembali.');
+  }
+
+  return JSON.parse(raw);
+}
+
+function requireRole(token,allowed){
+  const u=requireAuth(token);
+
+  if(!allowed.includes(u.role)){
+    throw new Error('Akses ditolak. Hak akses akun '+u.role+' tidak mengizinkan tindakan ini.');
+  }
+
+  return u;
+}
+
+function logout(token){
+  if(token){
+    CacheService.getScriptCache().remove('SQS_SESSION_'+token);
+  }
+  return true;
+}
+
+// PENGELOLAAN AKUN
+
+function listUsers(token){
+  requireRole(token,['Admin Utama']);
+
+  return getRows('Users').map(r=>({
+    userId:String(r[0]||''),
+    role:String(r[3]||''),
+    status:String(r[4]||''),
+    created:r[5] instanceof Date
+      ? Utilities.formatDate(r[5],SQS.TIMEZONE,'dd/MM/yyyy HH:mm')
+      : String(r[5]||''),
+    name:String(r[6]||'')
+  }));
+}
+
+function createUser(data,token){
+  requireRole(token,['Admin Utama']);
+
+  const id=String(data.userId||'').trim();
+  const pw=String(data.password||'');
+
+  if(!/^[a-zA-Z0-9._-]{4,30}$/.test(id)){
+    throw new Error('User ID 4-30 karakter, gunakan huruf/angka/titik/strip.');
+  }
+
+  if(pw.length<10){
+    throw new Error('Password minimal 10 karakter.');
+  }
+
+  if(!ROLES.includes(data.role)){
+    throw new Error('Role tidak valid.');
+  }
+
+  if(getRows('Users').some(r=>String(r[0]).toLowerCase()===id.toLowerCase())){
+    throw new Error('User ID sudah digunakan.');
+  }
+
+  const salt=Utilities.getUuid();
+
+  appendRow('Users',[
+    id,sha256(salt+pw),salt,data.role,
+    'Aktif',new Date(),String(data.name||id)
+  ]);
+
+  return {ok:true};
+}
+
+function setUserStatus(data,token){
+  const actor=requireRole(token,['Admin Utama']);
+  const userId=data.userId;
+  const status=data.status;
+
+  if(userId===actor.userId && status!=='Aktif'){
+    throw new Error('Admin yang sedang login tidak dapat menonaktifkan akunnya sendiri.');
+  }
+
+  const sh=getSS().getSheetByName('Users');
+  const rows=getRows('Users');
+  const i=rows.findIndex(r=>r[0]===userId);
+
+  if(i<0){
+    throw new Error('Akun tidak ditemukan.');
+  }
+
+  if(!['Aktif','Nonaktif'].includes(status)){
+    throw new Error('Status tidak valid.');
+  }
+
+  sh.getRange(i+2,5).setValue(status);
+
+  return {ok:true};
+}
+
+// DATA APLIKASI
+
+function getAppData(token){
+  const user=requireAuth(token);
+  const q=getRows('Quotation Register');
+  const inv=getRows('Invoice Register');
+  const trx=getRows('Transaksi Keuangan');
+
+  const income=trx.filter(r=>r[2]==='Pemasukan')
+    .reduce((s,r)=>s+money(r[6]),0);
+
+  const expense=trx.filter(r=>r[2]==='Pengeluaran')
+    .reduce((s,r)=>s+money(r[6]),0);
+
+  return {
+    user:{userId:user.userId,role:user.role,name:user.name},
+
+    mitra:getRows('Database Mitra').map(r=>({
+      id:r[0],name:r[1],address:r[2],pic:r[3],email:r[4],phone:r[5]
+    })),
+
+    services:getRows('Database Layanan').map(r=>({
+      code:r[0],name:r[1],unit:r[2],price:money(r[3]),note:r[4]
+    })),
+
+    quotations:q.map(r=>({
+      no:r[0],company:r[1],pic:r[2],
+      date:r[5] instanceof Date
+        ? Utilities.formatDate(r[5],SQS.TIMEZONE,'yyyy-MM-dd')
+        : String(r[5]||''),
+      total:money(r[11]),status:r[12],approvalNote:r[16]||''
+    })).reverse(),
+
+    invoices:inv.map(r=>({
+      no:r[0],qtnNo:r[1],company:r[2],
+      total:money(r[11]),paid:money(r[13]),due:money(r[14]),
+      status:r[12],approval:r[15]||'Menunggu Persetujuan',
+      approvalNote:r[18]||''
+    })).reverse(),
+
+    transactions:trx.slice().reverse().slice(0,100).map(r=>({
+      id:r[0],
+      date:r[1] instanceof Date
+        ? Utilities.formatDate(r[1],SQS.TIMEZONE,'yyyy-MM-dd')
+        : String(r[1]||''),
+      type:r[2],category:r[3],description:r[4],
+      partner:r[5],amount:money(r[6]),method:r[7],reference:r[8]
+    })),
+
+    stats:{
+      quotationCount:q.length,
+      invoiceCount:inv.length,
+      quotationValue:q.reduce((s,r)=>s+money(r[11]),0),
+      invoiceValue:inv.reduce((s,r)=>s+money(r[11]),0),
+      income,expense,balance:income-expense
+    },
+
+    pendingQuotations:q.filter(r=>r[12]==='Menunggu Persetujuan').map(r=>({
+      no:r[0],company:r[1],total:money(r[11]),
+      date:r[5] instanceof Date
+        ? Utilities.formatDate(r[5],SQS.TIMEZONE,'yyyy-MM-dd')
+        : String(r[5]||'')
+    })),
+
+    pendingInvoices:inv.filter(r=>
+      (r[15]||'Menunggu Persetujuan')==='Menunggu Persetujuan'
+    ).map(r=>({
+      no:r[0],company:r[2],total:money(r[11]),
+      date:r[5] instanceof Date
+        ? Utilities.formatDate(r[5],SQS.TIMEZONE,'yyyy-MM-dd')
+        : String(r[5]||'')
+    }))
+  };
+}
+
+// NOMOR DOKUMEN
+
+function generateNumber(prefix,sheetName){
+  const year=Utilities.formatDate(new Date(),SQS.TIMEZONE,'yyyy');
+  const nums=getRows(sheetName).map(r=>String(r[0]||''));
+  const seq=nums.filter(n=>n.includes('/'+year)).length+1;
+  return prefix+'/SQS/'+String(seq).padStart(3,'0')+'/'+year;
+}
+
+// QUOTATION
+
+function saveQuotation(data,token){
+  const user=requireRole(token,['Admin Utama','Finance']);
+  const lock=LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try{
+    const partner=getRows('Database Mitra')
+      .find(r=>String(r[0])===String(data.partnerId));
+
+    if(!partner) throw new Error('Mitra tidak ditemukan.');
+    if(!data.items||!data.items.length) throw new Error('Isi minimal satu layanan.');
+
+    const no=generateNumber('QTN','Quotation Register');
+    let subtotal=0;
+    let itemDiscount=0;
+    const lines=[];
+
+    data.items.forEach((it,i)=>{
+      const qty=Number(it.qty);
+      const price=money(it.price);
+
+      if(!it.description||qty<=0){
+        throw new Error('Periksa nama layanan dan jumlah.');
+      }
+
+      const gross=qty*price;
+      const cut=calculateDiscount(gross,it.discountType,it.discountValue);
+
+      subtotal+=gross;
+      itemDiscount+=cut;
+
+      lines.push([
+        no,it.code,it.description,qty,price,
+        it.discountType,it.discountValue,gross-cut,i+1
+      ]);
+    });
+
+    const remaining=subtotal-itemDiscount;
+    const docCut=calculateDiscount(remaining,data.discountType,data.discountValue);
+    const totalDiscount=itemDiscount+docCut;
+    const total=subtotal-totalDiscount;
+
+    appendRow('Quotation Register',[
+      no,partner[1],partner[3],partner[2],partner[4],
+      new Date(data.date),new Date(data.validUntil),
+      subtotal,data.discountType,data.discountValue,
+      totalDiscount,total,'Menunggu Persetujuan',
+      data.notes||'','','',''
+    ]);
+
+    lines.forEach(r=>appendRow('Quotation Lines',r));
+
+    const doc={
+      type:'QUOTATION',no,
+      company:partner[1],pic:partner[3],
+      address:partner[2],email:partner[4],
+      date:data.date,validUntil:data.validUntil,
+      subtotal,discount:totalDiscount,total,
+      notes:data.notes||'',
+      items:lines.map(r=>({
+  description:r[2],
+  qty:r[3],
+  price:r[4],
+  discountType:r[5],
+  discountValue:r[6],
+  total:r[7]
+}))
+    };
+
+    const pdf=createAndArchivePdf(doc,user.userId);
+
+    return {no,subtotal,discount:totalDiscount,total,pdfUrl:pdf.url};
+
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getQuotationDetails(number){
+  const q=getRows('Quotation Register').find(r=>r[0]===number);
+  if(!q) throw new Error('Quotation tidak ditemukan.');
+
+  return {
+    no:q[0],company:q[1],pic:q[2],address:q[3],email:q[4],
+    date:q[5] instanceof Date
+      ? Utilities.formatDate(q[5],SQS.TIMEZONE,'yyyy-MM-dd')
+      : String(q[5]||''),
+    dueDate:q[6] instanceof Date
+      ? Utilities.formatDate(q[6],SQS.TIMEZONE,'yyyy-MM-dd')
+      : String(q[6]||''),
+    subtotal:q[7],discount:q[10],total:q[11],status:q[12],
+    items:getRows('Quotation Lines').filter(r=>r[0]===number).map(r=>({
+      code:r[1],description:r[2],qty:r[3],price:r[4],total:r[7]
+    }))
+  };
+}
+
+// PERSETUJUAN DIREKTUR
+
+function approveQuotation(data,token){
+  const user=requireRole(token,['Admin Utama','Direktur']);
+  return processApproval(
+    'Quotation Register',data.number,data.decision,data.note,user,'Quotation'
+  );
+}
+
+function approveInvoice(data,token){
+  const user=requireRole(token,['Admin Utama','Direktur']);
+  return processApproval(
+    'Invoice Register',data.number,data.decision,data.note,user,'Invoice'
+  );
+}
+
+function processApproval(sheetName,number,decision,note,user,type){
+  if(!['Disetujui','Ditolak'].includes(decision)){
+    throw new Error('Keputusan tidak valid.');
+  }
+
+  const rows=getRows(sheetName);
+  const i=rows.findIndex(r=>r[0]===number);
+  if(i<0) throw new Error(type+' tidak ditemukan.');
+
+  const row=rows[i];
+  const statusCol=type==='Quotation'?13:16;
+
+  if(row[statusCol-1]!=='Menunggu Persetujuan'){
+    throw new Error('Dokumen ini sudah diproses.');
+  }
+
+  const sh=getSS().getSheetByName(sheetName);
+  sh.getRange(i+2,statusCol).setValue(decision);
+
+  if(type==='Quotation'){
+    sh.getRange(i+2,15).setValue(user.name);
+    sh.getRange(i+2,16).setValue(new Date());
+    sh.getRange(i+2,17).setValue(note||'');
+  } else {
+    sh.getRange(i+2,17).setValue(user.name);
+    sh.getRange(i+2,18).setValue(new Date());
+    sh.getRange(i+2,19).setValue(note||'');
+  }
+
+  appendRow('Approval Log',[
+    new Date(),type,number,decision,user.userId,note||''
+  ]);
+
+  // Buat PDF versi final yang mencantumkan hasil persetujuan.
+  const finalDoc=buildDocumentFromRegister(type,number);
+  finalDoc.approvalStatus=decision;
+  finalDoc.approvedBy=user.name;
+  finalDoc.approvedAt=new Date();
+  finalDoc.approvalNote=note||'';
+
+  createAndArchivePdf(finalDoc,user.userId);
+
+  return {ok:true};
+}
+
+// PEMBENTUKAN DOKUMEN DAN ARSIP
+
+function buildDocumentFromRegister(type,number){
+  const isQuotation=type==='Quotation';
+  const sheetName=isQuotation?'Quotation Register':'Invoice Register';
+  const rows=getRows(sheetName);
+  const r=rows.find(x=>String(x[0])===String(number));
+
+  if(!r) throw new Error('Dokumen tidak ditemukan untuk dibuatkan PDF.');
+
+  const lineSheet=isQuotation?'Quotation Lines':'Invoice Lines';
+  const items=getRows(lineSheet)
+    .filter(x=>String(x[0])===String(number))
+    .map(x=>({
+      code:x[1],description:x[2],qty:x[3],
+      price:money(x[4]),total:money(x[7])
+    }));
+
+  const doc={
+    type:isQuotation?'QUOTATION':'INVOICE',
+    no:r[0],company:r[1],pic:r[2],address:r[3],
+    date:r[5] instanceof Date?r[5]:String(r[5]||''),
+    subtotal:money(r[7]),discount:money(r[10]),total:money(r[11]),
+    items
+  };
+
+  if(isQuotation){
+    doc.validUntil=r[6] instanceof Date?r[6]:String(r[6]||'');
+    doc.notes=r[13]||'';
+  } else {
+    doc.dueDate=r[6] instanceof Date?r[6]:String(r[6]||'');
+    doc.paid=money(r[13]);
+    doc.due=money(r[14]);
+  }
+
+  return doc;
+}
+
+function getDocumentArchive(token){
+  requireAuth(token);
+
+  return getRows('Document Archive').slice().reverse().map(r=>({
+    date:r[0] instanceof Date
+      ? Utilities.formatDate(r[0],SQS.TIMEZONE,'dd/MM/yyyy HH:mm')
+      : String(r[0]||''),
+    type:String(r[1]||''),
+    number:String(r[2]||''),
+    company:String(r[3]||''),
+    fileId:String(r[4]||''),
+    url:String(r[5]||''),
+    downloadUrl:r[4]
+      ? 'https://drive.google.com/uc?export=download&id='+encodeURIComponent(r[4])
+      : '',
+    createdBy:String(r[6]||'')
+  }));
+}
+// INVOICE
+
+function saveInvoice(data,token){
+  const user=requireRole(token,['Admin Utama','Finance']);
+  const quotation=getQuotationDetails(data.qtnNo);
+
+  if(quotation.status!=='Disetujui'){
+    throw new Error('Quotation belum disetujui Direktur. Invoice belum dapat dibuat.');
+  }
+
+  if(getRows('Invoice Register').some(r=>r[1]===data.qtnNo)){
+    throw new Error('Quotation sudah memiliki Invoice.');
+  }
+
+  const no=generateNumber('INV','Invoice Register');
+  const paid=money(data.paid);
+  const due=Math.max(0,quotation.total-paid);
+
+  const paymentStatus=due===0
+    ? 'Lunas'
+    : paid>0 ? 'Dibayar Sebagian' : 'Belum Dibayar';
+
+  appendRow('Invoice Register',[
+    no,quotation.no,quotation.company,
+    quotation.pic,quotation.address,
+    new Date(data.date),new Date(data.dueDate),
+    quotation.subtotal,'nominal',0,
+    quotation.discount,quotation.total,
+    paymentStatus,paid,due,
+    'Menunggu Persetujuan','','',''
+  ]);
+
+  quotation.items.forEach((it,i)=>{
+    appendRow('Invoice Lines',[
+      no,it.code,it.description,it.qty,it.price,
+      'nominal',0,it.total,i+1
+    ]);
+  });
+
+  const doc={
+    type:'INVOICE',no,
+    company:quotation.company,pic:quotation.pic,
+    address:quotation.address,
+    date:data.date,dueDate:data.dueDate,
+    subtotal:quotation.subtotal,discount:quotation.discount,
+    total:quotation.total,paid,due,items:quotation.items
+  };
+
+  const pdf=createAndArchivePdf(doc,user.userId);
+
+  return {no,total:quotation.total,paid,due,pdfUrl:pdf.url};
+}
+
+// TRANSAKSI KEUANGAN
+
+function recordTransaction(data,token){
+  requireRole(token,['Admin Utama','Finance']);
+
+  if(!data.description||Number(data.amount)<=0){
+    throw new Error('Lengkapi keterangan dan nominal.');
+  }
+
+  const id='TRX-'+Utilities.formatDate(
+    new Date(),SQS.TIMEZONE,'yyyyMMdd-HHmmss'
+  );
+
+  appendRow('Transaksi Keuangan',[
+    id,new Date(data.date),data.type,data.category||'Umum',
+    data.description,data.partner||'',money(data.amount),
+    data.method||'',data.reference||''
+  ]);
+
+  return {id};
+}
+
+function updateInvoicePayment(data,token){
+  requireRole(token,['Admin Utama','Finance']);
+
+  const rows=getRows('Invoice Register');
+  const i=rows.findIndex(r=>r[0]===data.no);
+  if(i<0) throw new Error('Invoice tidak ditemukan.');
+
+  const row=rows[i];
+  const newPaid=money(data.paid);
+  const total=money(row[11]);
+
+  if(newPaid<0||newPaid>total){
+    throw new Error('Nominal pembayaran tidak valid.');
+  }
+
+  const due=total-newPaid;
+  const status=due===0
+    ? 'Lunas'
+    : newPaid>0 ? 'Dibayar Sebagian' : 'Belum Dibayar';
+
+  const sh=getSS().getSheetByName('Invoice Register');
+  sh.getRange(i+2,14).setValue(newPaid);
+  sh.getRange(i+2,15).setValue(due);
+  sh.getRange(i+2,13).setValue(status);
+
+  return {ok:true,due,status};
+}
+
+// PDF DAN ARSIP GOOGLE DRIVE
+
+function getOrCreateFolder(parent,name){
+  const found=parent.getFoldersByName(name);
+  return found.hasNext()?found.next():parent.createFolder(name);
+}
+
+function getImageDataUri(fileId){
+  if(!fileId){
+    throw new Error('ID file gambar belum diisi.');
+  }
+
+  const blob=DriveApp.getFileById(fileId).getBlob();
+
+  return 'data:'+blob.getContentType()+';base64,'+
+    Utilities.base64Encode(blob.getBytes());
+}
+
+// Mengambil logo untuk tampilan aplikasi.
+function getLogoData(){
+  return getImageDataUri(SQS.LOGO_FILE_ID);
+}
+
+function createAndArchivePdf(doc,createdBy){
+  const props=PropertiesService.getScriptProperties();
+  let rootId=props.getProperty('SQS_PDF_FOLDER_ID');
+  let root;
+
+  if(rootId){
+    try{
+      root=DriveApp.getFolderById(rootId);
+    }catch(e){
+      root=null;
+    }
+  }
+
+  if(!root){
+    root=DriveApp.createFolder('SQS - Arsip Dokumen');
+    props.setProperty('SQS_PDF_FOLDER_ID',root.getId());
+  }
+
+  const folder=getOrCreateFolder(
+    root,doc.type==='QUOTATION'?'Quotation':'Invoice'
+  );
+
+  const blob=HtmlService.createHtmlOutput(buildPdfHtml(doc))
+    .getBlob()
+    .getAs(MimeType.PDF)
+    .setName(doc.no+'.pdf');
+
+  const file=folder.createFile(blob);
+
+  appendRow('Document Archive',[
+    new Date(),doc.type,doc.no,doc.company,
+    file.getId(),file.getUrl(),createdBy
+  ]);
+
+  return {id:file.getId(),url:file.getUrl()};
+}
+
+function buildPdfHtml(d){
+  const fmt=n=>'Rp '+Number(n||0).toLocaleString('id-ID');
+
+  const date=v=>{
+    if(!v) return '-';
+
+    let dt;
+
+    if(v instanceof Date){
+      dt=v;
+    }else{
+      const s=String(v);
+      const m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+      dt=m
+        ? new Date(Number(m[1]),Number(m[2])-1,Number(m[3]))
+        : new Date(v);
+    }
+
+    return isNaN(dt.getTime())
+      ? String(v)
+      : Utilities.formatDate(dt,SQS.TIMEZONE,'dd MMMM yyyy');
+  };
+
+  const rows=(d.items||[]).map((it,i)=>{
+  const gross=Number(it.qty)*Number(it.price);
+  const cut=calculateDiscount(gross,it.discountType,it.discountValue);
+
+  const discountLabel=it.discountType==='persen'
+    ? `${it.discountValue}% (${fmt(cut)})`
+    : fmt(cut);
+
+  return `
+    <tr>
+      <td class="center">${i+1}</td>
+      <td>${escapeHtml(it.description)}</td>
+      <td class="center">${it.qty}</td>
+      <td class="right">${fmt(it.price)}</td>
+      <td class="right">${discountLabel}</td>
+      <td class="right">${fmt(it.total)}</td>
+    </tr>
+  `;
+}).join('');
+
+  const isInv=d.type==='INVOICE';
+  const logo=getImageDataUri(SQS.LOGO_FILE_ID);
+  const signature=getImageDataUri(SQS.SIGNATURE_FILE_ID);
+
+  const approval=d.approvalStatus?`
+    <section class="approval ${d.approvalStatus==='Disetujui'?'approved':'rejected'}">
+      <b>Status Persetujuan: ${escapeHtml(d.approvalStatus)}</b>
+      <div>Diproses oleh: ${escapeHtml(d.approvedBy||'-')}</div>
+      <div>Tanggal keputusan: ${date(d.approvedAt)}</div>
+      ${d.approvalNote?`<div>Catatan: ${escapeHtml(d.approvalNote)}</div>`:''}
+    </section>`:`
+    <section class="approval pending">
+      <b>Status: Menunggu Persetujuan Direktur</b>
+    </section>`;
+
+  return `<!doctype html>
+  <html><head><meta charset="utf-8"><style>
+    @page{size:A4;margin:17mm 16mm}
+    *{box-sizing:border-box}
+    body{font-family:Arial,sans-serif;color:#26384d;font-size:10pt;line-height:1.4}
+    .head{display:flex;align-items:center;gap:24px;padding:0 0 16px;border-bottom:4px solid #c59a45}
+    .logo{width:205px;height:105px;object-fit:contain;flex:0 0 205px}
+    .company{font-size:16pt;font-weight:700;color:#17324d;margin-bottom:2px}
+    .company-info{font-size:10pt;line-height:1.45}
+    .doc-title{text-align:right;color:#17324d;font-size:23pt;font-weight:700;margin:24px 0 20px}
+    .meta{width:100%;border-collapse:collapse;margin:0 0 24px}
+    .meta td{border:0;padding:3px 0;vertical-align:top}
+    .meta .left{width:72%;padding-right:20px}
+    .meta .right{width:28%;text-align:right;white-space:nowrap}
+    .meta-line{margin:2px 0}
+    .items{width:100%;border-collapse:collapse;margin-top:12px}
+    .items th{background:#17324d;color:#fff;font-weight:700}
+    .items th,.items td{border:1px solid #d5dce5;padding:9px 10px}
+    .center{text-align:center}
+    .right{text-align:right}
+    .totals{width:48%;margin:18px 0 0 auto;border-collapse:collapse}
+    .totals td{padding:7px 9px;border-bottom:1px solid #d9dee7}
+    .totals td:last-child{text-align:right;white-space:nowrap}
+    .grand td{font-size:13pt;font-weight:700;color:#17324d;border-bottom:2px solid #c59a45}
+    .notes{margin-top:18px}
+    .approval{margin-top:20px;padding:10px 13px;border:1px solid #d8dee7;border-left:4px solid #c59a45;background:#f8fafc}
+    .approval.approved{border-left-color:#18865b}
+    .approval.rejected{border-left-color:#b9433a}
+    .approval div{margin-top:3px}
+    .sign{margin:32px 0 0 auto;width:255px;text-align:center;page-break-inside:avoid}
+    .sig{width:205px;height:85px;object-fit:contain;display:block;margin:4px auto}
+    .name{font-weight:700;text-decoration:underline;margin-top:2px}
+    .foot{border-top:1px solid #c59a45;margin-top:30px;padding-top:8px;text-align:center;color:#667085;font-size:8pt}
+  </style></head><body>
+    <div class="head">
+      <img class="logo" src="${logo}">
+      <div>
+        <div class="company">${SQS.COMPANY}</div>
+        <div class="company-info">${SQS.ADDRESS}</div>
+        <div class="company-info">${SQS.EMAIL} | ${SQS.PHONE}</div>
+      </div>
+    </div>
+
+    <div class="doc-title">${isInv?'INVOICE':'QUOTATION'}</div>
+
+    <table class="meta"><tr>
+      <td class="left">
+        <div class="meta-line"><b>Nomor:</b> ${escapeHtml(d.no)}</div>
+        <div class="meta-line"><b>Kepada:</b> ${escapeHtml(d.company)}</div>
+        <div class="meta-line"><b>PIC:</b> ${escapeHtml(d.pic||'-')}</div>
+        <div class="meta-line"><b>Alamat:</b> ${escapeHtml(d.address||'-')}</div>
+      </td>
+      <td class="right">
+        <div class="meta-line"><b>Tanggal:</b> ${date(d.date)}</div>
+        <div class="meta-line"><b>${isInv?'Jatuh Tempo':'Berlaku Sampai'}:</b></div>
+        <div>${date(isInv?d.dueDate:d.validUntil)}</div>
+      </td>
+    </tr></table>
+
+    <table class="items"><thead><tr>
+  <th style="width:7%">No</th>
+  <th>Deskripsi</th>
+  <th style="width:8%">Qty</th>
+  <th style="width:17%">Harga Satuan</th>
+  <th style="width:20%">Diskon</th>
+  <th style="width:20%">Jumlah</th>
+</tr></thead><tbody>${rows}</tbody></table>
+
+    <table class="totals">
+      <tr><td>Subtotal</td><td>${fmt(d.subtotal)}</td></tr>
+      <tr><td>Total Diskon</td><td>${fmt(d.discount)}</td></tr>
+      <tr class="grand"><td>Total</td><td>${fmt(d.total)}</td></tr>
+      ${isInv?`
+        <tr><td>Sudah Dibayar</td><td>${fmt(d.paid)}</td></tr>
+        <tr><td><b>Sisa Tagihan</b></td><td><b>${fmt(d.due)}</b></td></tr>
+      `:''}
+    </table>
+
+    ${d.notes?`<div class="notes"><b>Catatan:</b> ${escapeHtml(d.notes)}</div>`:''}
+    ${approval}
+
+    <div class="sign">
+      Hormat kami,<br><b>${SQS.COMPANY}</b>
+      <img class="sig" src="${signature}">
+      <div class="name">${SQS.DIRECTOR}</div>
+      ${SQS.DIRECTOR_TITLE}
+    </div>
+
+    <div class="foot">Dokumen diterbitkan melalui SQS Administration System.</div>
+  </body></html>`;
+}
+
+function escapeHtml(v){
+  return String(v==null?'':v).replace(/[&<>"']/g,c=>({
+    '&':'&amp;',
+    '<':'&lt;',
+    '>':'&gt;',
+    '"':'&quot;',
+    "'":'&#39;'
+  }[c]));
+}

@@ -1,0 +1,6 @@
+{
+  "name": "SQS Administration System",
+  "description": "Sistem manajemen administrasi, quotation, persetujuan direktur, invoice, transaksi keuangan, dan arsip dokumen PDF untuk PT Saudagar Sukses Travelindo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

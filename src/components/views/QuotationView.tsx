@@ -1,0 +1,795 @@
+import {useMemo, useState, type FormEvent} from 'react';
+import {FileText, Plus, Receipt, Search, Trash2, X} from 'lucide-react';
+import {
+  addDaysYmd,
+  calcDiscount,
+  formatDateIndo,
+  formatRupiah,
+  todayYmd,
+} from '../../lib/format.ts';
+import {
+  deleteSqsQuotation,
+  saveSqsQuotation,
+} from '../../lib/sheetsService.ts';
+import type {
+  AppDataPayload,
+  DiscountType,
+  DocumentArchiveEntry,
+} from '../../types/sqs.ts';
+import type {ConfirmRequest} from '../ConfirmDialog.tsx';
+import {RupiahInput} from '../RupiahInput.tsx';
+
+interface QuotationViewProps {
+  data: AppDataPayload;
+  accessToken: string;
+  spreadsheetId: string;
+  onRefresh: () => Promise<void>;
+  onOpenArchiveDoc: (entry: DocumentArchiveEntry) => void;
+  onGoToDatabase: () => void;
+  onCreateInvoice: (qtnNo: string) => void;
+  onConfirm: (req: ConfirmRequest) => void;
+}
+
+interface DraftLine {
+  code: string;
+  description: string;
+  qty: number;
+  price: number;
+  discountType: DiscountType;
+  discountValue: number;
+}
+
+type BillingFilter = 'Semua' | 'Belum Ditagih' | 'Sudah Ditagih';
+
+export function QuotationView({
+  data,
+  accessToken,
+  spreadsheetId,
+  onRefresh,
+  onOpenArchiveDoc,
+  onGoToDatabase,
+  onCreateInvoice,
+  onConfirm,
+}: QuotationViewProps) {
+  const canCreate =
+    data.user.role === 'Admin Utama' || data.user.role === 'Finance';
+
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [search, setSearch] = useState('');
+  const [billingFilter, setBillingFilter] = useState<BillingFilter>('Semua');
+
+  const [partnerId, setPartnerId] = useState(data.mitra[0]?.id ?? '');
+  const [date, setDate] = useState(todayYmd());
+  const [validUntil, setValidUntil] = useState(addDaysYmd(14));
+  const [docDiscountType, setDocDiscountType] =
+    useState<DiscountType>('nominal');
+  const [docDiscountValue, setDocDiscountValue] = useState(0);
+  const [notes, setNotes] = useState('');
+  const [lines, setLines] = useState<DraftLine[]>(() => {
+    const firstSvc = data.services[0];
+    return [
+      {
+        code: firstSvc?.code ?? 'CUSTOM',
+        description: firstSvc?.name ?? '',
+        qty: 1,
+        price: firstSvc?.price ?? 0,
+        discountType: 'nominal',
+        discountValue: 0,
+      },
+    ];
+  });
+
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    createdQtnNo?: string;
+  } | null>(null);
+
+  const invoiceByQtn = useMemo(() => {
+    return new Map(data.invoices.map((inv) => [inv.qtnNo, inv]));
+  }, [data.invoices]);
+
+  const totals = useMemo(() => {
+    let subtotal = 0;
+    let itemDiscount = 0;
+    for (const line of lines) {
+      const gross =
+        Math.max(0, Number(line.qty) || 0) * Math.max(0, Number(line.price) || 0);
+      const cut = calcDiscount(gross, line.discountType, line.discountValue);
+      subtotal += gross;
+      itemDiscount += cut;
+    }
+    const remaining = subtotal - itemDiscount;
+    const docCut = calcDiscount(remaining, docDiscountType, docDiscountValue);
+    const totalDiscount = itemDiscount + docCut;
+    const total = Math.max(0, subtotal - totalDiscount);
+    return {subtotal, totalDiscount, total};
+  }, [lines, docDiscountType, docDiscountValue]);
+
+  const filteredQuotations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return data.quotations.filter((item) => {
+      const hasInv = invoiceByQtn.has(item.no);
+      if (billingFilter === 'Belum Ditagih' && hasInv) return false;
+      if (billingFilter === 'Sudah Ditagih' && !hasInv) return false;
+      if (!q) return true;
+      return (
+        item.no.toLowerCase().includes(q) ||
+        item.company.toLowerCase().includes(q) ||
+        item.pic.toLowerCase().includes(q)
+      );
+    });
+  }, [data.quotations, invoiceByQtn, search, billingFilter]);
+
+  function openNewBuilder() {
+    setFeedback(null);
+    if (!partnerId && data.mitra[0]) {
+      setPartnerId(data.mitra[0].id);
+    }
+    setShowBuilder(true);
+  }
+
+  function handleSelectService(index: number, code: string) {
+    const svc = data.services.find((s) => s.code === code);
+    setLines((prev) =>
+      prev.map((line, i) => {
+        if (i !== index) return line;
+        if (!svc) return {...line, code: 'CUSTOM'};
+        return {
+          ...line,
+          code: svc.code,
+          description: svc.name,
+          price: svc.price,
+        };
+      })
+    );
+  }
+
+  function updateLine(index: number, patch: Partial<DraftLine>) {
+    setLines((prev) =>
+      prev.map((line, i) => (i === index ? {...line, ...patch} : line))
+    );
+  }
+
+  function addLine() {
+    const svc = data.services[0];
+    setLines((prev) => [
+      ...prev,
+      {
+        code: svc?.code ?? 'CUSTOM',
+        description: svc?.name ?? '',
+        qty: 1,
+        price: svc?.price ?? 0,
+        discountType: 'nominal',
+        discountValue: 0,
+      },
+    ]);
+  }
+
+  function removeLine(index: number) {
+    if (lines.length <= 1) return;
+    setLines((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    const chosenPartnerId = partnerId || data.mitra[0]?.id || '';
+    if (!chosenPartnerId) {
+      setFeedback({
+        type: 'error',
+        text: 'Pilih mitra terlebih dahulu. Jika belum ada mitra, tambahkan di menu Database.',
+      });
+      return;
+    }
+
+    const partnerObj = data.mitra.find((m) => m.id === chosenPartnerId);
+    onConfirm({
+      title: 'Simpan Quotation ke Google Sheets',
+      description: `Quotation baru untuk ${partnerObj?.name || chosenPartnerId} senilai ${formatRupiah(totals.total)} (${lines.length} baris layanan) akan ditambahkan ke sheet Quotation Register, Quotation Lines, dan Document Archive. Lanjutkan?`,
+      confirmLabel: 'Simpan Quotation',
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          const res = await saveSqsQuotation(
+            spreadsheetId,
+            accessToken,
+            data.user,
+            {
+              partnerId: chosenPartnerId,
+              date,
+              validUntil,
+              discountType: docDiscountType,
+              discountValue: docDiscountValue,
+              notes,
+              items: lines,
+            }
+          );
+          await onRefresh();
+          setShowBuilder(false);
+          setNotes('');
+          setDocDiscountValue(0);
+          setFeedback({
+            type: 'success',
+            text: `Quotation ${res.no} berhasil disimpan (${formatRupiah(res.total)}) dan siap dijadikan Invoice Tagihan.`,
+            createdQtnNo: res.no,
+          });
+        } catch (err) {
+          setFeedback({
+            type: 'error',
+            text:
+              err instanceof Error ? err.message : 'Gagal menyimpan quotation.',
+          });
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
+  }
+
+  function handleOpenPdf(qtnNo: string) {
+    const entry = data.archive.find(
+      (a) => a.type === 'QUOTATION' && a.number === qtnNo
+    );
+    if (entry) {
+      onOpenArchiveDoc(entry);
+    } else {
+      setFeedback({
+        type: 'error',
+        text: `Arsip dokumen untuk ${qtnNo} belum ditemukan.`,
+      });
+    }
+  }
+
+  function handleDeleteQuotation(qtnNo: string, company: string) {
+    setFeedback(null);
+    onConfirm({
+      title: `Hapus Quotation ${qtnNo}?`,
+      description: `Quotation ${qtnNo} (${company}) beserta rincian baris layanan dan arsipnya akan dihapus permanen dari Google Sheets. Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: 'Hapus Quotation',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          await deleteSqsQuotation(
+            spreadsheetId,
+            accessToken,
+            data.user,
+            qtnNo
+          );
+          await onRefresh();
+          setFeedback({
+            type: 'success',
+            text: `Quotation ${qtnNo} berhasil dihapus dari Google Sheets.`,
+          });
+        } catch (err) {
+          setFeedback({
+            type: 'error',
+            text:
+              err instanceof Error
+                ? err.message
+                : 'Gagal menghapus quotation.',
+          });
+        }
+      },
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      {feedback && (
+        <div
+          className={`rounded-xl border px-5 py-3.5 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            feedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-red-200 bg-red-50 text-red-900'
+          }`}
+        >
+          <span>{feedback.text}</span>
+          {feedback.type === 'success' && feedback.createdQtnNo && canCreate && (
+            <button
+              type="button"
+              onClick={() => onCreateInvoice(feedback.createdQtnNo!)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#17324d] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Receipt className="h-3.5 w-3.5" />
+              Buat Invoice Tagihan
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nomor, mitra, atau PIC..."
+              className="pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 w-64 focus:border-[#17324d] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            {(['Semua', 'Belum Ditagih', 'Sudah Ditagih'] as const).map(
+              (st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setBillingFilter(st)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    billingFilter === st
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {st}
+                </button>
+              )
+            )}
+          </div>
+        </div>
+
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() => (showBuilder ? setShowBuilder(false) : openNewBuilder())}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {showBuilder ? (
+              <>
+                <X className="h-4 w-4" />
+                Tutup Form
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" />
+                Buat Quotation
+              </>
+            )}
+          </button>
+        )}
+      </div>
+
+      {showBuilder && canCreate && (
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-6">
+          <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-200">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 font-display">
+                Buat Quotation Baru
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Nomor dokumen (QTN/SQS/xxx/Tahun) dibuat otomatis saat disimpan
+                ke Google Sheets dan langsung dapat dijadikan Invoice Tagihan.
+              </p>
+            </div>
+          </div>
+
+          {data.mitra.length === 0 ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                Database Mitra masih kosong. Tambahkan minimal satu perusahaan
+                mitra sebelum menerbitkan Quotation.
+              </div>
+              <button
+                type="button"
+                onClick={onGoToDatabase}
+                className="rounded-lg bg-[#17324d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap"
+              >
+                Tambah Mitra di Database
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Mitra / Perusahaan
+                  </label>
+                  <select
+                    required
+                    value={partnerId}
+                    onChange={(e) => setPartnerId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#17324d] focus:outline-none"
+                  >
+                    <option value="">-- Pilih Mitra --</option>
+                    {data.mitra.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.pic || m.id})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Tanggal Quotation
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#17324d] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Berlaku Sampai (Valid Until)
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={validUntil}
+                    onChange={(e) => setValidUntil(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#17324d] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-slate-800">
+                    Rincian Layanan
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addLine}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#17324d] hover:underline cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Baris
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="px-3 py-2 font-medium w-44">
+                          Preset Layanan
+                        </th>
+                        <th className="px-3 py-2 font-medium">Deskripsi</th>
+                        <th className="px-3 py-2 font-medium w-20">Qty</th>
+                        <th className="px-3 py-2 font-medium w-36">
+                          Harga Satuan (Rp)
+                        </th>
+                        <th className="px-3 py-2 font-medium w-44">Diskon</th>
+                        <th className="px-3 py-2 font-medium text-right w-36">
+                          Total Baris
+                        </th>
+                        <th className="px-2 py-2 w-10"></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {lines.map((line, idx) => {
+                        const gross =
+                          (Number(line.qty) || 0) * (Number(line.price) || 0);
+                        const cut = calcDiscount(
+                          gross,
+                          line.discountType,
+                          line.discountValue
+                        );
+                        const lineTotal = Math.max(0, gross - cut);
+                        return (
+                          <tr key={idx}>
+                            <td className="px-3 py-2">
+                              <select
+                                value={line.code}
+                                onChange={(e) =>
+                                  handleSelectService(idx, e.target.value)
+                                }
+                                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                              >
+                                {data.services.map((s) => (
+                                  <option key={s.code} value={s.code}>
+                                    {s.code} — {s.name}
+                                  </option>
+                                ))}
+                                <option value="CUSTOM">Custom / Lainnya</option>
+                              </select>
+                            </td>
+                            <td className="px-3 py-2">
+                              <input
+                                type="text"
+                                required
+                                value={line.description}
+                                onChange={(e) =>
+                                  updateLine(idx, {description: e.target.value})
+                                }
+                                placeholder="Deskripsi layanan"
+                                className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                              />
+                            </td>
+                            <td className="px-3 py-2">
+                              <input
+                                type="number"
+                                min={1}
+                                required
+                                value={line.qty}
+                                onChange={(e) =>
+                                  updateLine(idx, {
+                                    qty: Math.max(1, Number(e.target.value)),
+                                  })
+                                }
+                                className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono text-right"
+                              />
+                            </td>
+                            <td className="px-3 py-2">
+                              <RupiahInput
+                                required
+                                value={line.price}
+                                onChange={(val) =>
+                                  updateLine(idx, {price: val})
+                                }
+                                className="rounded!"
+                                inputClassName="py-1.5!"
+                                ariaLabel={`Harga satuan baris ${idx + 1}`}
+                              />
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex items-center gap-1">
+                                <select
+                                  value={line.discountType}
+                                  onChange={(e) =>
+                                    updateLine(idx, {
+                                      discountType: e.target
+                                        .value as DiscountType,
+                                      discountValue: 0,
+                                    })
+                                  }
+                                  className="rounded border border-slate-300 bg-white px-1.5 py-1.5 text-xs"
+                                >
+                                  <option value="nominal">Rp</option>
+                                  <option value="persen">%</option>
+                                </select>
+                                {line.discountType === 'nominal' ? (
+                                  <RupiahInput
+                                    value={line.discountValue}
+                                    onChange={(val) =>
+                                      updateLine(idx, {discountValue: val})
+                                    }
+                                    showPrefix={false}
+                                    className="w-full rounded!"
+                                    inputClassName="py-1.5! px-2!"
+                                    ariaLabel={`Diskon baris ${idx + 1}`}
+                                  />
+                                ) : (
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    value={line.discountValue}
+                                    onChange={(e) =>
+                                      updateLine(idx, {
+                                        discountValue: Math.max(
+                                          0,
+                                          Math.min(100, Number(e.target.value) || 0)
+                                        ),
+                                      })
+                                    }
+                                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono text-right"
+                                  />
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-medium text-slate-900 whitespace-nowrap">
+                              {formatRupiah(lineTotal)}
+                            </td>
+                            <td className="px-2 py-2 text-center">
+                              <button
+                                type="button"
+                                disabled={lines.length <= 1}
+                                onClick={() => removeLine(idx)}
+                                className="text-slate-400 hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                                title="Hapus baris"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
+                <div className="lg:col-span-7 space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                      Diskon Tambahan Dokumen
+                    </label>
+                    <div className="flex items-center gap-2 max-w-xs">
+                      <select
+                        value={docDiscountType}
+                        onChange={(e) => {
+                          setDocDiscountType(e.target.value as DiscountType);
+                          setDocDiscountValue(0);
+                        }}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                      >
+                        <option value="nominal">Nominal (Rp)</option>
+                        <option value="persen">Persen (%)</option>
+                      </select>
+                      {docDiscountType === 'nominal' ? (
+                        <RupiahInput
+                          value={docDiscountValue}
+                          onChange={setDocDiscountValue}
+                          className="w-full"
+                          ariaLabel="Diskon tambahan dokumen"
+                        />
+                      ) : (
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={docDiscountValue}
+                          onChange={(e) =>
+                            setDocDiscountValue(
+                              Math.max(0, Math.min(100, Number(e.target.value) || 0))
+                            )
+                          }
+                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-right"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                      Catatan Quotation
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Syarat pembayaran, jadwal pelaksanaan, atau keterangan tambahan..."
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#17324d] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-3">
+                  <div className="flex justify-between text-xs text-slate-600">
+                    <span>Subtotal</span>
+                    <span className="font-mono">
+                      {formatRupiah(totals.subtotal)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs text-slate-600">
+                    <span>Total Diskon</span>
+                    <span className="font-mono text-red-700">
+                      - {formatRupiah(totals.totalDiscount)}
+                    </span>
+                  </div>
+                  <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">
+                    <span className="text-sm font-bold text-[#17324d]">
+                      Total Akhir
+                    </span>
+                    <span className="text-xl font-bold font-mono text-[#17324d]">
+                      {formatRupiah(totals.total)}
+                    </span>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full mt-2 rounded-lg bg-[#17324d] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1e4266] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {submitting
+                      ? 'Menyimpan ke Google Sheets...'
+                      : 'Terbitkan & Arsipkan Quotation'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
+
+      <section className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Quotation Register
+          </h2>
+          <span className="text-xs font-mono text-slate-500">
+            {filteredQuotations.length} dokumen
+          </span>
+        </div>
+
+        {filteredQuotations.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-500">
+            Tidak ada quotation yang sesuai filter.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Nomor</th>
+                  <th className="px-4 py-3 font-medium">Perusahaan</th>
+                  <th className="px-4 py-3 font-medium">PIC</th>
+                  <th className="px-4 py-3 font-medium">Tanggal</th>
+                  <th className="px-4 py-3 font-medium text-right">Total</th>
+                  <th className="px-4 py-3 font-medium">Status Tagihan</th>
+                  <th className="px-4 py-3 font-medium text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredQuotations.map((q) => {
+                  const linkedInv = invoiceByQtn.get(q.no);
+                  return (
+                    <tr key={q.no} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 font-mono font-medium text-slate-900 whitespace-nowrap">
+                        {q.no}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-slate-900">
+                        {q.company}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">{q.pic || '-'}</td>
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                        {formatDateIndo(q.date)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-medium text-slate-900 whitespace-nowrap">
+                        {formatRupiah(q.total)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {linkedInv ? (
+                          <span className="text-xs font-medium text-emerald-700">
+                            Sudah Ditagih ·{' '}
+                            <span className="font-mono">{linkedInv.no}</span>
+                          </span>
+                        ) : (
+                          <span className="text-xs font-medium text-amber-700">
+                            Belum Ditagih
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {canCreate && !linkedInv && (
+                            <button
+                              type="button"
+                              onClick={() => onCreateInvoice(q.no)}
+                              className="inline-flex items-center gap-1 rounded-md bg-[#17324d] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1e4266] cursor-pointer whitespace-nowrap"
+                            >
+                              <Receipt className="h-3.5 w-3.5" />
+                              Buat Tagihan
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPdf(q.no)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#17324d] hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            PDF
+                          </button>
+                          {canCreate && !linkedInv && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteQuotation(q.no, q.company)}
+                              title={`Hapus ${q.no}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:border-red-300 hover:bg-red-50 cursor-pointer whitespace-nowrap"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

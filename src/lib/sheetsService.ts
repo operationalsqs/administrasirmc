@@ -26,6 +26,23 @@ import {
   SQS_TABLES,
   updateSheetRange,
 } from './sheetsApi.ts';
+import {
+  callAppsScriptAction,
+  callRmcServerAction,
+  isAppsScriptSessionToken,
+  isRemoteSessionToken,
+} from './rmcApiClient.ts';
+
+function callRemoteBackend<T = unknown>(
+  action: string,
+  token: string,
+  payload: Record<string, unknown>
+): Promise<T> {
+  if (isAppsScriptSessionToken(token)) {
+    return callAppsScriptAction<T>(action, token, payload);
+  }
+  return callRmcServerAction<T>(action, token, payload);
+}
 
 function money(v: unknown): number {
   if (typeof v === 'number' && Number.isFinite(v)) {
@@ -203,22 +220,24 @@ export async function loginSqsUser(
   const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
   const cleanId = payload.userId.trim();
   const row = rows.find(
-    (r) => String(r[0] ?? '').trim() === cleanId && String(r[4] ?? '') === 'Aktif'
+    (r) =>
+      String(r[0] ?? '').trim().toLowerCase() === cleanId.toLowerCase() &&
+      String(r[4] ?? '').trim().toLowerCase() === 'aktif'
   );
   if (!row) {
     throw new Error('User ID atau password salah.');
   }
-  const salt = String(row[2] ?? '');
-  const expectedHash = String(row[1] ?? '');
+  const salt = String(row[2] ?? '').trim();
+  const expectedHash = String(row[1] ?? '').trim();
   const actualHash = await sha256Hex(salt + payload.password);
   if (actualHash !== expectedHash) {
     throw new Error('User ID atau password salah.');
   }
 
   return {
-    userId: String(row[0] ?? cleanId),
+    userId: String(row[0] ?? cleanId).trim(),
     role: normalizeRole(row[3]),
-    name: String(row[6] ?? row[0] ?? cleanId),
+    name: String(row[6] ?? row[0] ?? cleanId).trim(),
   };
 }
 
@@ -227,6 +246,14 @@ export async function listSqsUsers(
   accessToken: string,
   actor: SessionUser
 ): Promise<UserSummary[]> {
+  if (isRemoteSessionToken(accessToken)) {
+    const res = await callRemoteBackend<{users: UserSummary[]}>(
+      'listUsers',
+      accessToken,
+      {spreadsheetId}
+    );
+    return res.users;
+  }
   if (actor.role !== 'Management') {
     throw new Error(
       `Akses ditolak. Hak akses akun ${actor.role} tidak mengizinkan tindakan ini.`
@@ -250,6 +277,13 @@ export async function createSqsUser(
   actor: SessionUser,
   payload: {userId: string; password: string; role: Role; name: string}
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('createUser', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+    return;
+  }
   if (actor.role !== 'Management') {
     throw new Error('Akses ditolak. Hanya Management yang dapat membuat akun.');
   }
@@ -297,6 +331,14 @@ export async function setSqsUserStatus(
   targetUserId: string,
   status: UserStatus
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('setUserStatus', accessToken, {
+      spreadsheetId,
+      targetUserId,
+      status,
+    });
+    return;
+  }
   if (actor.role !== 'Management') {
     throw new Error('Akses ditolak. Hanya Management yang dapat mengubah status akun.');
   }
@@ -322,6 +364,11 @@ export async function fetchSqsAppData(
   accessToken: string,
   user: SessionUser
 ): Promise<AppDataPayload> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemoteBackend<AppDataPayload>('appData', accessToken, {
+      spreadsheetId,
+    });
+  }
   const tableNames = Object.keys(SQS_TABLES);
   const ranges = tableNames.map((name) => `'${name}'!A2:Z`);
 
@@ -639,6 +686,12 @@ export async function createSqsMitra(
   actor: SessionUser,
   payload: Omit<Mitra, 'id'>
 ): Promise<Mitra> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemoteBackend<Mitra>('createMitra', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menambah data klien.');
   }
@@ -690,6 +743,14 @@ export async function updateSqsMitra(
   id: string,
   payload: Omit<Mitra, 'id'>
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('updateMitra', accessToken, {
+      spreadsheetId,
+      id,
+      payload,
+    });
+    return;
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk mengubah data klien.');
   }
@@ -723,6 +784,13 @@ export async function createSqsService(
   actor: SessionUser,
   payload: ServiceItem
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('createService', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+    return;
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menambah layanan.');
   }
@@ -752,6 +820,14 @@ export async function updateSqsService(
   code: string,
   payload: Omit<ServiceItem, 'code'>
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('updateService', accessToken, {
+      spreadsheetId,
+      code,
+      payload,
+    });
+    return;
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk mengubah layanan.');
   }
@@ -780,6 +856,13 @@ export async function deleteSqsService(
   actor: SessionUser,
   code: string
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('deleteService', accessToken, {
+      spreadsheetId,
+      code,
+    });
+    return;
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menghapus layanan.');
   }
@@ -824,6 +907,14 @@ export async function saveSqsQuotation(
     }>;
   }
 ): Promise<{no: string; subtotal: number; discount: number; total: number}> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemoteBackend<{
+      no: string;
+      subtotal: number;
+      discount: number;
+      total: number;
+    }>('saveQuotation', accessToken, {spreadsheetId, payload});
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk membuat quotation.');
   }
@@ -934,6 +1025,15 @@ export async function saveSqsInvoice(
   actor: SessionUser,
   payload: {qtnNo: string; date: string; dueDate: string; paid?: number}
 ): Promise<{no: string; total: number; paid: number; due: number; status: PaymentStatus}> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemoteBackend<{
+      no: string;
+      total: number;
+      paid: number;
+      due: number;
+      status: PaymentStatus;
+    }>('saveInvoice', accessToken, {spreadsheetId, payload});
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk membuat invoice.');
   }
@@ -1035,6 +1135,13 @@ export async function updateSqsInvoicePayment(
   paid: number,
   dueDate?: string
 ): Promise<{due: number; status: string}> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemoteBackend<{due: number; status: string}>(
+      'updateInvoicePayment',
+      accessToken,
+      {spreadsheetId, no, paid, dueDate}
+    );
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk memperbarui pembayaran.');
   }
@@ -1093,6 +1200,12 @@ export async function recordSqsTransaction(
     reference: string;
   }
 ): Promise<{id: string}> {
+  if (isRemoteSessionToken(accessToken)) {
+    return callRemoteBackend<{id: string}>('recordTransaction', accessToken, {
+      spreadsheetId,
+      payload,
+    });
+  }
   if (!FINANCE_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk mencatat transaksi keuangan.');
   }
@@ -1138,6 +1251,14 @@ export async function updateSqsTransaction(
     reference: string;
   }
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('updateTransaction', accessToken, {
+      spreadsheetId,
+      id,
+      payload,
+    });
+    return;
+  }
   if (!FINANCE_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk mengubah transaksi keuangan.');
   }
@@ -1180,6 +1301,13 @@ export async function deleteSqsTransaction(
   actor: SessionUser,
   id: string
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('deleteTransaction', accessToken, {
+      spreadsheetId,
+      id,
+    });
+    return;
+  }
   if (!FINANCE_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menghapus transaksi keuangan.');
   }
@@ -1208,6 +1336,13 @@ export async function deleteSqsQuotation(
   actor: SessionUser,
   qtnNo: string
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('deleteQuotation', accessToken, {
+      spreadsheetId,
+      qtnNo,
+    });
+    return;
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menghapus quotation.');
   }
@@ -1258,6 +1393,13 @@ export async function deleteSqsInvoice(
   actor: SessionUser,
   invNo: string
 ): Promise<void> {
+  if (isRemoteSessionToken(accessToken)) {
+    await callRemoteBackend('deleteInvoice', accessToken, {
+      spreadsheetId,
+      invNo,
+    });
+    return;
+  }
   if (!ADMIN_WRITE_ROLES.includes(actor.role)) {
     throw new Error('Akses ditolak untuk menghapus invoice.');
   }

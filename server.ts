@@ -1,11 +1,17 @@
 import express from 'express';
 import path from 'path';
 import {createServer as createViteServer} from 'vite';
+import {handleRmcApiRequest} from './server/rmcApi.ts';
 
 const PORT = 3000;
 
 async function startServer() {
   const app = express();
+  app.use(express.json({limit: '2mb'}));
+
+  app.all('/api/rmc', (req, res) => {
+    void handleRmcApiRequest(req, res);
+  });
 
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(process.cwd(), 'dist');

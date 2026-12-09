@@ -39,6 +39,14 @@ import {
   initGoogleAuth,
 } from './lib/firebaseAuth.ts';
 import {
+  fetchAppsScriptStatus,
+  fetchRmcServerStatus,
+  isRemoteSessionToken,
+  setActiveAppsScriptUrl,
+  type AppsScriptStatus,
+  type RmcServerStatus,
+} from './lib/rmcApiClient.ts';
+import {
   DEFAULT_SPREADSHEET_ID,
   extractSpreadsheetId,
   getSpreadsheetMeta,
@@ -73,6 +81,25 @@ const NAV_ITEMS: NavItem[] = [
 
 const SHEET_ID_KEY = 'rmc_spreadsheet_id';
 const SHEET_TITLE_KEY = 'rmc_spreadsheet_title';
+const APPS_SCRIPT_URL_KEY = 'rmc_apps_script_url';
+
+function resolveInitialAppsScriptUrl(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const scriptParam = params.get('script');
+    if (scriptParam && scriptParam.trim()) {
+      const clean = scriptParam.trim();
+      localStorage.setItem(APPS_SCRIPT_URL_KEY, clean);
+      return clean;
+    }
+    const stored = localStorage.getItem(APPS_SCRIPT_URL_KEY);
+    if (stored && stored.trim()) return stored.trim();
+  } catch {
+    // ignore storage/URL errors
+  }
+  const envUrl = import.meta.env.VITE_APPS_SCRIPT_URL;
+  return typeof envUrl === 'string' && envUrl.trim() ? envUrl.trim() : null;
+}
 
 function resolveInitialSpreadsheetId(): string | null {
   try {
@@ -116,6 +143,15 @@ export default function App() {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [copiedSheetLink, setCopiedSheetLink] = useState(false);
+  const [appsScriptUrl, setAppsScriptUrlState] = useState<string | null>(
+    resolveInitialAppsScriptUrl
+  );
+  const [appsScriptStatus, setAppsScriptStatus] = useState<AppsScriptStatus>({
+    connected: false,
+  });
+  const [serverStatus, setServerStatus] = useState<RmcServerStatus>({
+    serverMode: false,
+  });
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
 
   const [appData, setAppData] = useState<AppDataPayload | null>(null);
@@ -242,14 +278,129 @@ export default function App() {
     return results;
   }, [globalSearch, appData]);
 
+  // Keep ?sheet=<id> and &script=<url> in the URL so copying the link works on other devices
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      let changed = false;
+      const curSheet = url.searchParams.get('sheet');
+      if (spreadsheetId) {
+        if (curSheet !== spreadsheetId) {
+          url.searchParams.set('sheet', spreadsheetId);
+          changed = true;
+        }
+      } else if (curSheet) {
+        url.searchParams.delete('sheet');
+        changed = true;
+      }
+
+      const curScript = url.searchParams.get('script');
+      if (appsScriptUrl) {
+        if (curScript !== appsScriptUrl) {
+          url.searchParams.set('script', appsScriptUrl);
+          changed = true;
+        }
+      } else if (curScript) {
+        url.searchParams.delete('script');
+        changed = true;
+      }
+
+      if (changed) {
+        window.history.replaceState(null, '', url.toString());
+      }
+    } catch {
+      // ignore history errors
+    }
+  }, [spreadsheetId, appsScriptUrl]);
+
+  // Verify Google Apps Script Web App connection when appsScriptUrl is set
+  useEffect(() => {
+    setActiveAppsScriptUrl(appsScriptUrl);
+    if (!appsScriptUrl) {
+      setAppsScriptStatus({connected: false});
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const status = await fetchAppsScriptStatus(appsScriptUrl);
+      if (cancelled) return;
+      setAppsScriptStatus(status);
+      if (status.connected) {
+        if (status.spreadsheetId && !spreadsheetId) {
+          setSpreadsheetId(status.spreadsheetId);
+        }
+        if (status.spreadsheetTitle) {
+          setSpreadsheetTitle(status.spreadsheetTitle);
+          try {
+            if (status.spreadsheetId) {
+              localStorage.setItem(SHEET_ID_KEY, status.spreadsheetId);
+            }
+            localStorage.setItem(SHEET_TITLE_KEY, status.spreadsheetTitle);
+          } catch {
+            // ignore
+          }
+        }
+        if (typeof status.needsSetup === 'boolean') {
+          setNeedsSetup(status.needsSetup);
+        }
+        setSheetError(null);
+      } else if (status.error) {
+        setSheetError(status.error);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [appsScriptUrl, spreadsheetId]);
+
+  // Check if server-side cross-device login (/api/rmc) is active
+  useEffect(() => {
+    if (appsScriptStatus.connected) return;
+    let cancelled = false;
+    (async () => {
+      const status = await fetchRmcServerStatus(spreadsheetId);
+      if (cancelled) return;
+      setServerStatus(status);
+      if (status.serverMode) {
+        if (!spreadsheetId && status.configuredSpreadsheetId) {
+          setSpreadsheetId(status.configuredSpreadsheetId);
+        }
+        if (status.spreadsheetTitle) {
+          setSpreadsheetTitle(status.spreadsheetTitle);
+          try {
+            if (spreadsheetId) {
+              localStorage.setItem(SHEET_ID_KEY, spreadsheetId);
+            }
+            localStorage.setItem(SHEET_TITLE_KEY, status.spreadsheetTitle);
+          } catch {
+            // ignore storage errors
+          }
+        }
+        if (typeof status.needsSetup === 'boolean') {
+          setNeedsSetup(status.needsSetup);
+        }
+        if (status.sheetError) {
+          setSheetError(status.sheetError);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [spreadsheetId, appsScriptStatus.connected]);
+
   useEffect(() => {
     const unsub = initGoogleAuth(
       (user, token) => {
         setGoogleUser(user);
-        setAccessToken(token);
+        setAccessToken((prev) =>
+          isRemoteSessionToken(prev) ? prev : token
+        );
       },
       () => {
-        setAccessToken(null);
+        setAccessToken((prev) =>
+          isRemoteSessionToken(prev) ? prev : null
+        );
       },
       (user) => {
         setGoogleUser(user);
@@ -260,7 +411,14 @@ export default function App() {
 
   // Verify saved/default spreadsheet when Google OAuth token becomes available
   useEffect(() => {
-    if (!accessToken || !spreadsheetId) return;
+    if (
+      !accessToken ||
+      isRemoteSessionToken(accessToken) ||
+      appsScriptStatus.connected ||
+      !spreadsheetId
+    ) {
+      return;
+    }
     let cancelled = false;
     (async () => {
       setCheckingSheet(true);
@@ -409,15 +567,45 @@ export default function App() {
   }
 
   function handleRmcLogout() {
+    if (isRemoteSessionToken(accessToken)) {
+      setAccessToken(null);
+    }
     setSessionUser(null);
     setAppData(null);
     setActiveTab('dashboard');
     setPreselectedQtnNo(null);
   }
 
+  function handleSaveAppsScriptUrl(url: string) {
+    const clean = url.trim();
+    setAppsScriptUrlState(clean);
+    setActiveAppsScriptUrl(clean);
+    try {
+      localStorage.setItem(APPS_SCRIPT_URL_KEY, clean);
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleClearAppsScriptUrl() {
+    setAppsScriptUrlState(null);
+    setActiveAppsScriptUrl(null);
+    setAppsScriptStatus({connected: false});
+    try {
+      localStorage.removeItem(APPS_SCRIPT_URL_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
   async function handleCopyAutoLoginLink() {
     if (!spreadsheetId) return;
-    const url = `${window.location.origin}/?sheet=${encodeURIComponent(spreadsheetId)}`;
+    const params = new URLSearchParams();
+    params.set('sheet', spreadsheetId);
+    if (appsScriptUrl) {
+      params.set('script', appsScriptUrl);
+    }
+    const url = `${window.location.origin}/?${params.toString()}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedSheetLink(true);
@@ -447,6 +635,10 @@ export default function App() {
           spreadsheetTitle={spreadsheetTitle}
           needsSetup={needsSetup}
           sheetError={sheetError}
+          serverMode={serverStatus.serverMode}
+          serviceAccountEmail={serverStatus.serviceAccountEmail}
+          appsScriptUrl={appsScriptUrl}
+          appsScriptConnected={appsScriptStatus.connected}
           onClearSheetError={() => setSheetError(null)}
           onGoogleConnected={(user, token) => {
             setGoogleUser(user);
@@ -457,6 +649,10 @@ export default function App() {
           onResetSpreadsheet={handleResetSpreadsheet}
           onSetupComplete={() => setNeedsSetup(false)}
           onLoginSuccess={(user) => setSessionUser(user)}
+          onServerLoginSuccess={(user, serverToken) => {
+            setAccessToken(serverToken);
+            setSessionUser(user);
+          }}
           onConfirm={handleConfirmRequest}
         />
       </>
@@ -778,6 +974,12 @@ export default function App() {
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
                       currentUser={sessionUser}
+                      serverMode={serverStatus.serverMode}
+                      serviceAccountEmail={serverStatus.serviceAccountEmail}
+                      appsScriptUrl={appsScriptUrl}
+                      appsScriptConnected={appsScriptStatus.connected}
+                      onSaveAppsScriptUrl={handleSaveAppsScriptUrl}
+                      onClearAppsScriptUrl={handleClearAppsScriptUrl}
                       onConfirm={handleConfirmRequest}
                     />
                   )}

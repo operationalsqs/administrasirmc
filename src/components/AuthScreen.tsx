@@ -1,6 +1,8 @@
 import {useState, type FormEvent} from 'react';
 import type {User as FirebaseUser} from 'firebase/auth';
 import {
+  Check,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
@@ -13,6 +15,13 @@ import {
 } from 'lucide-react';
 import robloxBackdrop from '../assets/images/rmc_roblox_backdrop_1796799025343.jpg';
 import {googleSignIn} from '../lib/firebaseAuth.ts';
+import {
+  connectSheetViaRmcServer,
+  loginViaAppsScript,
+  loginViaRmcServer,
+  setupAdminViaAppsScript,
+  setupAdminViaRmcServer,
+} from '../lib/rmcApiClient.ts';
 import {
   createSqsSpreadsheet,
   extractSpreadsheetId,
@@ -34,6 +43,10 @@ interface AuthScreenProps {
   spreadsheetTitle: string | null;
   needsSetup: boolean;
   sheetError?: string | null;
+  serverMode?: boolean;
+  serviceAccountEmail?: string;
+  appsScriptUrl?: string | null;
+  appsScriptConnected?: boolean;
   onClearSheetError?: () => void;
   onGoogleConnected: (user: FirebaseUser, token: string) => void;
   onGoogleDisconnect: () => Promise<void>;
@@ -41,6 +54,7 @@ interface AuthScreenProps {
   onResetSpreadsheet: () => void;
   onSetupComplete: () => void;
   onLoginSuccess: (user: SessionUser) => void;
+  onServerLoginSuccess?: (user: SessionUser, serverToken: string) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
 
@@ -51,6 +65,10 @@ export function AuthScreen({
   spreadsheetTitle,
   needsSetup,
   sheetError,
+  serverMode = false,
+  serviceAccountEmail,
+  appsScriptUrl,
+  appsScriptConnected = false,
   onClearSheetError,
   onGoogleConnected,
   onGoogleDisconnect,
@@ -58,8 +76,10 @@ export function AuthScreen({
   onResetSpreadsheet,
   onSetupComplete,
   onLoginSuccess,
+  onServerLoginSuccess,
   onConfirm,
 }: AuthScreenProps) {
+  const remoteLoginActive = appsScriptConnected || serverMode;
   const [sheetInput, setSheetInput] = useState(spreadsheetId ?? '');
   const [userId, setUserId] = useState('');
   const [name, setName] = useState('');
@@ -67,8 +87,26 @@ export function AuthScreen({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  async function handleCopyShareLink() {
+    if (!spreadsheetId) return;
+    const params = new URLSearchParams();
+    params.set('sheet', spreadsheetId);
+    if (appsScriptUrl) {
+      params.set('script', appsScriptUrl);
+    }
+    const url = `${window.location.origin}/?${params.toString()}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
 
   async function handleGoogleLogin() {
     setError(null);
@@ -126,7 +164,7 @@ export function AuthScreen({
 
   function handleConnectExistingSheet(e: FormEvent) {
     e.preventDefault();
-    if (!accessToken) return;
+    if (!serverMode && !accessToken) return;
     const id = extractSpreadsheetId(sheetInput);
     if (!id) {
       setError('Masukkan URL atau ID Google Spreadsheet yang valid.');
@@ -141,18 +179,29 @@ export function AuthScreen({
         setLoading(true);
         setError(null);
         try {
-          const meta = await setupSqsSchemaAndSeed(id, accessToken);
-          const status = await getSqsAuthStatus(meta.spreadsheetId, accessToken);
-          onSpreadsheetConnected(
-            meta.spreadsheetId,
-            meta.properties.title,
-            status.needsSetup
-          );
+          if (serverMode) {
+            const res = await connectSheetViaRmcServer(id);
+            onSpreadsheetConnected(
+              res.spreadsheetId,
+              res.title,
+              res.needsSetup
+            );
+          } else if (accessToken) {
+            const meta = await setupSqsSchemaAndSeed(id, accessToken);
+            const status = await getSqsAuthStatus(meta.spreadsheetId, accessToken);
+            onSpreadsheetConnected(
+              meta.spreadsheetId,
+              meta.properties.title,
+              status.needsSetup
+            );
+          }
         } catch (err) {
           setError(
             err instanceof Error
               ? err.message
-              : 'Gagal mengakses Google Spreadsheet. Pastikan ID benar dan akun Google Anda memiliki akses edit.'
+              : serviceAccountEmail
+                ? `Gagal mengakses Google Spreadsheet. Pastikan sheet sudah dibagikan sebagai Editor ke ${serviceAccountEmail}.`
+                : 'Gagal mengakses Google Spreadsheet. Pastikan ID benar dan akun Google Anda memiliki akses edit.'
           );
         } finally {
           setLoading(false);
@@ -163,7 +212,7 @@ export function AuthScreen({
 
   function handleSetupAdmin(e: FormEvent) {
     e.preventDefault();
-    if (!accessToken || !spreadsheetId) return;
+    if ((!remoteLoginActive && !accessToken) || !spreadsheetId) return;
     setError(null);
     setSuccessMsg(null);
 
@@ -179,11 +228,27 @@ export function AuthScreen({
       onConfirm: async () => {
         setLoading(true);
         try {
-          await setupFirstSqsAdmin(spreadsheetId, accessToken, {
-            userId: userId.trim(),
-            password,
-            name: name.trim(),
-          });
+          if (appsScriptConnected && appsScriptUrl) {
+            await setupAdminViaAppsScript(
+              appsScriptUrl,
+              userId.trim(),
+              password,
+              name.trim()
+            );
+          } else if (serverMode) {
+            await setupAdminViaRmcServer(
+              spreadsheetId,
+              userId.trim(),
+              password,
+              name.trim()
+            );
+          } else if (accessToken) {
+            await setupFirstSqsAdmin(spreadsheetId, accessToken, {
+              userId: userId.trim(),
+              password,
+              name: name.trim(),
+            });
+          }
           setSuccessMsg(
             'Akun Management berhasil disimpan di Google Sheets. Silakan login.'
           );
@@ -208,19 +273,60 @@ export function AuthScreen({
     onClearSheetError?.();
     setLoading(true);
     try {
+      if (appsScriptConnected && appsScriptUrl) {
+        const res = await loginViaAppsScript(
+          appsScriptUrl,
+          userId.trim(),
+          password
+        );
+        if (onServerLoginSuccess) {
+          onServerLoginSuccess(res.user, res.token);
+        } else {
+          onLoginSuccess(res.user);
+        }
+        return;
+      }
+
+      if (serverMode) {
+        const res = await loginViaRmcServer(
+          spreadsheetId,
+          userId.trim(),
+          password
+        );
+        if (onServerLoginSuccess) {
+          onServerLoginSuccess(res.user, res.token);
+        } else {
+          onLoginSuccess(res.user);
+        }
+        return;
+      }
+
       let token = accessToken;
+      let signedUser = googleUser;
       if (!token) {
         const res = await googleSignIn();
         token = res.accessToken;
-        onGoogleConnected(res.user, res.accessToken);
+        signedUser = res.user;
       }
+
       const user = await loginSqsUser(spreadsheetId, token, {
         userId: userId.trim(),
         password,
       });
+
+      if (!accessToken && signedUser) {
+        onGoogleConnected(signedUser, token);
+      }
       onLoginSuccess(user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal masuk ke sistem.');
+      const msg = err instanceof Error ? err.message : 'Gagal masuk ke sistem.';
+      if (/permission|403|caller does not have/i.test(msg)) {
+        setError(
+          'Akun Google di perangkat ini belum diberi izin Editor di Google Sheet RMC. Minta Management membagikan Google Sheet RMC ke email Google Anda, atau aktifkan GOOGLE_SERVICE_ACCOUNT_JSON agar semua akun bisa login langsung dengan User ID & Password.'
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -275,11 +381,28 @@ export function AuthScreen({
           <div className="flex items-center gap-3 text-xs">
             {spreadsheetId ? (
               <>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyShareLink()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 font-medium text-white hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-300" />
+                      <span>Link Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      <span>Salin Link</span>
+                    </>
+                  )}
+                </button>
                 <a
                   href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap max-w-[180px]"
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap max-w-[180px]"
                 >
                   <span className="truncate">
                     {spreadsheetTitle || 'Sheet RMC'}
@@ -471,67 +594,69 @@ export function AuthScreen({
                     </button>
                   </div>
 
-                  <div className="pt-2 space-y-3">
-                    <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                      <span className="h-px flex-1 bg-white/15" />
-                      <span>
-                        {accessToken
-                          ? 'Akun Google Terhubung'
-                          : 'atau hubungkan Google'}
-                      </span>
-                      <span className="h-px flex-1 bg-white/15" />
-                    </div>
-
-                    <div className="flex items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => void handleGoogleLogin()}
-                        disabled={loading}
-                        className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-5 py-2.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 shadow-sm cursor-pointer disabled:opacity-60"
-                      >
-                        <svg
-                          className="h-4 w-4 shrink-0"
-                          viewBox="0 0 48 48"
-                          aria-hidden="true"
-                        >
-                          <path
-                            fill="#EA4335"
-                            d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                          />
-                          <path
-                            fill="#4285F4"
-                            d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                          />
-                          <path
-                            fill="#FBBC05"
-                            d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                          />
-                          <path
-                            fill="#34A853"
-                            d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                          />
-                        </svg>
+                  {!remoteLoginActive && (
+                    <div className="pt-2 space-y-3">
+                      <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                        <span className="h-px flex-1 bg-white/15" />
                         <span>
                           {accessToken
-                            ? 'Ganti Akun Google'
-                            : 'Sign in with Google'}
+                            ? 'Akun Google Terhubung'
+                            : 'atau hubungkan Google'}
                         </span>
-                      </button>
+                        <span className="h-px flex-1 bg-white/15" />
+                      </div>
 
-                      {googleUser && (
+                      <div className="flex items-center justify-center gap-3">
                         <button
                           type="button"
-                          onClick={() => void onGoogleDisconnect()}
-                          className="text-[11px] font-medium text-emerald-300 hover:underline cursor-pointer whitespace-nowrap"
+                          onClick={() => void handleGoogleLogin()}
+                          disabled={loading}
+                          className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-5 py-2.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 shadow-sm cursor-pointer disabled:opacity-60"
                         >
-                          Putus Akun
+                          <svg
+                            className="h-4 w-4 shrink-0"
+                            viewBox="0 0 48 48"
+                            aria-hidden="true"
+                          >
+                            <path
+                              fill="#EA4335"
+                              d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                            />
+                            <path
+                              fill="#4285F4"
+                              d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                            />
+                            <path
+                              fill="#FBBC05"
+                              d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                            />
+                            <path
+                              fill="#34A853"
+                              d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                            />
+                          </svg>
+                          <span>
+                            {accessToken
+                              ? 'Ganti Akun Google'
+                              : 'Sign in with Google'}
+                          </span>
                         </button>
-                      )}
+
+                        {googleUser && (
+                          <button
+                            type="button"
+                            onClick={() => void onGoogleDisconnect()}
+                            className="text-[11px] font-medium text-emerald-300 hover:underline cursor-pointer whitespace-nowrap"
+                          >
+                            Putus Akun
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </form>
               </div>
-            ) : !accessToken ? (
+            ) : !remoteLoginActive && !accessToken ? (
               <div className="text-center">
                 <div className="inline-flex items-center justify-center h-11 w-11 rounded-xl bg-[#00823b]/25 border border-[#009846]/50 text-emerald-300 mb-3">
                   <FileSpreadsheet className="h-5 w-5" />
@@ -582,47 +707,54 @@ export function AuthScreen({
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/15 text-xs">
-                  <div className="min-w-0">
-                    <div className="text-slate-400">Akun Google terhubung</div>
-                    <div className="font-semibold text-white truncate">
-                      {googleUser?.email || googleUser?.displayName}
+                {!serverMode && (
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/15 text-xs">
+                    <div className="min-w-0">
+                      <div className="text-slate-400">Akun Google terhubung</div>
+                      <div className="font-semibold text-white truncate">
+                        {googleUser?.email || googleUser?.displayName}
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => void onGoogleDisconnect()}
+                      className="text-emerald-300 hover:underline font-medium cursor-pointer whitespace-nowrap"
+                    >
+                      Ganti Akun
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void onGoogleDisconnect()}
-                    className="text-emerald-300 hover:underline font-medium cursor-pointer whitespace-nowrap"
-                  >
-                    Ganti Akun
-                  </button>
-                </div>
+                )}
 
                 <div className="text-center">
                   <h1 className="text-xl font-bold text-white font-display">
                     Pilih Database Google Sheets
                   </h1>
                   <p className="text-xs text-slate-300 mt-1">
-                    Buat spreadsheet baru atau tempel URL Google Sheet RMC yang
-                    sudah ada.
+                    {serverMode
+                      ? 'Tempel URL Google Sheet RMC yang sudah dibagikan ke server.'
+                      : 'Buat spreadsheet baru atau tempel URL Google Sheet RMC yang sudah ada.'}
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={handleCreateNewSheet}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#00823b] hover:bg-[#009846] px-4 py-3 text-xs font-bold text-white disabled:opacity-60 transition-colors cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" />
-                  Buat Spreadsheet RMC Baru Otomatis
-                </button>
+                {!serverMode && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={handleCreateNewSheet}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#00823b] hover:bg-[#009846] px-4 py-3 text-xs font-bold text-white disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Buat Spreadsheet RMC Baru Otomatis
+                    </button>
 
-                <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                  <span className="h-px flex-1 bg-white/15" />
-                  <span>atau hubungkan yang ada</span>
-                  <span className="h-px flex-1 bg-white/15" />
-                </div>
+                    <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                      <span className="h-px flex-1 bg-white/15" />
+                      <span>atau hubungkan yang ada</span>
+                      <span className="h-px flex-1 bg-white/15" />
+                    </div>
+                  </>
+                )}
 
                 <form onSubmit={handleConnectExistingSheet} className="space-y-3">
                   <div>

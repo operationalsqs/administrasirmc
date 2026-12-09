@@ -136,7 +136,8 @@ export function extractSpreadsheetId(input: string): string {
 }
 
 export const DEFAULT_SPREADSHEET_ID: string | null = (() => {
-  const raw = import.meta.env.VITE_DEFAULT_SPREADSHEET_ID;
+  const env = (import.meta as {env?: Record<string, string | undefined>}).env;
+  const raw = env?.VITE_DEFAULT_SPREADSHEET_ID;
   if (!raw || typeof raw !== 'string') return null;
   const id = extractSpreadsheetId(raw);
   return id || null;

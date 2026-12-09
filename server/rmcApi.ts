@@ -1,0 +1,669 @@
+import crypto from 'crypto';
+import type {IncomingMessage, ServerResponse} from 'http';
+import {
+  extractSpreadsheetId,
+  getSheetRows,
+  getSpreadsheetMeta,
+  setupSqsSchemaAndSeed,
+} from '../src/lib/sheetsApi.ts';
+import {
+  createSqsMitra,
+  createSqsService,
+  createSqsUser,
+  deleteSqsInvoice,
+  deleteSqsQuotation,
+  deleteSqsService,
+  deleteSqsTransaction,
+  fetchSqsAppData,
+  getSqsAuthStatus,
+  listSqsUsers,
+  loginSqsUser,
+  recordSqsTransaction,
+  saveSqsInvoice,
+  saveSqsQuotation,
+  setSqsUserStatus,
+  setupFirstSqsAdmin,
+  updateSqsInvoicePayment,
+  updateSqsMitra,
+  updateSqsService,
+  updateSqsTransaction,
+} from '../src/lib/sheetsService.ts';
+import type {Role, SessionUser} from '../src/types/sqs.ts';
+
+interface ServiceAccountCreds {
+  client_email: string;
+  private_key: string;
+  token_uri?: string;
+}
+
+interface ServerSessionClaims {
+  userId: string;
+  role: Role;
+  name: string;
+  spreadsheetId: string;
+  exp: number;
+}
+
+export interface ApiRequestLike {
+  method?: string;
+  url?: string;
+  query?: Record<string, unknown>;
+  headers: Record<string, string | string[] | undefined>;
+  body?: unknown;
+}
+
+export interface ApiResponseLike {
+  statusCode: number;
+  setHeader: (name: string, value: string) => void;
+  end: (chunk?: string) => void;
+}
+
+let cachedGoogleToken: {token: string; expiresAt: number; cacheKey: string} | null = null;
+
+function parseServiceAccount(): ServiceAccountCreds | null {
+  const rawJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
+  if (rawJson) {
+    try {
+      const decoded = rawJson.startsWith('{')
+        ? rawJson
+        : Buffer.from(rawJson, 'base64').toString('utf8');
+      const parsed = JSON.parse(decoded) as Partial<ServiceAccountCreds>;
+      if (parsed.client_email && parsed.private_key) {
+        return {
+          client_email: parsed.client_email.trim(),
+          private_key: parsed.private_key.replace(/\\n/g, '\n'),
+          token_uri: parsed.token_uri || 'https://oauth2.googleapis.com/token',
+        };
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  const email = process.env.GOOGLE_CLIENT_EMAIL?.trim();
+  const key = process.env.GOOGLE_PRIVATE_KEY?.trim();
+  if (email && key) {
+    return {
+      client_email: email,
+      private_key: key.replace(/\\n/g, '\n'),
+      token_uri: 'https://oauth2.googleapis.com/token',
+    };
+  }
+  return null;
+}
+
+function getConfiguredSpreadsheetId(): string | null {
+  const raw =
+    process.env.VITE_DEFAULT_SPREADSHEET_ID ||
+    process.env.DEFAULT_SPREADSHEET_ID ||
+    '';
+  if (!raw.trim()) return null;
+  const extracted = extractSpreadsheetId(raw);
+  return /^[a-zA-Z0-9-_]+$/.test(extracted) ? extracted : null;
+}
+
+function getSigningSecret(creds: ServiceAccountCreds): Buffer {
+  const explicit = process.env.RMC_SESSION_SECRET?.trim();
+  if (explicit && explicit.length >= 16) {
+    return crypto.createHash('sha256').update(explicit).digest();
+  }
+  return crypto
+    .createHash('sha256')
+    .update(`${creds.client_email}:${creds.private_key}:rmc-session-v1`)
+    .digest();
+}
+
+function base64UrlEncode(input: Buffer | string): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+function base64UrlDecode(input: string): Buffer {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  return Buffer.from(padded + '='.repeat(padLen), 'base64');
+}
+
+function signSessionToken(
+  claims: ServerSessionClaims,
+  creds: ServiceAccountCreds
+): string {
+  const payload = base64UrlEncode(JSON.stringify(claims));
+  const sig = base64UrlEncode(
+    crypto.createHmac('sha256', getSigningSecret(creds)).update(payload).digest()
+  );
+  return `rmc_sess.${payload}.${sig}`;
+}
+
+function verifySessionToken(
+  token: string,
+  creds: ServiceAccountCreds
+): ServerSessionClaims {
+  if (!token.startsWith('rmc_sess.')) {
+    throw new Error('Token sesi tidak valid.');
+  }
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Format token sesi tidak valid.');
+  }
+  const [, payload, sig] = parts;
+  const expectedSig = base64UrlEncode(
+    crypto.createHmac('sha256', getSigningSecret(creds)).update(payload).digest()
+  );
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (
+    sigBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(sigBuf, expectedBuf)
+  ) {
+    throw new Error('Sesi tidak sah. Silakan masuk ulang.');
+  }
+
+  const parsed = JSON.parse(
+    base64UrlDecode(payload).toString('utf8')
+  ) as ServerSessionClaims;
+
+  if (!parsed.exp || Date.now() > parsed.exp) {
+    throw new Error('Sesi login telah berakhir. Silakan masuk ulang.');
+  }
+  if (!parsed.userId || !parsed.spreadsheetId) {
+    throw new Error('Data sesi tidak lengkap.');
+  }
+  return parsed;
+}
+
+async function getServiceAccountAccessToken(
+  creds: ServiceAccountCreds
+): Promise<string> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (
+    cachedGoogleToken &&
+    cachedGoogleToken.cacheKey === creds.client_email &&
+    cachedGoogleToken.expiresAt > nowSec + 120
+  ) {
+    return cachedGoogleToken.token;
+  }
+
+  const tokenUri = creds.token_uri || 'https://oauth2.googleapis.com/token';
+  const header = base64UrlEncode(JSON.stringify({alg: 'RS256', typ: 'JWT'}));
+  const claimSet = base64UrlEncode(
+    JSON.stringify({
+      iss: creds.client_email,
+      scope: 'https://www.googleapis.com/auth/spreadsheets',
+      aud: tokenUri,
+      exp: nowSec + 3600,
+      iat: nowSec,
+    })
+  );
+
+  const unsignedJwt = `${header}.${claimSet}`;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(unsignedJwt);
+  const signature = base64UrlEncode(signer.sign(creds.private_key));
+  const assertion = `${unsignedJwt}.${signature}`;
+
+  const body = new URLSearchParams({
+    grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    assertion,
+  });
+
+  const res = await fetch(tokenUri, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: body.toString(),
+  });
+  const json = (await res.json()) as {
+    access_token?: string;
+    expires_in?: number;
+    error_description?: string;
+    error?: string;
+  };
+  if (!res.ok || !json.access_token) {
+    throw new Error(
+      json.error_description ||
+        json.error ||
+        'Gagal mendapatkan token akses Google Sheets dari Service Account.'
+    );
+  }
+
+  cachedGoogleToken = {
+    token: json.access_token,
+    expiresAt: nowSec + (json.expires_in ?? 3600),
+    cacheKey: creds.client_email,
+  };
+  return json.access_token;
+}
+
+function sendJson(res: ApiResponseLike, status: number, body: unknown): void {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
+}
+
+function isValidSheetId(id: unknown): id is string {
+  return typeof id === 'string' && /^[a-zA-Z0-9-_]{10,120}$/.test(id.trim());
+}
+
+async function readJsonBody(req: ApiRequestLike): Promise<Record<string, unknown>> {
+  if (req.body && typeof req.body === 'object') {
+    return req.body as Record<string, unknown>;
+  }
+  if (typeof req.body === 'string' && req.body.trim()) {
+    return JSON.parse(req.body) as Record<string, unknown>;
+  }
+  const stream = req as unknown as IncomingMessage;
+  if (typeof stream.on !== 'function') {
+    return {};
+  }
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
+function getQueryParam(req: ApiRequestLike, key: string): string | null {
+  if (req.query && key in req.query) {
+    const val = req.query[key];
+    return typeof val === 'string' ? val : Array.isArray(val) ? String(val[0] ?? '') : null;
+  }
+  if (req.url) {
+    const u = new URL(req.url, 'http://localhost');
+    return u.searchParams.get(key);
+  }
+  return null;
+}
+
+export async function handleRmcApiRequest(
+  req: ApiRequestLike,
+  res: ApiResponseLike | ServerResponse
+): Promise<void> {
+  const creds = parseServiceAccount();
+
+  if (req.method === 'GET') {
+    if (!creds) {
+      sendJson(res, 200, {serverMode: false});
+      return;
+    }
+
+    const configuredId = getConfiguredSpreadsheetId();
+    const requestedRaw = getQueryParam(req, 'spreadsheetId');
+    const requestedId = requestedRaw ? extractSpreadsheetId(requestedRaw) : null;
+    const targetSheetId =
+      requestedId && isValidSheetId(requestedId) ? requestedId : configuredId;
+
+    if (!targetSheetId) {
+      sendJson(res, 200, {
+        serverMode: true,
+        serviceAccountEmail: creds.client_email,
+        configuredSpreadsheetId: null,
+      });
+      return;
+    }
+
+    try {
+      const googleToken = await getServiceAccountAccessToken(creds);
+      const meta = await getSpreadsheetMeta(targetSheetId, googleToken);
+      let status: {needsSetup: boolean};
+      try {
+        status = await getSqsAuthStatus(targetSheetId, googleToken);
+      } catch {
+        await setupSqsSchemaAndSeed(targetSheetId, googleToken, meta);
+        status = await getSqsAuthStatus(targetSheetId, googleToken);
+      }
+      sendJson(res, 200, {
+        serverMode: true,
+        serviceAccountEmail: creds.client_email,
+        configuredSpreadsheetId: configuredId,
+        spreadsheetTitle: meta.properties.title,
+        needsSetup: status.needsSetup,
+        sheetError: null,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      const isPerm = /permission|403|caller does not have/i.test(msg);
+      sendJson(res, 200, {
+        serverMode: true,
+        serviceAccountEmail: creds.client_email,
+        configuredSpreadsheetId: configuredId,
+        spreadsheetTitle: null,
+        needsSetup: false,
+        sheetError: isPerm
+          ? `Google Sheet belum dibagikan ke email server (${creds.client_email}) sebagai Editor.`
+          : msg || 'Gagal membaca Google Sheet dari server.',
+      });
+    }
+    return;
+  }
+
+  if (req.method !== 'POST') {
+    sendJson(res, 405, {error: 'Method not allowed'});
+    return;
+  }
+
+  if (!creds) {
+    sendJson(res, 503, {
+      error:
+        'Mode login langsung lintas device belum diaktifkan (GOOGLE_SERVICE_ACCOUNT_JSON belum dikonfigurasi).',
+    });
+    return;
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = await readJsonBody(req);
+  } catch {
+    sendJson(res, 400, {error: 'Format request JSON tidak valid.'});
+    return;
+  }
+
+  const action = String(body.action ?? '').trim();
+  const configuredId = getConfiguredSpreadsheetId();
+
+  try {
+    const googleToken = await getServiceAccountAccessToken(creds);
+
+    if (action === 'connectSheet') {
+      const rawId = String(body.spreadsheetId ?? '');
+      const sheetId = extractSpreadsheetId(rawId);
+      if (!isValidSheetId(sheetId)) {
+        sendJson(res, 400, {error: 'ID Google Spreadsheet tidak valid.'});
+        return;
+      }
+      const meta = await setupSqsSchemaAndSeed(sheetId, googleToken);
+      const status = await getSqsAuthStatus(meta.spreadsheetId, googleToken);
+      sendJson(res, 200, {
+        spreadsheetId: meta.spreadsheetId,
+        title: meta.properties.title,
+        needsSetup: status.needsSetup,
+      });
+      return;
+    }
+
+    if (action === 'setupAdmin') {
+      const sheetId = extractSpreadsheetId(
+        String(body.spreadsheetId ?? configuredId ?? '')
+      );
+      if (!isValidSheetId(sheetId)) {
+        sendJson(res, 400, {error: 'ID Google Spreadsheet tidak valid.'});
+        return;
+      }
+      await setupFirstSqsAdmin(sheetId, googleToken, {
+        userId: String(body.userId ?? ''),
+        password: String(body.password ?? ''),
+        name: String(body.name ?? ''),
+      });
+      sendJson(res, 200, {ok: true});
+      return;
+    }
+
+    if (action === 'login') {
+      const sheetId = extractSpreadsheetId(
+        String(body.spreadsheetId ?? configuredId ?? '')
+      );
+      if (!isValidSheetId(sheetId)) {
+        sendJson(res, 400, {error: 'ID Google Spreadsheet tidak valid.'});
+        return;
+      }
+      const user = await loginSqsUser(sheetId, googleToken, {
+        userId: String(body.userId ?? ''),
+        password: String(body.password ?? ''),
+      });
+      const token = signSessionToken(
+        {
+          userId: user.userId,
+          role: user.role,
+          name: user.name,
+          spreadsheetId: sheetId,
+          exp: Date.now() + 12 * 60 * 60 * 1000,
+        },
+        creds
+      );
+      sendJson(res, 200, {token, user});
+      return;
+    }
+
+    // All remaining actions require a valid signed session token
+    const authHeader = req.headers.authorization || req.headers.Authorization;
+    const rawAuth = Array.isArray(authHeader) ? authHeader[0] : authHeader;
+    const bearer =
+      typeof rawAuth === 'string' && rawAuth.startsWith('Bearer ')
+        ? rawAuth.slice(7).trim()
+        : '';
+
+    let claims: ServerSessionClaims;
+    try {
+      claims = verifySessionToken(bearer, creds);
+    } catch (err) {
+      sendJson(res, 401, {
+        error: err instanceof Error ? err.message : 'Sesi tidak sah.',
+      });
+      return;
+    }
+
+    const reqSheetId = body.spreadsheetId
+      ? extractSpreadsheetId(String(body.spreadsheetId))
+      : claims.spreadsheetId;
+    if (reqSheetId !== claims.spreadsheetId) {
+      sendJson(res, 403, {error: 'Spreadsheet sesi tidak sesuai.'});
+      return;
+    }
+
+    const sheetId = claims.spreadsheetId;
+    const userRows = await getSheetRows(sheetId, 'Users', googleToken);
+    const activeRow = userRows.find(
+      (r) =>
+        String(r[0] ?? '').trim().toLowerCase() ===
+          claims.userId.trim().toLowerCase() &&
+        String(r[4] ?? '').trim().toLowerCase() === 'aktif'
+    );
+    if (!activeRow) {
+      sendJson(res, 401, {
+        error: 'Akun sudah dinonaktifkan atau tidak ditemukan. Silakan masuk ulang.',
+      });
+      return;
+    }
+
+    const rawRole = String(activeRow[3] ?? '').trim();
+    const resolvedRole: Role =
+      rawRole === 'Management' ||
+      rawRole === 'Ketua Divisi' ||
+      rawRole === 'Sekretaris' ||
+      rawRole === 'Bendahara'
+        ? rawRole
+        : claims.role;
+
+    const actor: SessionUser = {
+      userId: String(activeRow[0] ?? claims.userId).trim(),
+      role: resolvedRole,
+      name: String(activeRow[6] ?? claims.name).trim() || claims.name,
+    };
+
+    switch (action) {
+      case 'appData': {
+        const payload = await fetchSqsAppData(sheetId, googleToken, actor);
+        sendJson(res, 200, payload);
+        return;
+      }
+      case 'listUsers': {
+        const users = await listSqsUsers(sheetId, googleToken, actor);
+        sendJson(res, 200, {users});
+        return;
+      }
+      case 'createUser': {
+        await createSqsUser(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof createSqsUser>[3]
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'setUserStatus': {
+        await setSqsUserStatus(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.targetUserId ?? ''),
+          body.status as Parameters<typeof setSqsUserStatus>[4]
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'createMitra': {
+        const item = await createSqsMitra(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof createSqsMitra>[3]
+        );
+        sendJson(res, 200, item);
+        return;
+      }
+      case 'updateMitra': {
+        await updateSqsMitra(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.id ?? ''),
+          body.payload as Parameters<typeof updateSqsMitra>[4]
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'createService': {
+        await createSqsService(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof createSqsService>[3]
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'updateService': {
+        await updateSqsService(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.code ?? ''),
+          body.payload as Parameters<typeof updateSqsService>[4]
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'deleteService': {
+        await deleteSqsService(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.code ?? '')
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'saveQuotation': {
+        const result = await saveSqsQuotation(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsQuotation>[3]
+        );
+        sendJson(res, 200, result);
+        return;
+      }
+      case 'deleteQuotation': {
+        await deleteSqsQuotation(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.qtnNo ?? '')
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'saveInvoice': {
+        const result = await saveSqsInvoice(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsInvoice>[3]
+        );
+        sendJson(res, 200, result);
+        return;
+      }
+      case 'deleteInvoice': {
+        await deleteSqsInvoice(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.invNo ?? '')
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'updateInvoicePayment': {
+        const result = await updateSqsInvoicePayment(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.no ?? ''),
+          Number(body.paid ?? 0),
+          typeof body.dueDate === 'string' ? body.dueDate : undefined
+        );
+        sendJson(res, 200, result);
+        return;
+      }
+      case 'recordTransaction': {
+        const result = await recordSqsTransaction(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof recordSqsTransaction>[3]
+        );
+        sendJson(res, 200, result);
+        return;
+      }
+      case 'updateTransaction': {
+        await updateSqsTransaction(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.id ?? ''),
+          body.payload as Parameters<typeof updateSqsTransaction>[4]
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'deleteTransaction': {
+        await deleteSqsTransaction(
+          sheetId,
+          googleToken,
+          actor,
+          String(body.id ?? '')
+        );
+        sendJson(res, 200, {ok: true});
+        return;
+      }
+      default:
+        sendJson(res, 400, {error: `Aksi tidak dikenal: ${action}`});
+        return;
+    }
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Terjadi kesalahan pada server.';
+    const status = /Akses ditolak/i.test(message)
+      ? 403
+      : /User ID atau password salah/i.test(message)
+        ? 401
+        : 400;
+    sendJson(res, status, {error: message});
+  }
+}

@@ -226,16 +226,26 @@ export function AuthScreen({
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#070b09] flex flex-col">
-      {/* Referenced Login Background Image (cropped cleanly to left artwork + blended dark scrim) */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none select-none">
-        <img
-          src={LOGIN_BACKDROP_URL}
-          alt="Latar belakang Administrasi RMC"
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-[22%_50%] scale-[1.45] opacity-85"
-        />
+      {/* Referenced Login Background Image (left artwork only, right mockup text clipped out) */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none select-none bg-[#070b09]">
+        <div className="relative h-full w-full lg:w-[56%] overflow-hidden">
+          <img
+            src={LOGIN_BACKDROP_URL}
+            alt="Latar belakang Administrasi RMC"
+            referrerPolicy="no-referrer"
+            className="absolute -left-[28%] -top-[42%] w-[235%] h-[175%] max-w-none object-cover object-left opacity-80"
+          />
+          <div
+            className="absolute inset-0 bg-gradient-to-r from-[#070b09]/30 via-transparent to-[#070b09]"
+            aria-hidden="true"
+          />
+          <div
+            className="absolute inset-0 bg-gradient-to-b from-[#070b09] via-transparent to-[#070b09] opacity-85"
+            aria-hidden="true"
+          />
+        </div>
         <div
-          className="absolute inset-0 bg-gradient-to-r from-[#070b09]/45 via-[#070b09]/80 to-[#070b09]/95"
+          className="absolute inset-0 bg-[#070b09]/45 lg:bg-transparent"
           aria-hidden="true"
         />
         <div

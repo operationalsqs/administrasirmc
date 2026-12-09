@@ -36,6 +36,9 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Disetujui Oleh',
     'Waktu Persetujuan',
     'Catatan Persetujuan',
+    'Pajak Label',
+    'Pajak (%)',
+    'Total Pajak',
   ],
   'Quotation Lines': [
     'No Quotation',
@@ -68,6 +71,9 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Disetujui Oleh',
     'Waktu Persetujuan',
     'Catatan Persetujuan',
+    'Pajak Label',
+    'Pajak (%)',
+    'Total Pajak',
   ],
   'Invoice Lines': [
     'No Invoice',

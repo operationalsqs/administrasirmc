@@ -14,7 +14,8 @@ var TABLES = {
   'Quotation Register': [
     'No Quotation', 'Nama Perusahaan', 'PIC', 'Alamat', 'Email', 'Tanggal', 'Valid Until',
     'Subtotal', 'Diskon Tipe', 'Diskon Nilai', 'Total Diskon', 'Total', 'Status',
-    'Catatan', 'Disetujui Oleh', 'Waktu Persetujuan', 'Catatan Persetujuan'
+    'Catatan', 'Disetujui Oleh', 'Waktu Persetujuan', 'Catatan Persetujuan',
+    'Pajak Label', 'Pajak (%)', 'Total Pajak'
   ],
   'Quotation Lines': [
     'No Quotation', 'Kode Layanan', 'Deskripsi', 'Qty', 'Harga Satuan',
@@ -23,7 +24,8 @@ var TABLES = {
   'Invoice Register': [
     'No Invoice', 'No Quotation', 'Nama Perusahaan', 'PIC', 'Alamat', 'Tanggal', 'Due Date',
     'Subtotal', 'Diskon Tipe', 'Diskon Nilai', 'Total Diskon', 'Total', 'Status',
-    'Paid', 'Total Due', 'Status Persetujuan', 'Disetujui Oleh', 'Waktu Persetujuan', 'Catatan Persetujuan'
+    'Paid', 'Total Due', 'Status Persetujuan', 'Disetujui Oleh', 'Waktu Persetujuan', 'Catatan Persetujuan',
+    'Pajak Label', 'Pajak (%)', 'Total Pajak'
   ],
   'Invoice Lines': [
     'No Invoice', 'Kode Layanan', 'Deskripsi', 'Qty', 'Harga Satuan',
@@ -165,6 +167,16 @@ function ensureSchema_(ss) {
     } else if (sheet.getLastRow() === 0) {
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       sheet.setFrozenRows(1);
+    } else if (sheet.getLastColumn() < headers.length) {
+      var existingCols = Math.max(sheet.getLastColumn(), 1);
+      var currentHeader = sheet.getRange(1, 1, 1, existingCols).getValues()[0].map(String);
+      var missingHeaders = [];
+      for (var h = 0; h < headers.length; h++) {
+        if (currentHeader.indexOf(headers[h]) < 0) missingHeaders.push(headers[h]);
+      }
+      if (missingHeaders.length > 0) {
+        sheet.getRange(1, existingCols + 1, 1, missingHeaders.length).setValues([missingHeaders]);
+      }
     }
   }
 }
@@ -474,6 +486,9 @@ function buildAppData_(ss, user) {
       discountType: String(r[8] || 'nominal') === 'persen' ? 'persen' : 'nominal',
       discountValue: Number(r[9]) || 0,
       discount: money_(r[10]),
+      taxLabel: cellStr_(r[17]).trim() || undefined,
+      taxRate: Number(r[18]) || 0,
+      taxAmount: money_(r[19]),
       total: money_(r[11]),
       status: cellStr_(r[12] || 'Terbit'),
       notes: cellStr_(r[13])
@@ -494,6 +509,9 @@ function buildAppData_(ss, user) {
     var company = cellStr_(r[2]);
     var partner = mitraMap[company];
     var linkedQtn = qtnMap[qtnNo];
+    var rawTaxLabel = cellStr_(r[19]).trim();
+    var hasTaxRate = r[20] !== undefined && r[20] !== '';
+    var hasTaxAmt = r[21] !== undefined && r[21] !== '';
     return {
       no: cellStr_(r[0]),
       qtnNo: qtnNo,
@@ -506,6 +524,9 @@ function buildAppData_(ss, user) {
       dueDate: cellStr_(r[6]),
       subtotal: money_(r[7]),
       discount: money_(r[10]),
+      taxLabel: rawTaxLabel || (linkedQtn && linkedQtn.taxLabel) || undefined,
+      taxRate: hasTaxRate ? (Number(r[20]) || 0) : ((linkedQtn && linkedQtn.taxRate) || 0),
+      taxAmount: hasTaxAmt ? money_(r[21]) : ((linkedQtn && linkedQtn.taxAmount) || 0),
       total: total,
       paid: paid,
       due: due,
@@ -548,7 +569,9 @@ function buildAppData_(ss, user) {
         snapshot: {
           type: 'QUOTATION', no: q.no, company: q.company, pic: q.pic,
           address: q.address, email: q.email, date: q.date, validUntil: q.validUntil,
-          subtotal: q.subtotal, discount: q.discount, total: q.total, notes: q.notes,
+          subtotal: q.subtotal, discount: q.discount,
+          taxLabel: q.taxLabel, taxRate: q.taxRate, taxAmount: q.taxAmount,
+          total: q.total, notes: q.notes,
           items: (qtnLinesMap[num] || []).sort(function(a, b) { return a.order - b.order; })
         }
       });
@@ -565,7 +588,9 @@ function buildAppData_(ss, user) {
         snapshot: {
           type: 'INVOICE', no: inv.no, qtnNo: inv.qtnNo, company: inv.company, pic: inv.pic,
           address: inv.address, email: inv.email, phone: inv.phone, date: inv.date, dueDate: inv.dueDate,
-          subtotal: inv.subtotal, discount: inv.discount, total: inv.total,
+          subtotal: inv.subtotal, discount: inv.discount,
+          taxLabel: inv.taxLabel, taxRate: inv.taxRate, taxAmount: inv.taxAmount,
+          total: inv.total,
           paid: inv.paid, due: inv.due, paymentStatus: inv.status, notes: inv.notes,
           items: (invLinesMap[num] || []).sort(function(a, b) { return a.order - b.order; })
         }
@@ -583,7 +608,9 @@ function buildAppData_(ss, user) {
         snapshot: {
           type: 'QUOTATION', no: q.no, company: q.company, pic: q.pic,
           address: q.address, email: q.email, date: q.date, validUntil: q.validUntil,
-          subtotal: q.subtotal, discount: q.discount, total: q.total, notes: q.notes,
+          subtotal: q.subtotal, discount: q.discount,
+          taxLabel: q.taxLabel, taxRate: q.taxRate, taxAmount: q.taxAmount,
+          total: q.total, notes: q.notes,
           items: (qtnLinesMap[q.no] || []).sort(function(a, b) { return a.order - b.order; })
         }
       });
@@ -597,7 +624,9 @@ function buildAppData_(ss, user) {
         snapshot: {
           type: 'INVOICE', no: inv.no, qtnNo: inv.qtnNo, company: inv.company, pic: inv.pic,
           address: inv.address, email: inv.email, phone: inv.phone, date: inv.date, dueDate: inv.dueDate,
-          subtotal: inv.subtotal, discount: inv.discount, total: inv.total,
+          subtotal: inv.subtotal, discount: inv.discount,
+          taxLabel: inv.taxLabel, taxRate: inv.taxRate, taxAmount: inv.taxAmount,
+          total: inv.total,
           paid: inv.paid, due: inv.due, paymentStatus: inv.status, notes: inv.notes,
           items: (invLinesMap[inv.no] || []).sort(function(a, b) { return a.order - b.order; })
         }
@@ -793,19 +822,26 @@ function saveQuotation_(ss, actor, payload) {
   var remaining = subtotal - itemDiscount;
   var docCut = calcDiscount_(remaining, payload.discountType, payload.discountValue);
   var totalDiscount = itemDiscount + docCut;
-  var total = Math.max(0, subtotal - totalDiscount);
+  var afterDiscount = Math.max(0, subtotal - totalDiscount);
+  var safeTaxRate = Math.max(0, Math.min(100, Number(payload.taxRate || 0) || 0));
+  var rawTaxAmount = Math.round((afterDiscount * safeTaxRate) / 100);
+  var taxMode = String(payload.taxMode || '') === 'deduct' ? 'deduct' : 'add';
+  var taxAmount = rawTaxAmount === 0 ? 0 : (taxMode === 'deduct' ? -rawTaxAmount : rawTaxAmount);
+  var taxLabel = safeTaxRate > 0 ? (String(payload.taxLabel || '').trim() || ('Pajak (' + safeTaxRate + '%)')) : '';
+  var total = Math.max(0, afterDiscount + taxAmount);
 
   ss.getSheetByName('Quotation Register').appendRow([
     no, cellStr_(partner[1]), cellStr_(partner[3]), cellStr_(partner[2]), cellStr_(partner[4]),
     String(payload.date || todayYmd_()), String(payload.validUntil || todayYmd_()),
     subtotal, String(payload.discountType || 'nominal'), Number(payload.discountValue) || 0,
-    totalDiscount, total, 'Terbit', String(payload.notes || '').trim(), '', '', ''
+    totalDiscount, total, 'Terbit', String(payload.notes || '').trim(), '', '', '',
+    taxLabel, safeTaxRate, taxAmount
   ]);
 
   var lineSheet = ss.getSheetByName('Quotation Lines');
   lineSheet.getRange(lineSheet.getLastRow() + 1, 1, lineRows.length, 9).setValues(lineRows);
   ss.getSheetByName('Document Archive').appendRow([nowDateTime_(), 'QUOTATION', no, cellStr_(partner[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
-  return { ok: true, no: no, subtotal: subtotal, discount: totalDiscount, total: total };
+  return { ok: true, no: no, subtotal: subtotal, discount: totalDiscount, tax: taxAmount, total: total };
 }
 
 function saveInvoice_(ss, actor, payload) {
@@ -829,11 +865,16 @@ function saveInvoice_(ss, actor, payload) {
   var due = Math.max(0, total - paid);
   var paymentStatus = due === 0 ? 'Lunas' : paid > 0 ? 'Dibayar Sebagian' : 'Belum Dibayar';
 
+  var taxLabel = cellStr_(q[17]).trim();
+  var taxRate = Number(q[18]) || 0;
+  var taxAmount = money_(q[19]);
+
   ss.getSheetByName('Invoice Register').appendRow([
     no, cellStr_(q[0]), cellStr_(q[1]), cellStr_(q[2]), cellStr_(q[3]),
     String(payload.date || todayYmd_()), String(payload.dueDate || todayYmd_()),
     money_(q[7]), String(q[8] || 'nominal'), Number(q[9]) || 0, money_(q[10]),
-    total, paymentStatus, paid, due, 'Terbit', '', '', ''
+    total, paymentStatus, paid, due, 'Terbit', '', '', '',
+    taxLabel, taxRate, taxAmount
   ]);
 
   var lines = qtnLineRows

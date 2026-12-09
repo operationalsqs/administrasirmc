@@ -12,6 +12,7 @@ import {
   type Role,
   type ServiceItem,
   type SessionUser,
+  type TaxMode,
   type TransactionRecord,
   type TransactionType,
   type UserStatus,
@@ -454,6 +455,9 @@ export async function fetchSqsAppData(
     discountType: (String(r[8]) === 'persen' ? 'persen' : 'nominal') as DiscountType,
     discountValue: Number(r[9] ?? 0) || 0,
     discount: money(r[10]),
+    taxLabel: String(r[17] ?? '').trim() || undefined,
+    taxRate: Number(r[18] ?? 0) || 0,
+    taxAmount: money(r[19]),
     total: money(r[11]),
     status: String(r[12] || 'Terbit'),
     notes: String(r[13] ?? ''),
@@ -494,6 +498,10 @@ export async function fetchSqsAppData(
           ? 'Dibayar Sebagian'
           : 'Belum Dibayar';
 
+    const rawTaxLabel = String(r[19] ?? '').trim();
+    const rawTaxRate = Number(r[20] ?? 0) || 0;
+    const rawTaxAmount = money(r[21]);
+
     return {
       no: String(r[0] ?? ''),
       qtnNo,
@@ -506,6 +514,15 @@ export async function fetchSqsAppData(
       dueDate: normalizeDateStr(r[6]),
       subtotal: money(r[7]),
       discount: money(r[10]),
+      taxLabel: rawTaxLabel || linkedQtn?.taxLabel,
+      taxRate:
+        r[20] !== undefined && r[20] !== ''
+          ? rawTaxRate
+          : (linkedQtn?.taxRate ?? 0),
+      taxAmount:
+        r[21] !== undefined && r[21] !== ''
+          ? rawTaxAmount
+          : (linkedQtn?.taxAmount ?? 0),
       total,
       status,
       paid,
@@ -598,6 +615,9 @@ export async function fetchSqsAppData(
         dueDate: inv?.dueDate,
         subtotal: (docType === 'INVOICE' ? inv?.subtotal : q?.subtotal) ?? 0,
         discount: (docType === 'INVOICE' ? inv?.discount : q?.discount) ?? 0,
+        taxLabel: docType === 'INVOICE' ? inv?.taxLabel : q?.taxLabel,
+        taxRate: (docType === 'INVOICE' ? inv?.taxRate : q?.taxRate) ?? 0,
+        taxAmount: (docType === 'INVOICE' ? inv?.taxAmount : q?.taxAmount) ?? 0,
         total: (docType === 'INVOICE' ? inv?.total : q?.total) ?? 0,
         paid: inv?.paid,
         due: inv?.due,
@@ -897,6 +917,9 @@ export async function saveSqsQuotation(
     validUntil: string;
     discountType: DiscountType;
     discountValue: number;
+    taxLabel?: string;
+    taxRate?: number;
+    taxMode?: TaxMode;
     notes: string;
     items: Array<{
       code: string;
@@ -907,12 +930,19 @@ export async function saveSqsQuotation(
       discountValue: number;
     }>;
   }
-): Promise<{no: string; subtotal: number; discount: number; total: number}> {
+): Promise<{
+  no: string;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  total: number;
+}> {
   if (isRemoteSessionToken(accessToken)) {
     return callRemoteBackend<{
       no: string;
       subtotal: number;
       discount: number;
+      tax: number;
       total: number;
     }>('saveQuotation', accessToken, {spreadsheetId, payload});
   }
@@ -981,7 +1011,24 @@ export async function saveSqsQuotation(
     payload.discountValue
   );
   const totalDiscount = itemDiscount + docCut;
-  const total = Math.max(0, subtotal - totalDiscount);
+  const afterDiscount = Math.max(0, subtotal - totalDiscount);
+  const safeTaxRate = Math.max(
+    0,
+    Math.min(100, Number(payload.taxRate ?? 0) || 0)
+  );
+  const rawTaxAmount = Math.round((afterDiscount * safeTaxRate) / 100);
+  const taxMode: TaxMode = payload.taxMode === 'deduct' ? 'deduct' : 'add';
+  const taxAmount =
+    rawTaxAmount === 0
+      ? 0
+      : taxMode === 'deduct'
+        ? -rawTaxAmount
+        : rawTaxAmount;
+  const taxLabel =
+    safeTaxRate > 0
+      ? String(payload.taxLabel ?? '').trim() || `Pajak (${safeTaxRate}%)`
+      : '';
+  const total = Math.max(0, afterDiscount + taxAmount);
 
   await appendSheetRows(
     spreadsheetId,
@@ -1005,6 +1052,9 @@ export async function saveSqsQuotation(
         '',
         '',
         '',
+        taxLabel,
+        safeTaxRate,
+        taxAmount,
       ],
     ],
     accessToken
@@ -1029,7 +1079,7 @@ export async function saveSqsQuotation(
     accessToken
   );
 
-  return {no, subtotal, discount: totalDiscount, total};
+  return {no, subtotal, discount: totalDiscount, tax: taxAmount, total};
 }
 
 export async function saveSqsInvoice(
@@ -1073,6 +1123,10 @@ export async function saveSqsInvoice(
   const paymentStatus: PaymentStatus =
     due === 0 ? 'Lunas' : paid > 0 ? 'Dibayar Sebagian' : 'Belum Dibayar';
 
+  const taxLabel = String(q[17] ?? '').trim();
+  const taxRate = Number(q[18] ?? 0) || 0;
+  const taxAmount = money(q[19]);
+
   await appendSheetRows(
     spreadsheetId,
     'Invoice Register',
@@ -1097,6 +1151,9 @@ export async function saveSqsInvoice(
         '',
         '',
         '',
+        taxLabel,
+        taxRate,
+        taxAmount,
       ],
     ],
     accessToken

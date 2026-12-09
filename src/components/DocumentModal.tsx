@@ -24,6 +24,11 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
   const [copied, setCopied] = useState(false);
   const parsedNotes = parseDocumentNotes(doc.notes);
 
+  const taxAmt = Number(doc.taxAmount ?? 0);
+  const taxRateVal = Number(doc.taxRate ?? 0);
+  const hasTax = taxAmt !== 0 || taxRateVal > 0 || Boolean(doc.taxLabel);
+  const resolvedTaxLabel = doc.taxLabel || `Pajak (${taxRateVal}%)`;
+
   const dueAmount = Number(doc.due ?? Math.max(0, doc.total - Number(doc.paid ?? 0)));
   const paidAmount = Number(doc.paid ?? 0);
   const paidPct =
@@ -275,26 +280,38 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
             <table className="w-full sm:w-80 border-collapse text-xs">
               <tbody>
                 <tr>
-                  <td className="py-2 px-2 border-b border-slate-200">
+                  <td className="py-2 print:py-1.5 px-2 border-b border-slate-200">
                     Subtotal
                   </td>
-                  <td className="py-2 px-2 border-b border-slate-200 text-right font-mono">
+                  <td className="py-2 print:py-1.5 px-2 border-b border-slate-200 text-right font-mono">
                     {formatRupiah(doc.subtotal)}
                   </td>
                 </tr>
                 <tr>
-                  <td className="py-2 px-2 border-b border-slate-200">
+                  <td className="py-2 print:py-1.5 px-2 border-b border-slate-200">
                     Total Diskon
                   </td>
-                  <td className="py-2 px-2 border-b border-slate-200 text-right font-mono">
+                  <td className="py-2 print:py-1.5 px-2 border-b border-slate-200 text-right font-mono">
                     {formatRupiah(doc.discount)}
                   </td>
                 </tr>
+                {hasTax && (
+                  <tr>
+                    <td className="py-2 print:py-1.5 px-2 border-b border-slate-200">
+                      {resolvedTaxLabel}
+                    </td>
+                    <td className="py-2 print:py-1.5 px-2 border-b border-slate-200 text-right font-mono">
+                      {taxAmt < 0
+                        ? `- ${formatRupiah(Math.abs(taxAmt))}`
+                        : formatRupiah(taxAmt)}
+                    </td>
+                  </tr>
+                )}
                 <tr>
-                  <td className="py-2.5 px-2 border-b-2 border-[#009846] text-sm font-bold text-[#064e2b]">
+                  <td className="py-2.5 print:py-2 px-2 border-b-2 border-[#009846] text-sm font-bold text-[#064e2b]">
                     {isInv ? 'Total Tagihan' : 'Total'}
                   </td>
-                  <td className="py-2.5 px-2 border-b-2 border-[#009846] text-right font-mono text-sm font-bold text-[#064e2b]">
+                  <td className="py-2.5 print:py-2 px-2 border-b-2 border-[#009846] text-right font-mono text-sm font-bold text-[#064e2b]">
                     {formatRupiah(doc.total)}
                   </td>
                 </tr>

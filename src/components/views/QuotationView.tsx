@@ -15,6 +15,7 @@ import type {
   AppDataPayload,
   DiscountType,
   DocumentArchiveEntry,
+  TaxMode,
 } from '../../types/sqs.ts';
 import type {ConfirmRequest} from '../ConfirmDialog.tsx';
 import {RupiahInput} from '../RupiahInput.tsx';
@@ -40,6 +41,7 @@ interface DraftLine {
 }
 
 type BillingFilter = 'Semua' | 'Belum Ditagih' | 'Sudah Ditagih';
+type TaxPresetKey = 'none' | 'pph23' | 'ppn' | 'umkm' | 'custom';
 
 function suggestNextQuotationNo(
   quotations: Array<{no: string}>,
@@ -86,6 +88,10 @@ export function QuotationView({
   const [docDiscountType, setDocDiscountType] =
     useState<DiscountType>('nominal');
   const [docDiscountValue, setDocDiscountValue] = useState(0);
+  const [taxPreset, setTaxPreset] = useState<TaxPresetKey>('none');
+  const [taxRate, setTaxRate] = useState(0);
+  const [taxMode, setTaxMode] = useState<TaxMode>('add');
+  const [taxLabel, setTaxLabel] = useState('');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<DraftLine[]>(() => {
     const firstSvc = data.services[0];
@@ -125,9 +131,14 @@ export function QuotationView({
     const remaining = subtotal - itemDiscount;
     const docCut = calcDiscount(remaining, docDiscountType, docDiscountValue);
     const totalDiscount = itemDiscount + docCut;
-    const total = Math.max(0, subtotal - totalDiscount);
-    return {subtotal, totalDiscount, total};
-  }, [lines, docDiscountType, docDiscountValue]);
+    const afterDiscount = Math.max(0, subtotal - totalDiscount);
+    const safeTaxRate = Math.max(0, Math.min(100, Number(taxRate) || 0));
+    const rawTax = Math.round((afterDiscount * safeTaxRate) / 100);
+    const taxAmount =
+      rawTax === 0 ? 0 : taxMode === 'deduct' ? -rawTax : rawTax;
+    const total = Math.max(0, afterDiscount + taxAmount);
+    return {subtotal, totalDiscount, taxAmount, total};
+  }, [lines, docDiscountType, docDiscountValue, taxRate, taxMode]);
 
   const filteredQuotations = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -151,6 +162,42 @@ export function QuotationView({
     }
     setQuotationNo(suggestNextQuotationNo(data.quotations, date));
     setShowBuilder(true);
+  }
+
+  function handleSelectTaxPreset(next: TaxPresetKey) {
+    setTaxPreset(next);
+    if (next === 'none') {
+      setTaxRate(0);
+      setTaxMode('add');
+      setTaxLabel('');
+    } else if (next === 'pph23') {
+      setTaxRate(2);
+      setTaxMode('add');
+      setTaxLabel('PPh 23 Jasa (2%)');
+    } else if (next === 'ppn') {
+      setTaxRate(11);
+      setTaxMode('add');
+      setTaxLabel('PPN (11%)');
+    } else if (next === 'umkm') {
+      setTaxRate(0.5);
+      setTaxMode('add');
+      setTaxLabel('PPh Final UMKM (0,5%)');
+    } else {
+      const nextRate = taxRate > 0 ? taxRate : 2;
+      setTaxRate(nextRate);
+      setTaxLabel((prev) => prev.trim() || `Pajak (${nextRate}%)`);
+    }
+  }
+
+  function handleToggleTaxMode(nextMode: TaxMode) {
+    setTaxMode(nextMode);
+    if (taxPreset === 'pph23') {
+      setTaxLabel(
+        nextMode === 'deduct'
+          ? `Potongan PPh 23 (${taxRate}%)`
+          : `PPh 23 Jasa (${taxRate}%)`
+      );
+    }
   }
 
   function handleSelectService(index: number, code: string) {
@@ -230,6 +277,11 @@ export function QuotationView({
       onConfirm: async () => {
         setSubmitting(true);
         try {
+          const safeTaxRate = Math.max(0, Math.min(100, Number(taxRate) || 0));
+          const resolvedTaxLabel =
+            safeTaxRate > 0
+              ? taxLabel.trim() || `Pajak (${safeTaxRate}%)`
+              : '';
           const res = await saveSqsQuotation(
             spreadsheetId,
             accessToken,
@@ -241,6 +293,9 @@ export function QuotationView({
               validUntil,
               discountType: docDiscountType,
               discountValue: docDiscountValue,
+              taxLabel: resolvedTaxLabel,
+              taxRate: safeTaxRate,
+              taxMode,
               notes,
               items: lines,
             }
@@ -249,6 +304,10 @@ export function QuotationView({
           setShowBuilder(false);
           setNotes('');
           setDocDiscountValue(0);
+          setTaxPreset('none');
+          setTaxRate(0);
+          setTaxMode('add');
+          setTaxLabel('');
           setQuotationNo('');
           if (customNo && res.no !== customNo) {
             setFeedback({
@@ -660,45 +719,149 @@ export function QuotationView({
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
                 <div className="lg:col-span-7 space-y-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                      Diskon Tambahan Dokumen
-                    </label>
-                    <div className="flex items-center gap-2 max-w-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        Diskon Tambahan Dokumen
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={docDiscountType}
+                          onChange={(e) => {
+                            setDocDiscountType(e.target.value as DiscountType);
+                            setDocDiscountValue(0);
+                          }}
+                          className="rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100"
+                        >
+                          <option value="nominal">Nominal (Rp)</option>
+                          <option value="persen">Persen (%)</option>
+                        </select>
+                        {docDiscountType === 'nominal' ? (
+                          <RupiahInput
+                            value={docDiscountValue}
+                            onChange={setDocDiscountValue}
+                            className="w-full"
+                            ariaLabel="Diskon tambahan dokumen"
+                          />
+                        ) : (
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={docDiscountValue}
+                            onChange={(e) =>
+                              setDocDiscountValue(
+                                Math.max(0, Math.min(100, Number(e.target.value) || 0))
+                              )
+                            }
+                            className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-right text-slate-100"
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        Pajak (Berlaku untuk Jasa RMC: 2%)
+                      </label>
                       <select
-                        value={docDiscountType}
-                        onChange={(e) => {
-                          setDocDiscountType(e.target.value as DiscountType);
-                          setDocDiscountValue(0);
-                        }}
-                        className="rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100"
+                        value={taxPreset}
+                        onChange={(e) =>
+                          handleSelectTaxPreset(e.target.value as TaxPresetKey)
+                        }
+                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                       >
-                        <option value="nominal">Nominal (Rp)</option>
-                        <option value="persen">Persen (%)</option>
+                        <option value="none">Tanpa Pajak (0%)</option>
+                        <option value="pph23">PPh Pasal 23 Jasa (2%)</option>
+                        <option value="umkm">PPh Final UMKM (0,5%)</option>
+                        <option value="ppn">PPN (11%)</option>
+                        <option value="custom">Tarif Kustom (%)</option>
                       </select>
-                      {docDiscountType === 'nominal' ? (
-                        <RupiahInput
-                          value={docDiscountValue}
-                          onChange={setDocDiscountValue}
-                          className="w-full"
-                          ariaLabel="Diskon tambahan dokumen"
-                        />
-                      ) : (
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={docDiscountValue}
-                          onChange={(e) =>
-                            setDocDiscountValue(
-                              Math.max(0, Math.min(100, Number(e.target.value) || 0))
-                            )
-                          }
-                          className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-right text-slate-100"
-                        />
-                      )}
                     </div>
                   </div>
+
+                  {taxPreset !== 'none' && (
+                    <div className="rounded-xl border border-emerald-500/20 bg-[#0d1511]/70 p-3.5 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div className="sm:col-span-5">
+                          <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                            Label Pajak di Dokumen
+                          </label>
+                          <input
+                            type="text"
+                            value={taxLabel}
+                            onChange={(e) => setTaxLabel(e.target.value)}
+                            placeholder="Contoh: PPh 23 Jasa (2%)"
+                            className="w-full rounded-lg border border-white/15 bg-[#0d1511] px-2.5 py-1.5 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                          />
+                        </div>
+                        <div className="sm:col-span-3">
+                          <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                            Tarif (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.1"
+                            value={taxRate}
+                            onChange={(e) => {
+                              const nextRate = Math.max(
+                                0,
+                                Math.min(100, Number(e.target.value) || 0)
+                              );
+                              setTaxRate(nextRate);
+                              if (taxPreset === 'pph23') {
+                                setTaxLabel(
+                                  taxMode === 'deduct'
+                                    ? `Potongan PPh 23 (${nextRate}%)`
+                                    : `PPh 23 Jasa (${nextRate}%)`
+                                );
+                              } else if (taxPreset === 'custom') {
+                                setTaxLabel(`Pajak (${nextRate}%)`);
+                              }
+                            }}
+                            className="w-full rounded-lg border border-white/15 bg-[#0d1511] px-2.5 py-1.5 text-xs font-mono text-right text-slate-100 focus:border-[#009846] focus:outline-none"
+                          />
+                        </div>
+                        <div className="sm:col-span-4">
+                          <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                            Pengaruh ke Total
+                          </label>
+                          <div className="grid grid-cols-2 rounded-lg border border-white/15 bg-[#0d1511] p-0.5 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTaxMode('add')}
+                              className={`rounded-md py-1 font-medium cursor-pointer transition-colors ${
+                                taxMode === 'add'
+                                  ? 'bg-[#00823b] text-white'
+                                  : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              + Tambah
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTaxMode('deduct')}
+                              className={`rounded-md py-1 font-medium cursor-pointer transition-colors ${
+                                taxMode === 'deduct'
+                                  ? 'bg-amber-600 text-white'
+                                  : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              - Potong
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        Untuk jasa komunitas/event seperti RMC, tarif yang umum berlaku adalah{' '}
+                        <span className="text-emerald-300 font-medium">PPh Pasal 23 sebesar 2%</span>.
+                        Pilih <span className="text-slate-200">+ Tambah</span> jika ditambahkan ke tagihan klien, atau{' '}
+                        <span className="text-slate-200">- Potong</span> jika dipotong langsung oleh klien.
+                      </p>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1.5">
@@ -714,7 +877,7 @@ export function QuotationView({
                   </div>
                 </div>
 
-                <div className="lg:col-span-5 rounded-2xl border border-white/10 bg-[#18271f] p-5 space-y-3">
+                <div className="lg:col-span-5 rounded-2xl border border-white/10 bg-[#18271f] p-5 space-y-3 h-fit">
                   <div className="flex justify-between text-xs text-slate-300">
                     <span>Subtotal</span>
                     <span className="font-mono text-white">
@@ -725,6 +888,28 @@ export function QuotationView({
                     <span>Total Diskon</span>
                     <span className="font-mono text-rose-300">
                       - {formatRupiah(totals.totalDiscount)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs text-slate-300">
+                    <span>
+                      {taxRate > 0
+                        ? taxLabel.trim() || `Pajak (${taxRate}%)`
+                        : 'Pajak (0%)'}
+                    </span>
+                    <span
+                      className={`font-mono ${
+                        totals.taxAmount < 0
+                          ? 'text-amber-300'
+                          : totals.taxAmount > 0
+                            ? 'text-emerald-300'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {totals.taxAmount < 0
+                        ? `- ${formatRupiah(Math.abs(totals.taxAmount))}`
+                        : totals.taxAmount > 0
+                          ? `+ ${formatRupiah(totals.taxAmount)}`
+                          : 'Rp 0'}
                     </span>
                   </div>
                   <div className="pt-3 border-t border-white/10 flex justify-between items-baseline">

@@ -614,6 +614,19 @@ export function InvoiceView({
                         {activeQtn.company}
                       </span>
                     </div>
+                    {((activeQtn.taxAmount ?? 0) !== 0 ||
+                      (activeQtn.taxRate ?? 0) > 0) && (
+                      <div className="text-slate-400">
+                        {activeQtn.taxLabel ||
+                          `Pajak (${activeQtn.taxRate ?? 0}%)`}
+                        :{' '}
+                        <span className="font-mono text-slate-200">
+                          {(activeQtn.taxAmount ?? 0) < 0
+                            ? `- ${formatRupiah(Math.abs(activeQtn.taxAmount ?? 0))}`
+                            : formatRupiah(activeQtn.taxAmount ?? 0)}
+                        </span>
+                      </div>
+                    )}
                     <div className="text-slate-400">
                       Total Quotation:{' '}
                       <span className="font-mono font-semibold text-white">

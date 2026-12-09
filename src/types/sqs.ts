@@ -1,6 +1,7 @@
 export type Role = 'Management' | 'Ketua Divisi' | 'Sekretaris' | 'Bendahara';
 export type UserStatus = 'Aktif' | 'Nonaktif';
 export type DiscountType = 'nominal' | 'persen';
+export type TaxMode = 'add' | 'deduct';
 export type PaymentStatus = 'Lunas' | 'Dibayar Sebagian' | 'Belum Dibayar';
 export type TransactionType = 'Pemasukan' | 'Pengeluaran';
 
@@ -87,6 +88,9 @@ export interface QuotationSummary {
   discountType: DiscountType;
   discountValue: number;
   discount: number;
+  taxLabel?: string;
+  taxRate?: number;
+  taxAmount?: number;
   total: number;
   status: string;
   notes: string;
@@ -104,6 +108,9 @@ export interface InvoiceSummary {
   dueDate: string;
   subtotal: number;
   discount: number;
+  taxLabel?: string;
+  taxRate?: number;
+  taxAmount?: number;
   total: number;
   paid: number;
   due: number;
@@ -137,6 +144,9 @@ export interface ArchivedDocumentSnapshot {
   dueDate?: string;
   subtotal: number;
   discount: number;
+  taxLabel?: string;
+  taxRate?: number;
+  taxAmount?: number;
   total: number;
   paid?: number;
   due?: number;

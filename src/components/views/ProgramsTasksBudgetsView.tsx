@@ -19,7 +19,11 @@ import {
   formatRupiah,
   todayYmd,
 } from '../../lib/format.ts';
-import {getDivisionNameById, ROLE_PERMISSIONS} from '../../lib/rbac.ts';
+import {
+  getDivisionNameById,
+  getUserViewableDivisionIds,
+  ROLE_PERMISSIONS,
+} from '../../lib/rbac.ts';
 import {
   deleteSqsDivisionTask,
   deleteSqsProgram,
@@ -66,8 +70,13 @@ export function ProgramsView({
   onConfirm,
 }: OpsCommonProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
+  const isManagement = data.user.role === 'Management';
   const canEdit = ROLE_PERMISSIONS.canManagePrograms(data.user.role);
   const lockedDivId = isKetuaDivisi ? data.user.divisionId || '' : '';
+  const viewableDivIds = getUserViewableDivisionIds(data.user);
+  const filterDivOptions = isManagement
+    ? RMC_DIVISIONS
+    : RMC_DIVISIONS.filter((d) => viewableDivIds.includes(d.id));
 
   const [search, setSearch] = useState('');
   const [divFilter, setDivFilter] = useState('Semua');
@@ -99,7 +108,7 @@ export function ProgramsView({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return programs.filter((p) => {
-      if (!isKetuaDivisi && divFilter !== 'Semua' && p.divisionId !== divFilter) {
+      if (divFilter !== 'Semua' && p.divisionId !== divFilter) {
         return false;
       }
       if (statusFilter !== 'Semua' && p.status !== statusFilter) return false;
@@ -110,7 +119,7 @@ export function ProgramsView({
         p.pic.toLowerCase().includes(q)
       );
     });
-  }, [programs, search, divFilter, statusFilter, isKetuaDivisi]);
+  }, [programs, search, divFilter, statusFilter]);
 
   function openNew() {
     setFeedback(null);
@@ -227,7 +236,9 @@ export function ProgramsView({
           <h2 className="text-base font-bold text-white font-display">
             {isKetuaDivisi
               ? `Program & Kegiatan · ${getDivisionNameById(lockedDivId)}`
-              : `Program & Kegiatan Seluruh Divisi (${programs.length})`}
+              : isManagement
+                ? `Program & Kegiatan Seluruh Divisi (${programs.length})`
+                : `Program & Kegiatan Divisi Diikuti (${programs.length})`}
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
             Rencana kerja, timeline pelaksanaan, progres pencapaian, dan estimasi
@@ -437,14 +448,14 @@ export function ProgramsView({
               className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-60 focus:border-[#009846] focus:outline-none"
             />
           </div>
-          {!isKetuaDivisi && (
+          {(isManagement || filterDivOptions.length > 1) && (
             <select
               value={divFilter}
               onChange={(e) => setDivFilter(e.target.value)}
               className="rounded-full border border-white/15 bg-[#14201a] px-3.5 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
             >
               <option value="Semua">Semua Divisi</option>
-              {RMC_DIVISIONS.map((d) => (
+              {filterDivOptions.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.id} · {d.name}
                 </option>
@@ -514,7 +525,7 @@ export function ProgramsView({
                     {formatDateIndo(p.startDate)} – {formatDateIndo(p.endDate)}
                   </div>
                 </div>
-                {canEdit && (
+                {canEdit && (isManagement || (isKetuaDivisi && p.divisionId === lockedDivId)) ? (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -531,6 +542,10 @@ export function ProgramsView({
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
+                ) : (
+                  <span className="text-[11px] text-slate-500">
+                    Anggota (Lihat)
+                  </span>
                 )}
               </div>
 
@@ -580,15 +595,27 @@ export function TasksView({
   onConfirm,
 }: OpsCommonProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
-  const canEdit = ROLE_PERMISSIONS.canManageTasks(data.user.role);
+  const isManagement = data.user.role === 'Management';
+  const canEdit = ROLE_PERMISSIONS.canManageTasks(
+    data.user.role,
+    data.user.memberDivisionIds
+  );
   const lockedDivId = isKetuaDivisi ? data.user.divisionId || '' : '';
+  const viewableDivIds = getUserViewableDivisionIds(data.user);
+  const editableDivIds = isManagement
+    ? RMC_DIVISIONS.map((d) => d.id)
+    : viewableDivIds;
+  const editableDivOptions = RMC_DIVISIONS.filter((d) =>
+    editableDivIds.includes(d.id)
+  );
 
+  const [divFilter, setDivFilter] = useState('Semua');
   const [statusFilter, setStatusFilter] = useState<'Semua' | TaskStatus>('Semua');
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<DivisionTaskRecord | null>(null);
 
   const [divisionId, setDivisionId] = useState(
-    lockedDivId || RMC_DIVISIONS[0].id
+    lockedDivId || editableDivIds[0] || RMC_DIVISIONS[0].id
   );
   const [programId, setProgramId] = useState('');
   const [title, setTitle] = useState('');
@@ -608,15 +635,17 @@ export function TasksView({
   const members = data.pengurus ?? [];
 
   const filtered = useMemo(() => {
-    return tasks.filter((t) =>
-      statusFilter === 'Semua' ? true : t.status === statusFilter
+    return tasks.filter(
+      (t) =>
+        (divFilter === 'Semua' || t.divisionId === divFilter) &&
+        (statusFilter === 'Semua' ? true : t.status === statusFilter)
     );
-  }, [tasks, statusFilter]);
+  }, [tasks, divFilter, statusFilter]);
 
   function openNew() {
     setFeedback(null);
     setEditing(null);
-    setDivisionId(lockedDivId || RMC_DIVISIONS[0].id);
+    setDivisionId(lockedDivId || editableDivIds[0] || RMC_DIVISIONS[0].id);
     setProgramId('');
     setTitle('');
     setAssignee('');
@@ -630,7 +659,11 @@ export function TasksView({
   function openEdit(t: DivisionTaskRecord) {
     setFeedback(null);
     setEditing(t);
-    setDivisionId(lockedDivId || t.divisionId);
+    setDivisionId(
+      editableDivIds.includes(t.divisionId)
+        ? t.divisionId
+        : lockedDivId || editableDivIds[0] || t.divisionId
+    );
     setProgramId(t.programId);
     setTitle(t.title);
     setAssignee(t.assignee);
@@ -643,7 +676,11 @@ export function TasksView({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const targetDiv = lockedDivId || divisionId;
+    const targetDiv = isManagement
+      ? divisionId
+      : editableDivIds.includes(divisionId)
+        ? divisionId
+        : lockedDivId || editableDivIds[0] || divisionId;
     onConfirm({
       title: editing ? `Perbarui Tugas ${editing.id}` : 'Tambah Tugas Baru',
       description: `Tugas "${title.trim()}" untuk ${assignee.trim() || 'anggota'} akan disimpan ke Google Sheets. Lanjutkan?`,
@@ -743,7 +780,9 @@ export function TasksView({
           <h2 className="text-base font-bold text-white font-display">
             {isKetuaDivisi
               ? `Task Management · ${getDivisionNameById(lockedDivId)}`
-              : `Task Management Divisi (${tasks.length})`}
+              : isManagement
+                ? `Task Management Divisi (${tasks.length})`
+                : `Task Management · Divisi Diikuti (${tasks.length})`}
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
             Delegasi tugas anggota divisi, tenggat waktu, prioritas, dan status
@@ -818,9 +857,9 @@ export function TasksView({
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Divisi
               </label>
-              {isKetuaDivisi ? (
+              {!isManagement && editableDivOptions.length <= 1 ? (
                 <div className="rounded-xl border border-emerald-500/30 bg-[#0d1511] px-3 py-2 text-xs font-medium text-emerald-300">
-                  {lockedDivId}
+                  {editableDivOptions[0]?.id || lockedDivId}
                 </div>
               ) : (
                 <select
@@ -828,7 +867,7 @@ export function TasksView({
                   onChange={(e) => setDivisionId(e.target.value)}
                   className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                 >
-                  {RMC_DIVISIONS.map((d) => (
+                  {editableDivOptions.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.id} · {d.name}
                     </option>
@@ -848,7 +887,7 @@ export function TasksView({
               >
                 <option value="">— Tugas Umum Divisi —</option>
                 {programs
-                  .filter((p) => p.divisionId === (lockedDivId || divisionId))
+                  .filter((p) => p.divisionId === divisionId)
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.id} · {p.name}
@@ -933,22 +972,39 @@ export function TasksView({
         </section>
       )}
 
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full w-fit">
-        {(['Semua', 'Todo', 'Dikerjakan', 'Review', 'Selesai'] as const).map(
-          (st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`px-3.5 py-1.5 text-xs font-medium rounded-full cursor-pointer ${
-                statusFilter === st
-                  ? 'bg-[#00823b] text-white font-semibold'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {st}
-            </button>
-          )
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full w-fit">
+          {(['Semua', 'Todo', 'Dikerjakan', 'Review', 'Selesai'] as const).map(
+            (st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-full cursor-pointer ${
+                  statusFilter === st
+                    ? 'bg-[#00823b] text-white font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {st}
+              </button>
+            )
+          )}
+        </div>
+
+        {(isManagement || editableDivOptions.length > 1) && (
+          <select
+            value={divFilter}
+            onChange={(e) => setDivFilter(e.target.value)}
+            className="rounded-full border border-white/15 bg-[#14201a] px-3.5 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+          >
+            <option value="Semua">Semua Divisi</option>
+            {editableDivOptions.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.id} · {d.name}
+              </option>
+            ))}
+          </select>
         )}
       </div>
 
@@ -976,81 +1032,92 @@ export function TasksView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.08]">
-                {filtered.map((t) => (
-                  <tr key={t.id} className="hover:bg-white/[0.03]">
-                    <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
-                      {t.id}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-white">{t.title}</div>
-                      {t.notes && (
-                        <div className="text-[11px] text-slate-400 mt-0.5">
-                          {t.notes}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">
-                      {t.divisionId}
-                    </td>
-                    <td className="px-4 py-3 text-slate-200">{t.assignee}</td>
-                    <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
-                      {formatDateIndo(t.deadline)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`font-semibold ${
-                          t.priority === 'Tinggi'
-                            ? 'text-rose-300'
-                            : t.priority === 'Sedang'
-                              ? 'text-amber-300'
-                              : 'text-slate-300'
-                        }`}
-                      >
-                        {t.priority}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <select
-                        disabled={!canEdit}
-                        value={t.status}
-                        onChange={(e) =>
-                          void handleQuickStatusChange(
-                            t,
-                            e.target.value as TaskStatus
-                          )
-                        }
-                        className="rounded-lg border border-white/15 bg-[#0d1511] px-2.5 py-1 text-xs text-slate-100 disabled:opacity-60"
-                      >
-                        <option value="Todo">Todo</option>
-                        <option value="Dikerjakan">Dikerjakan</option>
-                        <option value="Review">Review</option>
-                        <option value="Selesai">Selesai</option>
-                      </select>
-                    </td>
-                    {canEdit && (
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(t)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(t)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            Hapus
-                          </button>
-                        </div>
+                {filtered.map((t) => {
+                  const canMutateTask =
+                    isManagement || viewableDivIds.includes(t.divisionId);
+                  const canDeleteTask =
+                    isManagement ||
+                    (isKetuaDivisi && t.divisionId === lockedDivId);
+                  return (
+                    <tr key={t.id} className="hover:bg-white/[0.03]">
+                      <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
+                        {t.id}
                       </td>
-                    )}
-                  </tr>
-                ))}
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-white">{t.title}</div>
+                        {t.notes && (
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            {t.notes}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">
+                        {t.divisionId}
+                      </td>
+                      <td className="px-4 py-3 text-slate-200">{t.assignee}</td>
+                      <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
+                        {formatDateIndo(t.deadline)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`font-semibold ${
+                            t.priority === 'Tinggi'
+                              ? 'text-rose-300'
+                              : t.priority === 'Sedang'
+                                ? 'text-amber-300'
+                                : 'text-slate-300'
+                          }`}
+                        >
+                          {t.priority}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <select
+                          disabled={!canMutateTask}
+                          value={t.status}
+                          onChange={(e) =>
+                            void handleQuickStatusChange(
+                              t,
+                              e.target.value as TaskStatus
+                            )
+                          }
+                          className="rounded-lg border border-white/15 bg-[#0d1511] px-2.5 py-1 text-xs text-slate-100 disabled:opacity-60"
+                        >
+                          <option value="Todo">Todo</option>
+                          <option value="Dikerjakan">Dikerjakan</option>
+                          <option value="Review">Review</option>
+                          <option value="Selesai">Selesai</option>
+                        </select>
+                      </td>
+                      {canEdit && (
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {canMutateTask && (
+                              <button
+                                type="button"
+                                onClick={() => openEdit(t)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Edit
+                              </button>
+                            )}
+                            {canDeleteTask && (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(t)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Hapus
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -99,6 +99,7 @@ export interface SessionUser {
   name: string;
   divisionId?: string;
   divisionName?: string;
+  memberDivisionIds?: string[];
 }
 
 export interface UserSummary {
@@ -109,6 +110,7 @@ export interface UserSummary {
   name: string;
   divisionId?: string;
   divisionName?: string;
+  memberDivisionIds?: string[];
   lastLogin?: string;
 }
 
@@ -253,6 +255,7 @@ export interface PengurusRecord {
   name: string;
   position: string;
   divisionId: string;
+  extraDivisionIds?: string[];
   contact: string;
   period: string;
   status: UserStatus;

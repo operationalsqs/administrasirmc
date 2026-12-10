@@ -68,6 +68,8 @@ export function UsersView({
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('Sekretaris');
   const [divisionId, setDivisionId] = useState<string>(RMC_DIVISIONS[0].id);
+  const [memberDivisionIds, setMemberDivisionIds] = useState<string[]>([]);
+  const [syncPengurus, setSyncPengurus] = useState(true);
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -76,6 +78,7 @@ export function UsersView({
   const [editName, setEditName] = useState('');
   const [editRole, setEditRole] = useState<Role>('Sekretaris');
   const [editDivisionId, setEditDivisionId] = useState('');
+  const [editMemberDivisionIds, setEditMemberDivisionIds] = useState<string[]>([]);
 
   // Reset password modal state
   const [resetTarget, setResetTarget] = useState<UserSummary | null>(null);
@@ -121,6 +124,12 @@ export function UsersView({
     void loadUsers();
   }, [loadUsers]);
 
+  function toggleMemberDivision(current: string[], divId: string): string[] {
+    return current.includes(divId)
+      ? current.filter((d) => d !== divId)
+      : [...current, divId];
+  }
+
   function handleCreateUser(e: FormEvent) {
     e.preventDefault();
     setFeedback(null);
@@ -134,10 +143,15 @@ export function UsersView({
       return;
     }
 
+    const cleanMemberDivs = memberDivisionIds.filter((d) => d !== chosenDivision);
     const divLabel = chosenDivision ? ` (${getDivisionNameById(chosenDivision)})` : '';
+    const extraLabel =
+      cleanMemberDivs.length > 0
+        ? ` serta anggota rangkap di ${cleanMemberDivs.join(', ')}`
+        : '';
     onConfirm({
       title: `Buat Akun ${cleanId}`,
-      description: `Akun baru "${cleanId}" dengan role ${role}${divLabel} akan ditambahkan ke tab "Users" pada Google Sheets Anda. Lanjutkan?`,
+      description: `Akun baru "${cleanId}" dengan role ${role}${divLabel}${extraLabel} akan ditambahkan ke tab "Users" pada Google Sheets Anda. Lanjutkan?`,
       confirmLabel: 'Buat Akun',
       onConfirm: async () => {
         setSubmitting(true);
@@ -147,7 +161,9 @@ export function UsersView({
             password,
             role,
             name: name.trim(),
-            divisionId: role === 'Ketua Divisi' ? divisionId : divisionId || undefined,
+            divisionId: chosenDivision,
+            memberDivisionIds: cleanMemberDivs,
+            syncPengurus,
           });
           await loadUsers();
           setShowForm(false);
@@ -155,9 +171,11 @@ export function UsersView({
           setName('');
           setPassword('');
           setDivisionId(RMC_DIVISIONS[0].id);
+          setMemberDivisionIds([]);
+          setSyncPengurus(true);
           setFeedback({
             type: 'success',
-            text: `Akun ${cleanId} (${role}${divLabel}) berhasil ditambahkan ke Google Sheets.`,
+            text: `Akun ${cleanId} (${role}${divLabel}${extraLabel}) berhasil ditambahkan ke Google Sheets.`,
           });
         } catch (err) {
           setFeedback({
@@ -176,7 +194,12 @@ export function UsersView({
     setEditingUser(target);
     setEditName(target.name);
     setEditRole(target.role);
-    setEditDivisionId(target.divisionId || (target.role === 'Ketua Divisi' ? RMC_DIVISIONS[0].id : ''));
+    const baseDiv =
+      target.divisionId || (target.role === 'Ketua Divisi' ? RMC_DIVISIONS[0].id : '');
+    setEditDivisionId(baseDiv);
+    setEditMemberDivisionIds(
+      (target.memberDivisionIds ?? []).filter((d) => d !== baseDiv)
+    );
   }
 
   function handleSaveEdit(e: FormEvent) {
@@ -191,6 +214,7 @@ export function UsersView({
     }
     const targetId = editingUser.userId;
     const cleanDiv = editRole === 'Ketua Divisi' ? editDivisionId : editDivisionId.trim();
+    const cleanMemberDivs = editMemberDivisionIds.filter((d) => d !== cleanDiv);
     onConfirm({
       title: `Perbarui Akun ${targetId}`,
       description: `Perubahan nama, role (${editRole}), dan penempatan divisi untuk akun "${targetId}" akan disimpan ke Google Sheets. Lanjutkan?`,
@@ -207,6 +231,7 @@ export function UsersView({
               name: editName.trim(),
               role: editRole,
               divisionId: cleanDiv || undefined,
+              memberDivisionIds: cleanMemberDivs,
             }
           );
           await loadUsers();
@@ -493,9 +518,11 @@ export function UsersView({
                 onChange={(e) => {
                   const nextRole = e.target.value as Role;
                   setRole(nextRole);
-                  if (nextRole === 'Ketua Divisi' && !divisionId) {
-                    setDivisionId(RMC_DIVISIONS[0].id);
-                  } else if (nextRole !== 'Ketua Divisi') {
+                  if (nextRole === 'Ketua Divisi') {
+                    const nextDiv = divisionId || RMC_DIVISIONS[0].id;
+                    setDivisionId(nextDiv);
+                    setMemberDivisionIds((prev) => prev.filter((d) => d !== nextDiv));
+                  } else {
                     setDivisionId('');
                   }
                 }}
@@ -527,12 +554,16 @@ export function UsersView({
             {role === 'Ketua Divisi' ? (
               <div className="md:col-span-6">
                 <label className="block text-xs font-medium text-emerald-300 mb-1.5">
-                  Divisi RMC (Wajib untuk Ketua Divisi) *
+                  Divisi Utama RMC (Wajib untuk Ketua Divisi) *
                 </label>
                 <select
                   required
                   value={divisionId}
-                  onChange={(e) => setDivisionId(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDivisionId(val);
+                    setMemberDivisionIds((prev) => prev.filter((d) => d !== val));
+                  }}
                   className="w-full rounded-xl border border-emerald-500/40 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                 >
                   {RMC_DIVISIONS.map((d) => (
@@ -545,11 +576,17 @@ export function UsersView({
             ) : (
               <div className="md:col-span-6">
                 <label className="block text-xs font-medium text-slate-400 mb-1.5">
-                  Divisi RMC (Opsional untuk {role})
+                  Divisi Utama RMC (Opsional untuk {role})
                 </label>
                 <select
                   value={divisionId}
-                  onChange={(e) => setDivisionId(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDivisionId(val);
+                    if (val) {
+                      setMemberDivisionIds((prev) => prev.filter((d) => d !== val));
+                    }
+                  }}
                   className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                 >
                   <option value="">— Umum / Lintas Divisi —</option>
@@ -562,7 +599,67 @@ export function UsersView({
               </div>
             )}
 
-            <div className="md:col-span-6 flex items-end justify-end">
+            <div className="md:col-span-6 flex items-end">
+              <label className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#0d1511] px-3.5 py-2 text-xs text-slate-300 cursor-pointer w-full">
+                <input
+                  type="checkbox"
+                  checked={syncPengurus}
+                  onChange={(e) => setSyncPengurus(e.target.checked)}
+                  className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
+                />
+                <span>
+                  Otomatis catat juga di daftar <strong className="text-white">Pengurus RMC</strong>
+                </span>
+              </label>
+            </div>
+
+            <div className="md:col-span-12">
+              <label className="block text-xs font-medium text-slate-300 mb-2">
+                Rangkap Jabatan · Anggota di Divisi RMC (Opsional, bisa pilih beberapa)
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {RMC_DIVISIONS.map((d) => {
+                  const isPrimary = divisionId === d.id;
+                  const checked = !isPrimary && memberDivisionIds.includes(d.id);
+                  return (
+                    <label
+                      key={d.id}
+                      className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                        isPrimary
+                          ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300/70 cursor-not-allowed'
+                          : checked
+                            ? 'border-[#009846] bg-[#064e2b]/35 text-white cursor-pointer'
+                            : 'border-white/10 bg-[#0d1511] text-slate-300 hover:border-white/20 cursor-pointer'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        disabled={isPrimary}
+                        checked={checked}
+                        onChange={() =>
+                          setMemberDivisionIds((prev) =>
+                            toggleMemberDivision(prev, d.id)
+                          )
+                        }
+                        className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
+                      />
+                      <span className="truncate">
+                        <span className="font-mono text-[11px] text-emerald-300">
+                          {d.id}
+                        </span>{' '}
+                        · {d.name}
+                        {isPrimary && ' (Utama)'}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1.5">
+                Menempatkan akun sebagai anggota divisi membuka akses program, task, dan data anggota divisi tersebut tanpa menambah hak ubah keuangan atau akun.
+              </p>
+            </div>
+
+            <div className="md:col-span-12 flex items-end justify-end">
               <button
                 type="submit"
                 disabled={submitting}
@@ -617,14 +714,27 @@ export function UsersView({
                       </td>
                       <td className="px-4 py-3 text-slate-300">
                         {u.divisionId ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs">
+                          <div className="inline-flex items-center gap-1.5 text-xs">
                             <span className="font-mono text-[11px] text-emerald-300">
                               {u.divisionId}
                             </span>
                             <span className="text-slate-300">{divName}</span>
-                          </span>
+                          </div>
                         ) : (
                           <span className="text-slate-500">Lintas Divisi</span>
+                        )}
+                        {(u.memberDivisionIds?.length ?? 0) > 0 && (
+                          <div
+                            className="text-[11px] text-emerald-300/90 mt-0.5"
+                            title={u.memberDivisionIds
+                              ?.map((id) => `${id} (${getDivisionNameById(id)})`)
+                              .join(', ')}
+                          >
+                            Anggota:{' '}
+                            <span className="font-mono">
+                              {u.memberDivisionIds?.join(', ')}
+                            </span>
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -688,14 +798,14 @@ export function UsersView({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-base font-bold text-white font-display">
                   Ubah Data Akun · {editingUser.userId}
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Perbarui nama, role, atau divisi penempatan pengguna.
+                  Perbarui nama, role, divisi utama, atau rangkap anggota divisi.
                 </p>
               </div>
               <button
@@ -732,7 +842,11 @@ export function UsersView({
                     const next = e.target.value as Role;
                     setEditRole(next);
                     if (next === 'Ketua Divisi' && !editDivisionId) {
-                      setEditDivisionId(RMC_DIVISIONS[0].id);
+                      const nextDiv = RMC_DIVISIONS[0].id;
+                      setEditDivisionId(nextDiv);
+                      setEditMemberDivisionIds((prev) =>
+                        prev.filter((d) => d !== nextDiv)
+                      );
                     }
                   }}
                   className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 disabled:opacity-50 focus:border-[#009846] focus:outline-none"
@@ -748,13 +862,21 @@ export function UsersView({
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
                   {editRole === 'Ketua Divisi'
-                    ? 'Divisi RMC (Wajib) *'
-                    : 'Divisi RMC (Opsional)'}
+                    ? 'Divisi Utama RMC (Wajib) *'
+                    : 'Divisi Utama RMC (Opsional)'}
                 </label>
                 <select
                   required={editRole === 'Ketua Divisi'}
                   value={editDivisionId}
-                  onChange={(e) => setEditDivisionId(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEditDivisionId(val);
+                    if (val) {
+                      setEditMemberDivisionIds((prev) =>
+                        prev.filter((d) => d !== val)
+                      );
+                    }
+                  }}
                   className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                 >
                   {editRole !== 'Ketua Divisi' && (
@@ -766,6 +888,50 @@ export function UsersView({
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-2">
+                  Rangkap Jabatan · Anggota di Divisi RMC
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {RMC_DIVISIONS.map((d) => {
+                    const isPrimary = editDivisionId === d.id;
+                    const checked =
+                      !isPrimary && editMemberDivisionIds.includes(d.id);
+                    return (
+                      <label
+                        key={d.id}
+                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                          isPrimary
+                            ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300/70 cursor-not-allowed'
+                            : checked
+                              ? 'border-[#009846] bg-[#064e2b]/35 text-white cursor-pointer'
+                              : 'border-white/10 bg-[#0d1511] text-slate-300 hover:border-white/20 cursor-pointer'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={isPrimary}
+                          checked={checked}
+                          onChange={() =>
+                            setEditMemberDivisionIds((prev) =>
+                              toggleMemberDivision(prev, d.id)
+                            )
+                          }
+                          className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
+                        />
+                        <span className="truncate">
+                          <span className="font-mono text-[11px] text-emerald-300">
+                            {d.id}
+                          </span>{' '}
+                          · {d.code}
+                          {isPrimary && ' (Utama)'}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -881,6 +1047,9 @@ export function UsersView({
                 <p className="text-xs text-slate-400 mt-0.5">
                   {historyTarget.name} · {historyTarget.role}
                   {historyTarget.divisionId ? ` (${historyTarget.divisionId})` : ''}
+                  {(historyTarget.memberDivisionIds?.length ?? 0) > 0
+                    ? ` · Anggota: ${historyTarget.memberDivisionIds?.join(', ')}`
+                    : ''}
                 </p>
               </div>
               <button
@@ -967,7 +1136,7 @@ export function UsersView({
             </div>
             {appsScriptOutdated && (
               <div className="mt-2 rounded-lg border border-amber-500/35 bg-amber-950/50 px-3 py-2 text-xs text-amber-200">
-                Ada pembaruan penting di <strong>Code.gs</strong> (sistem multi-role RBAC untuk Sekretaris, Bendahara, Ketua Divisi, 6 divisi RMC, dan Audit Log). Klik{' '}
+                Ada pembaruan penting di <strong>Code.gs</strong> (sistem multi-role RBAC dan dukungan rangkap jabatan / anggota multi-divisi RMC). Klik{' '}
                 <strong>Salin Code.gs</strong> di kanan, tempel ke Apps Script Google Sheet, lalu pilih{' '}
                 <strong>Deploy &rarr; Kelola deployment &rarr; Edit &rarr; Versi baru</strong>.
               </div>

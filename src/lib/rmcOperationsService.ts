@@ -20,6 +20,10 @@ import {
   type UserStatus,
 } from '../types/sqs.ts';
 import {
+  getUserViewableDivisionIds,
+  parseDivisionIds,
+} from './rbac.ts';
+import {
   appendSheetRows,
   deleteSheetDataRows,
   getSheetRows,
@@ -101,6 +105,35 @@ function resolveScopeDivision(
     throw new Error('Pilih divisi RMC terlebih dahulu.');
   }
   return clean;
+}
+
+function resolveTaskDivision(
+  actor: SessionUser,
+  requestedDivisionId?: string
+): string {
+  if (actor.role === 'Management') {
+    const clean = String(requestedDivisionId ?? '').trim();
+    if (!clean) throw new Error('Pilih divisi RMC terlebih dahulu.');
+    return clean;
+  }
+  const viewable = getUserViewableDivisionIds(actor);
+  if (viewable.length === 0) {
+    throw new Error(
+      'Akun belum dihubungkan ke divisi RMC untuk mengelola tugas divisi.'
+    );
+  }
+  const req = String(requestedDivisionId ?? '').trim();
+  if (req) {
+    if (!viewable.includes(req)) {
+      throw new Error(
+        'Akses ditolak: Anda hanya dapat mengelola tugas di divisi penempatan Anda.'
+      );
+    }
+    return req;
+  }
+  return actor.role === 'Ketua Divisi' && actor.divisionId
+    ? actor.divisionId
+    : viewable[0];
 }
 
 // 1. DIVISIONS (Management only)
@@ -226,6 +259,15 @@ export async function saveSqsPengurus(
   const id = existingId || `PGR-${String(maxNum + 1).padStart(3, '0')}`;
   const status: UserStatus =
     payload.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+  const extraDivs =
+    actor.role === 'Ketua Divisi'
+      ? idx >= 0
+        ? parseDivisionIds(rows[idx][8]).filter((d) => d !== divisionId)
+        : []
+      : parseDivisionIds(payload.extraDivisionIds).filter(
+          (d) => d !== divisionId
+        );
+
   const rowValues = [
     id,
     name,
@@ -235,12 +277,13 @@ export async function saveSqsPengurus(
     payload.period.trim() || '2026',
     status,
     payload.notes.trim(),
+    extraDivs.join(','),
   ];
 
   if (idx >= 0) {
     await updateSheetRange(
       spreadsheetId,
-      `'Pengurus'!A${idx + 2}:H${idx + 2}`,
+      `'Pengurus'!A${idx + 2}:I${idx + 2}`,
       [rowValues],
       accessToken
     );
@@ -251,7 +294,7 @@ export async function saveSqsPengurus(
   await appendAuditLog(spreadsheetId, accessToken, actor, {
     action: idx >= 0 ? 'UPDATE_PENGURUS' : 'CREATE_PENGURUS',
     target: id,
-    detail: `${name} · ${position} (${divisionId})`,
+    detail: `${name} · ${position} (${divisionId}${extraDivs.length > 0 ? ` + Anggota: ${extraDivs.join(', ')}` : ''})`,
   });
 
   return {
@@ -259,6 +302,7 @@ export async function saveSqsPengurus(
     name,
     position,
     divisionId,
+    ...(extraDivs.length > 0 ? {extraDivisionIds: extraDivs} : {}),
     contact: payload.contact.trim(),
     period: payload.period.trim() || '2026',
     status,
@@ -993,10 +1037,15 @@ export async function saveSqsDivisionTask(
       payload,
     });
   }
-  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
+  const hasMemberPlacement = (actor.memberDivisionIds?.length ?? 0) > 0;
+  if (
+    actor.role !== 'Management' &&
+    actor.role !== 'Ketua Divisi' &&
+    !hasMemberPlacement
+  ) {
     throw new Error('Akses ditolak untuk mengelola tugas divisi.');
   }
-  const divisionId = resolveScopeDivision(actor, payload.divisionId);
+  const divisionId = resolveTaskDivision(actor, payload.divisionId);
   const title = payload.title.trim();
   if (!title) throw new Error('Judul tugas wajib diisi.');
 
@@ -1010,8 +1059,9 @@ export async function saveSqsDivisionTask(
     ? rows.findIndex((r) => String(r[0] ?? '').trim() === existingId)
     : -1;
 
-  if (existingId && idx >= 0 && actor.role === 'Ketua Divisi') {
-    if (String(rows[idx][1] ?? '').trim() !== actor.divisionId) {
+  if (existingId && idx >= 0 && actor.role !== 'Management') {
+    const viewable = getUserViewableDivisionIds(actor);
+    if (!viewable.includes(String(rows[idx][1] ?? '').trim())) {
       throw new Error('Akses ditolak: Tugas milik divisi lain.');
     }
   }

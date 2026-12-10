@@ -78,16 +78,64 @@ const ROLE_TABS: Record<Role, NavTab[]> = {
   ],
 };
 
-export function getAllowedTabs(role: Role): NavTab[] {
-  return ROLE_TABS[role] ?? ['dashboard'];
+export function parseDivisionIds(raw: unknown): string[] {
+  const validIds = new Set(RMC_DIVISIONS.map((d) => d.id));
+  const list = Array.isArray(raw)
+    ? raw.map((x) => String(x ?? '').trim().toUpperCase())
+    : String(raw ?? '')
+        .split(/[,;|]+/)
+        .map((x) => x.trim().toUpperCase());
+  const unique: string[] = [];
+  for (const id of list) {
+    if (id && validIds.has(id) && !unique.includes(id)) {
+      unique.push(id);
+    }
+  }
+  return unique;
+}
+
+export function getUserViewableDivisionIds(
+  user: Pick<SessionUser, 'divisionId' | 'memberDivisionIds'> | null | undefined
+): string[] {
+  if (!user) return [];
+  const unique: string[] = [];
+  const primary = String(user.divisionId ?? '').trim().toUpperCase();
+  if (primary && RMC_DIVISIONS.some((d) => d.id === primary)) {
+    unique.push(primary);
+  }
+  for (const extra of user.memberDivisionIds ?? []) {
+    const clean = String(extra ?? '').trim().toUpperCase();
+    if (clean && !unique.includes(clean)) {
+      unique.push(clean);
+    }
+  }
+  return unique;
+}
+
+export function getAllowedTabs(
+  roleOrUser: Role | Pick<SessionUser, 'role' | 'memberDivisionIds'>
+): NavTab[] {
+  const role = typeof roleOrUser === 'string' ? roleOrUser : roleOrUser.role;
+  const base = ROLE_TABS[role] ?? ['dashboard'];
+  if (
+    typeof roleOrUser !== 'string' &&
+    (roleOrUser.memberDivisionIds?.length ?? 0) > 0
+  ) {
+    const set = new Set<NavTab>(base);
+    set.add('programs');
+    set.add('tasks');
+    set.add('pengurus');
+    return ALL_NAV_TABS.filter((t) => set.has(t));
+  }
+  return base;
 }
 
 export function canAccessTab(
-  user: Pick<SessionUser, 'role'> | null | undefined,
+  user: Pick<SessionUser, 'role' | 'memberDivisionIds'> | null | undefined,
   tab: NavTab
 ): boolean {
   if (!user) return false;
-  return getAllowedTabs(user.role).includes(tab);
+  return getAllowedTabs(user).includes(tab);
 }
 
 export function isValidNavTab(raw: string | null | undefined): raw is NavTab {
@@ -134,8 +182,10 @@ export const ROLE_PERMISSIONS = {
   // Programs & Tasks
   canManagePrograms: (role: Role) =>
     role === 'Management' || role === 'Ketua Divisi',
-  canManageTasks: (role: Role) =>
-    role === 'Management' || role === 'Ketua Divisi',
+  canManageTasks: (role: Role, memberDivisionIds?: string[]) =>
+    role === 'Management' ||
+    role === 'Ketua Divisi' ||
+    (memberDivisionIds?.length ?? 0) > 0,
 
   // Budgets & Fund Requests
   canEditDivisionBudget: (role: Role) =>

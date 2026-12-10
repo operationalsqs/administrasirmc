@@ -66,6 +66,7 @@ import {
   getDivisionNameById,
   getTabLabelForRole,
   isValidNavTab,
+  parseDivisionIds,
 } from './lib/rbac.ts';
 import {
   EXPECTED_APPS_SCRIPT_VERSION,
@@ -196,12 +197,16 @@ function resolveInitialSessionUser(): SessionUser | null {
           : divisionId
             ? getDivisionNameById(divisionId)
             : undefined;
+      const memberDivisionIds = parseDivisionIds(parsed.memberDivisionIds).filter(
+        (d) => d !== divisionId
+      );
       return {
         userId: parsed.userId.trim(),
         name: parsed.name.trim() || parsed.userId.trim(),
         role: parsed.role as Role,
         divisionId,
         divisionName,
+        memberDivisionIds,
       };
     }
   } catch {
@@ -757,6 +762,32 @@ export default function App() {
       );
       setOauthNeedsRefresh(false);
       setAppData(payload);
+      setSessionUser((prev) => {
+        if (!prev) return prev;
+        const nextDivs = parseDivisionIds(
+          payload.user.memberDivisionIds
+        ).filter((d) => d !== (payload.user.divisionId || undefined));
+        const prevDivs = prev.memberDivisionIds ?? [];
+        const sameDivs =
+          prevDivs.length === nextDivs.length &&
+          prevDivs.every((d, idx) => d === nextDivs[idx]);
+        if (
+          prev.role === payload.user.role &&
+          (prev.divisionId || '') === (payload.user.divisionId || '') &&
+          (prev.name || '') === (payload.user.name || '') &&
+          sameDivs
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          name: payload.user.name || prev.name,
+          role: payload.user.role,
+          divisionId: payload.user.divisionId,
+          divisionName: payload.user.divisionName,
+          memberDivisionIds: nextDivs,
+        };
+      });
     } catch (err) {
       if (err instanceof GoogleAuthExpiredError) {
         if (!isRemoteSessionToken(accessToken)) {
@@ -1208,6 +1239,9 @@ export default function App() {
                     {sessionUser.role}
                   </span>
                   {userDivisionLabel ? ` · ${userDivisionLabel}` : ''}
+                  {(sessionUser.memberDivisionIds?.length ?? 0) > 0
+                    ? ` · Anggota: ${sessionUser.memberDivisionIds?.join(', ')}`
+                    : ''}
                 </div>
               </div>
 

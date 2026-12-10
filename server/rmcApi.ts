@@ -23,7 +23,7 @@ import {
   saveSqsProgram,
   submitSqsFundRequest,
 } from '../src/lib/rmcOperationsService.ts';
-import {getDivisionNameById} from '../src/lib/rbac.ts';
+import {getDivisionNameById, parseDivisionIds} from '../src/lib/rbac.ts';
 import {
   createSqsMitra,
   createSqsService,
@@ -64,6 +64,7 @@ interface ServerSessionClaims {
   name: string;
   divisionId?: string;
   divisionName?: string;
+  memberDivisionIds?: string[];
   spreadsheetId: string;
   iat?: number;
   exp?: number;
@@ -444,6 +445,9 @@ export async function handleRmcApiRequest(
           name: user.name,
           divisionId: user.divisionId,
           divisionName: user.divisionName,
+          ...(user.memberDivisionIds?.length
+            ? {memberDivisionIds: user.memberDivisionIds}
+            : {}),
           spreadsheetId: sheetId,
           iat: Date.now(),
         },
@@ -504,12 +508,18 @@ export async function handleRmcApiRequest(
         : claims.role;
 
     const resolvedDivId = String(activeRow[7] ?? '').trim() || undefined;
+    const resolvedMemberDivs = parseDivisionIds(activeRow[9]).filter(
+      (d) => d !== resolvedDivId
+    );
     const actor: SessionUser = {
       userId: String(activeRow[0] ?? claims.userId).trim(),
       role: resolvedRole,
       name: String(activeRow[6] ?? claims.name).trim() || claims.name,
       divisionId: resolvedDivId,
       divisionName: resolvedDivId ? getDivisionNameById(resolvedDivId) : undefined,
+      ...(resolvedMemberDivs.length > 0
+        ? {memberDivisionIds: resolvedMemberDivs}
+        : {}),
     };
 
     switch (action) {

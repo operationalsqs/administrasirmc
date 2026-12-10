@@ -9,7 +9,11 @@ import {
   X,
 } from 'lucide-react';
 import {formatRupiah} from '../../lib/format.ts';
-import {getDivisionNameById, ROLE_PERMISSIONS} from '../../lib/rbac.ts';
+import {
+  getDivisionNameById,
+  getUserViewableDivisionIds,
+  ROLE_PERMISSIONS,
+} from '../../lib/rbac.ts';
 import {
   deleteSqsPengurus,
   saveSqsDivision,
@@ -238,7 +242,8 @@ export function DivisionsView({
             (p) => p.divisionId === d.id
           ).length;
           const memberCount = (data.pengurus ?? []).filter(
-            (m) => m.divisionId === d.id
+            (m) =>
+              m.divisionId === d.id || (m.extraDivisionIds ?? []).includes(d.id)
           ).length;
           const divBudget = (data.divisionBudgets ?? [])
             .filter((b) => b.divisionId === d.id)
@@ -344,8 +349,11 @@ export function PengurusView({
   onConfirm,
 }: OpsCommonProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
+  const isManagementOrSekretaris =
+    data.user.role === 'Management' || data.user.role === 'Sekretaris';
   const canEdit = ROLE_PERMISSIONS.canManageDivisionMembers(data.user.role);
   const lockedDivId = isKetuaDivisi ? data.user.divisionId || '' : '';
+  const viewableDivIds = getUserViewableDivisionIds(data.user);
 
   const [search, setSearch] = useState('');
   const [divFilter, setDivFilter] = useState<string>('Semua');
@@ -357,6 +365,7 @@ export function PengurusView({
   const [divisionId, setDivisionId] = useState(
     lockedDivId || RMC_DIVISIONS[0].id
   );
+  const [extraDivisionIds, setExtraDivisionIds] = useState<string[]>([]);
   const [contact, setContact] = useState('');
   const [period, setPeriod] = useState('2026-2027');
   const [status, setStatus] = useState<UserStatus>('Aktif');
@@ -372,7 +381,11 @@ export function PengurusView({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return list.filter((p) => {
-      if (!isKetuaDivisi && divFilter !== 'Semua' && p.divisionId !== divFilter) {
+      if (
+        divFilter !== 'Semua' &&
+        p.divisionId !== divFilter &&
+        !(p.extraDivisionIds ?? []).includes(divFilter)
+      ) {
         return false;
       }
       if (!q) return true;
@@ -380,10 +393,17 @@ export function PengurusView({
         p.name.toLowerCase().includes(q) ||
         p.position.toLowerCase().includes(q) ||
         p.divisionId.toLowerCase().includes(q) ||
+        (p.extraDivisionIds ?? []).some((d) => d.toLowerCase().includes(q)) ||
         p.contact.toLowerCase().includes(q)
       );
     });
-  }, [list, search, divFilter, isKetuaDivisi]);
+  }, [list, search, divFilter]);
+
+  function toggleExtraDivision(divId: string) {
+    setExtraDivisionIds((prev) =>
+      prev.includes(divId) ? prev.filter((d) => d !== divId) : [...prev, divId]
+    );
+  }
 
   function openNew() {
     setFeedback(null);
@@ -391,6 +411,7 @@ export function PengurusView({
     setName('');
     setPosition('');
     setDivisionId(lockedDivId || RMC_DIVISIONS[0].id);
+    setExtraDivisionIds([]);
     setContact('');
     setPeriod('2026-2027');
     setStatus('Aktif');
@@ -403,7 +424,11 @@ export function PengurusView({
     setEditing(item);
     setName(item.name);
     setPosition(item.position);
-    setDivisionId(lockedDivId || item.divisionId || RMC_DIVISIONS[0].id);
+    const baseDiv = lockedDivId || item.divisionId || RMC_DIVISIONS[0].id;
+    setDivisionId(baseDiv);
+    setExtraDivisionIds(
+      (item.extraDivisionIds ?? []).filter((d) => d !== baseDiv)
+    );
     setContact(item.contact);
     setPeriod(item.period || '2026-2027');
     setStatus(item.status);
@@ -415,6 +440,9 @@ export function PengurusView({
     e.preventDefault();
     setFeedback(null);
     const targetDivision = lockedDivId || divisionId;
+    const cleanExtra = isKetuaDivisi
+      ? editing?.extraDivisionIds
+      : extraDivisionIds.filter((d) => d !== targetDivision);
     onConfirm({
       title: editing
         ? `Perbarui Data ${editing.name}`
@@ -431,6 +459,7 @@ export function PengurusView({
             name,
             position,
             divisionId: targetDivision,
+            extraDivisionIds: cleanExtra,
             contact,
             period,
             status,
@@ -585,7 +614,7 @@ export function PengurusView({
 
             <div className="md:col-span-4">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Divisi Penempatan
+                Divisi Penempatan Utama
               </label>
               {isKetuaDivisi ? (
                 <div className="rounded-xl border border-emerald-500/30 bg-[#0d1511] px-3 py-2 text-xs font-medium text-emerald-300">
@@ -594,7 +623,11 @@ export function PengurusView({
               ) : (
                 <select
                   value={divisionId}
-                  onChange={(e) => setDivisionId(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDivisionId(val);
+                    setExtraDivisionIds((prev) => prev.filter((d) => d !== val));
+                  }}
                   className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
                 >
                   <option value="UMUM">Pengurus Inti / Umum</option>
@@ -660,6 +693,47 @@ export function PengurusView({
               />
             </div>
 
+            {!isKetuaDivisi && (
+              <div className="md:col-span-12">
+                <label className="block text-xs font-medium text-slate-300 mb-2">
+                  Divisi Rangkap / Anggota Tambahan (Opsional · Bisa Pilih Beberapa)
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {RMC_DIVISIONS.map((d) => {
+                    const isPrimary = divisionId === d.id;
+                    const checked = !isPrimary && extraDivisionIds.includes(d.id);
+                    return (
+                      <label
+                        key={d.id}
+                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                          isPrimary
+                            ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300/70 cursor-not-allowed'
+                            : checked
+                              ? 'border-[#009846] bg-[#064e2b]/35 text-white cursor-pointer'
+                              : 'border-white/10 bg-[#0d1511] text-slate-300 hover:border-white/20 cursor-pointer'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={isPrimary}
+                          checked={checked}
+                          onChange={() => toggleExtraDivision(d.id)}
+                          className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
+                        />
+                        <span className="truncate">
+                          <span className="font-mono text-[11px] text-emerald-300">
+                            {d.id}
+                          </span>{' '}
+                          · {d.name}
+                          {isPrimary && ' (Utama)'}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="md:col-span-12 flex justify-end gap-2">
               <button
                 type="button"
@@ -692,15 +766,20 @@ export function PengurusView({
           />
         </div>
 
-        {!isKetuaDivisi && (
+        {(!isKetuaDivisi || viewableDivIds.length > 1) && (
           <select
             value={divFilter}
             onChange={(e) => setDivFilter(e.target.value)}
             className="rounded-full border border-white/15 bg-[#14201a] px-4 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
           >
             <option value="Semua">Semua Divisi</option>
-            <option value="UMUM">Pengurus Inti / Umum</option>
-            {RMC_DIVISIONS.map((d) => (
+            {!isKetuaDivisi && data.user.role !== 'Bendahara' && (
+              <option value="UMUM">Pengurus Inti / Umum</option>
+            )}
+            {(isManagementOrSekretaris
+              ? RMC_DIVISIONS
+              : RMC_DIVISIONS.filter((d) => viewableDivIds.includes(d.id))
+            ).map((d) => (
               <option key={d.id} value={d.id}>
                 {d.id} · {d.name}
               </option>
@@ -733,58 +812,84 @@ export function PengurusView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.08]">
-                {filtered.map((p) => (
-                  <tr key={p.id} className="hover:bg-white/[0.03]">
-                    <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
-                      {p.id}
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-white">
-                      {p.name}
-                    </td>
-                    <td className="px-4 py-3 text-slate-200">{p.position}</td>
-                    <td className="px-4 py-3 text-slate-300">
-                      <span className="font-mono text-[11px] text-emerald-300">
-                        {p.divisionId}
-                      </span>{' '}
-                      <span className="text-slate-400">
-                        {p.divisionId === 'UMUM'
-                          ? 'Pengurus Inti'
-                          : getDivisionNameById(p.divisionId)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-slate-300">
-                      {p.contact || '-'}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-slate-400">
-                      {p.period || '-'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <UserStatusLabel status={p.status} />
-                    </td>
-                    {canEdit && (
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(p)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(p)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            Hapus
-                          </button>
-                        </div>
+                {filtered.map((p) => {
+                  const canMutateRow =
+                    isManagementOrSekretaris ||
+                    (isKetuaDivisi && p.divisionId === lockedDivId);
+                  return (
+                    <tr key={p.id} className="hover:bg-white/[0.03]">
+                      <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
+                        {p.id}
                       </td>
-                    )}
-                  </tr>
-                ))}
+                      <td className="px-4 py-3 font-semibold text-white">
+                        {p.name}
+                      </td>
+                      <td className="px-4 py-3 text-slate-200">{p.position}</td>
+                      <td className="px-4 py-3 text-slate-300">
+                        <div>
+                          <span className="font-mono text-[11px] text-emerald-300">
+                            {p.divisionId}
+                          </span>{' '}
+                          <span className="text-slate-400">
+                            {p.divisionId === 'UMUM'
+                              ? 'Pengurus Inti'
+                              : getDivisionNameById(p.divisionId)}
+                          </span>
+                        </div>
+                        {(p.extraDivisionIds?.length ?? 0) > 0 && (
+                          <div
+                            className="text-[11px] text-emerald-300/90 mt-0.5"
+                            title={p.extraDivisionIds
+                              ?.map((id) => `${id} (${getDivisionNameById(id)})`)
+                              .join(', ')}
+                          >
+                            + Anggota:{' '}
+                            <span className="font-mono">
+                              {p.extraDivisionIds?.join(', ')}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        {p.contact || '-'}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-slate-400">
+                        {p.period || '-'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <UserStatusLabel status={p.status} />
+                      </td>
+                      {canEdit && (
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          {canMutateRow ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEdit(p)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(p)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Hapus
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-500">
+                              Rangkap (Lihat)
+                            </span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

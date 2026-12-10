@@ -112,6 +112,7 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Nama',
     'Division ID',
     'Login Terakhir',
+    'Member Division IDs',
   ],
   'Document Archive': [
     'Tanggal',
@@ -147,6 +148,7 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Periode',
     'Status',
     'Catatan',
+    'Divisi Rangkap',
   ],
   'Program Kegiatan': [
     'ID Program',

@@ -35,7 +35,11 @@ import {
   type UserStatus,
   type UserSummary,
 } from '../types/sqs.ts';
-import {getDivisionNameById} from './rbac.ts';
+import {
+  getDivisionNameById,
+  getUserViewableDivisionIds,
+  parseDivisionIds,
+} from './rbac.ts';
 import {
   appendSheetRows,
   batchGetValues,
@@ -256,6 +260,7 @@ export async function setupFirstSqsAdmin(
         payload.name.trim() || 'Management RMC',
         '',
         nowStr,
+        '',
       ],
     ],
     accessToken
@@ -288,12 +293,16 @@ export async function loginSqsUser(
   const role = normalizeRole(row[3]);
   const divisionId = String(row[7] ?? '').trim() || undefined;
   const divisionName = divisionId ? getDivisionNameById(divisionId) : undefined;
+  const memberDivisionIds = parseDivisionIds(row[9]).filter(
+    (d) => d !== divisionId
+  );
   const session: SessionUser = {
     userId: String(row[0] ?? cleanId).trim(),
     role,
     name: String(row[6] ?? row[0] ?? cleanId).trim(),
     divisionId,
     divisionName,
+    ...(memberDivisionIds.length > 0 ? {memberDivisionIds} : {}),
   };
 
   try {
@@ -310,7 +319,7 @@ export async function loginSqsUser(
   await appendAuditLog(spreadsheetId, accessToken, session, {
     action: 'LOGIN',
     target: session.userId,
-    detail: `Login berhasil (${session.role}${divisionId ? ` · ${divisionId}` : ''})`,
+    detail: `Login berhasil (${session.role}${divisionId ? ` · ${divisionId}` : ''}${memberDivisionIds.length > 0 ? ` · Anggota: ${memberDivisionIds.join(',')}` : ''})`,
   });
 
   return session;
@@ -339,6 +348,9 @@ export async function listSqsUsers(
     .filter((r) => String(r[0] ?? '').trim())
     .map((r) => {
       const divId = String(r[7] ?? '').trim() || undefined;
+      const memberDivisionIds = parseDivisionIds(r[9]).filter(
+        (d) => d !== divId
+      );
       return {
         userId: String(r[0] ?? ''),
         role: normalizeRole(r[3]),
@@ -349,6 +361,7 @@ export async function listSqsUsers(
         name: String(r[6] ?? ''),
         divisionId: divId,
         divisionName: divId ? getDivisionNameById(divId) : undefined,
+        ...(memberDivisionIds.length > 0 ? {memberDivisionIds} : {}),
         lastLogin: String(r[8] ?? '').trim() || undefined,
       };
     });
@@ -364,6 +377,8 @@ export async function createSqsUser(
     role: Role;
     name: string;
     divisionId?: string;
+    memberDivisionIds?: string[];
+    syncPengurus?: boolean;
   }
 ): Promise<void> {
   if (isRemoteSessionToken(accessToken)) {
@@ -394,6 +409,10 @@ export async function createSqsUser(
       throw new Error('Pilih salah satu dari 6 divisi RMC untuk akun Ketua Divisi.');
     }
   }
+  const storedDivId = payload.role === 'Ketua Divisi' ? divisionId : divisionId || '';
+  const memberDivs = parseDivisionIds(payload.memberDivisionIds).filter(
+    (d) => d !== storedDivId
+  );
 
   const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
   if (rows.some((r) => String(r[0] ?? '').toLowerCase() === id.toLowerCase())) {
@@ -402,6 +421,7 @@ export async function createSqsUser(
 
   const salt = generateSalt();
   const hash = await sha256Hex(salt + payload.password);
+  const cleanName = payload.name.trim() || id;
   await appendSheetRows(
     spreadsheetId,
     'Users',
@@ -413,18 +433,74 @@ export async function createSqsUser(
         payload.role,
         'Aktif',
         formatJakartaDateTime(),
-        payload.name.trim() || id,
-        payload.role === 'Ketua Divisi' ? divisionId : divisionId || '',
+        cleanName,
+        storedDivId,
         '',
+        memberDivs.join(','),
       ],
     ],
     accessToken
   );
 
+  if (payload.syncPengurus) {
+    try {
+      const pRows = await getSheetRows(spreadsheetId, 'Pengurus', accessToken);
+      const marker = `[akun:${id}]`;
+      const existingIdx = pRows.findIndex((r) =>
+        String(r[7] ?? '').includes(marker)
+      );
+      const primaryDivForPengurus = storedDivId || (memberDivs[0] ?? 'UMUM');
+      const extraForPengurus = memberDivs.filter(
+        (d) => d !== primaryDivForPengurus
+      );
+      if (existingIdx >= 0) {
+        await updateSheetRange(
+          spreadsheetId,
+          `'Pengurus'!B${existingIdx + 2}:D${existingIdx + 2}`,
+          [[cleanName, payload.role, primaryDivForPengurus]],
+          accessToken
+        );
+        await updateSheetRange(
+          spreadsheetId,
+          `'Pengurus'!I${existingIdx + 2}`,
+          [[extraForPengurus.join(',')]],
+          accessToken
+        );
+      } else {
+        const maxNum = pRows.reduce((m, r) => {
+          const match = String(r[0] ?? '').match(/PGR-(\d+)/i);
+          const num = match ? Number(match[1]) : 0;
+          return Number.isFinite(num) && num > m ? num : m;
+        }, pRows.length);
+        const pgrId = `PGR-${String(maxNum + 1).padStart(3, '0')}`;
+        await appendSheetRows(
+          spreadsheetId,
+          'Pengurus',
+          [
+            [
+              pgrId,
+              cleanName,
+              payload.role,
+              primaryDivForPengurus,
+              '',
+              formatJakartaYmd().slice(0, 4),
+              'Aktif',
+              `Akun sistem (${id}) ${marker}`,
+              extraForPengurus.join(','),
+            ],
+          ],
+          accessToken
+        );
+      }
+    } catch {
+      // Non-fatal if Pengurus sync is skipped on legacy sheet
+    }
+  }
+
   await appendAuditLog(spreadsheetId, accessToken, actor, {
     action: 'CREATE_USER',
     target: id,
-    detail: `Role: ${payload.role}${divisionId ? ` · Divisi: ${divisionId}` : ''}`,
+    detail: `Role: ${payload.role}${storedDivId ? ` · Divisi: ${storedDivId}` : ''}${memberDivs.length > 0 ? ` · Rangkap Anggota: ${memberDivs.join(', ')}` : ''}`,
   });
 }
 
@@ -433,7 +509,12 @@ export async function updateSqsUser(
   accessToken: string,
   actor: SessionUser,
   targetUserId: string,
-  payload: {name: string; role: Role; divisionId?: string}
+  payload: {
+    name: string;
+    role: Role;
+    divisionId?: string;
+    memberDivisionIds?: string[];
+  }
 ): Promise<void> {
   if (isRemoteSessionToken(accessToken)) {
     await callRemoteBackend('updateUser', accessToken, {
@@ -456,6 +537,9 @@ export async function updateSqsUser(
   if (payload.role === 'Ketua Divisi' && !divisionId) {
     throw new Error('Pilih divisi RMC untuk akun Ketua Divisi.');
   }
+  const cleanMemberDivs = parseDivisionIds(payload.memberDivisionIds).filter(
+    (d) => d !== divisionId
+  );
 
   const rows = await getSheetRows(spreadsheetId, 'Users', accessToken);
   const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === targetUserId);
@@ -465,7 +549,7 @@ export async function updateSqsUser(
   const rowNum = idx + 2;
   const cleanName = payload.name.trim() || String(row[6] ?? targetUserId);
 
-  await Promise.all([
+  const writes: Promise<unknown>[] = [
     updateSheetRange(
       spreadsheetId,
       `'Users'!D${rowNum}`,
@@ -478,12 +562,23 @@ export async function updateSqsUser(
       [[cleanName, divisionId]],
       accessToken
     ),
-  ]);
+  ];
+  if (payload.memberDivisionIds !== undefined) {
+    writes.push(
+      updateSheetRange(
+        spreadsheetId,
+        `'Users'!J${rowNum}`,
+        [[cleanMemberDivs.join(',')]],
+        accessToken
+      )
+    );
+  }
+  await Promise.all(writes);
 
   await appendAuditLog(spreadsheetId, accessToken, actor, {
     action: 'UPDATE_USER',
     target: targetUserId,
-    detail: `Nama: ${cleanName} · Role: ${payload.role}${divisionId ? ` · Divisi: ${divisionId}` : ''}`,
+    detail: `Nama: ${cleanName} · Role: ${payload.role}${divisionId ? ` · Divisi: ${divisionId}` : ''}${payload.memberDivisionIds !== undefined ? ` · Rangkap Anggota: ${cleanMemberDivs.join(', ') || '-'}` : ''}`,
   });
 }
 
@@ -911,18 +1006,23 @@ export async function fetchSqsAppData(
           headUserId: '',
         }));
 
-  const allPengurus: PengurusRecord[] = pengurusRows.map((r) => ({
-    id: String(r[0] ?? '').trim(),
-    name: String(r[1] ?? '').trim(),
-    position: String(r[2] ?? '').trim(),
-    divisionId: String(r[3] ?? '').trim(),
-    contact: String(r[4] ?? '').trim(),
-    period: String(r[5] ?? '').trim(),
-    status: (String(r[6] ?? 'Aktif') === 'Nonaktif'
-      ? 'Nonaktif'
-      : 'Aktif') as UserStatus,
-    notes: String(r[7] ?? '').trim(),
-  }));
+  const allPengurus: PengurusRecord[] = pengurusRows.map((r) => {
+    const primaryDiv = String(r[3] ?? '').trim();
+    const extraDivs = parseDivisionIds(r[8]).filter((d) => d !== primaryDiv);
+    return {
+      id: String(r[0] ?? '').trim(),
+      name: String(r[1] ?? '').trim(),
+      position: String(r[2] ?? '').trim(),
+      divisionId: primaryDiv,
+      ...(extraDivs.length > 0 ? {extraDivisionIds: extraDivs} : {}),
+      contact: String(r[4] ?? '').trim(),
+      period: String(r[5] ?? '').trim(),
+      status: (String(r[6] ?? 'Aktif') === 'Nonaktif'
+        ? 'Nonaktif'
+        : 'Aktif') as UserStatus,
+      notes: String(r[7] ?? '').trim(),
+    };
+  });
 
   const validProgStatuses: ProgramStatus[] = [
     'Direncanakan',
@@ -1024,9 +1124,17 @@ export async function fetchSqsAppData(
     detail: String(r[6] ?? '').trim(),
   }));
 
-  // Strict Backend RBAC & Division Isolation
+  // Strict Backend RBAC & Division Isolation (+ Rangkap Jabatan Member Visibility)
+  const viewableDivs = getUserViewableDivisionIds(user);
+  const memberOnlyDivs = parseDivisionIds(user.memberDivisionIds).filter(
+    (d) => d !== (user.divisionId ?? '').trim()
+  );
+
   if (user.role === 'Ketua Divisi') {
     const divId = String(user.divisionId ?? '').trim() || '__UNASSIGNED__';
+    const viewableSet = new Set(
+      viewableDivs.length > 0 ? viewableDivs : [divId]
+    );
     const divTransactions = allTransactions.filter(
       (t) => (t.divisionId || '').trim() === divId
     );
@@ -1045,16 +1153,26 @@ export async function fetchSqsAppData(
       invoices: [],
       transactions: [...divTransactions].reverse().slice(0, 100),
       archive: [],
-      divisions: divisions.filter((d) => d.id === divId),
-      pengurus: [...allPengurus.filter((p) => p.divisionId === divId)].reverse(),
-      programs: [...allPrograms.filter((p) => p.divisionId === divId)].reverse(),
+      divisions: divisions.filter((d) => viewableSet.has(d.id)),
+      pengurus: [
+        ...allPengurus.filter(
+          (p) =>
+            viewableSet.has(p.divisionId) ||
+            (p.extraDivisionIds ?? []).some((ed) => viewableSet.has(ed))
+        ),
+      ].reverse(),
+      programs: [
+        ...allPrograms.filter((p) => viewableSet.has(p.divisionId)),
+      ].reverse(),
       fundRequests: [
         ...allFundRequests.filter((f) => f.divisionId === divId),
       ].reverse(),
       divisionBudgets: allBudgets.filter((b) => b.divisionId === divId),
       letters: [...allLetters.filter((l) => l.divisionId === divId)].reverse(),
       agendas: [],
-      tasks: [...allTasks.filter((t) => t.divisionId === divId)].reverse(),
+      tasks: [
+        ...allTasks.filter((t) => viewableSet.has(t.divisionId)),
+      ].reverse(),
       auditLogs: [],
       stats: {
         quotationCount: 0,
@@ -1071,6 +1189,7 @@ export async function fetchSqsAppData(
   }
 
   if (user.role === 'Sekretaris') {
+    const memberSet = new Set(memberOnlyDivs);
     return {
       user,
       mitra,
@@ -1081,12 +1200,18 @@ export async function fetchSqsAppData(
       archive: [...allArchive].reverse(),
       divisions,
       pengurus: [...allPengurus].reverse(),
-      programs: [],
+      programs:
+        memberSet.size > 0
+          ? [...allPrograms.filter((p) => memberSet.has(p.divisionId))].reverse()
+          : [],
       fundRequests: [],
       divisionBudgets: [],
       letters: [...allLetters].reverse(),
       agendas: [...allAgendas].reverse(),
-      tasks: [],
+      tasks:
+        memberSet.size > 0
+          ? [...allTasks.filter((t) => memberSet.has(t.divisionId))].reverse()
+          : [],
       auditLogs: [],
       stats: {
         quotationCount: quotations.length,
@@ -1103,6 +1228,7 @@ export async function fetchSqsAppData(
   }
 
   if (user.role === 'Bendahara') {
+    const memberSet = new Set(memberOnlyDivs);
     const income = allTransactions
       .filter((t) => t.type === 'Pemasukan')
       .reduce((s, t) => s + t.amount, 0);
@@ -1119,13 +1245,25 @@ export async function fetchSqsAppData(
       transactions: [...allTransactions].reverse().slice(0, 100),
       archive: [...allArchive.filter((a) => a.type === 'INVOICE')].reverse(),
       divisions,
-      pengurus: [],
+      pengurus:
+        memberSet.size > 0
+          ? [
+              ...allPengurus.filter(
+                (p) =>
+                  memberSet.has(p.divisionId) ||
+                  (p.extraDivisionIds ?? []).some((ed) => memberSet.has(ed))
+              ),
+            ].reverse()
+          : [],
       programs: [...allPrograms].reverse(),
       fundRequests: [...allFundRequests].reverse(),
       divisionBudgets: allBudgets,
       letters: [],
       agendas: [],
-      tasks: [],
+      tasks:
+        memberSet.size > 0
+          ? [...allTasks.filter((t) => memberSet.has(t.divisionId))].reverse()
+          : [],
       auditLogs: [],
       stats: {
         quotationCount: 0,

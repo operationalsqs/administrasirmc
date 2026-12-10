@@ -1,6 +1,8 @@
 import {useMemo, useState, type FormEvent} from 'react';
 import {
   Building2,
+  Check,
+  Copy,
   Pencil,
   Plus,
   Search,
@@ -8,6 +10,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import {RMC_APPS_SCRIPT_CODE} from '../../lib/appsScriptTemplate.ts';
 import {formatRupiah} from '../../lib/format.ts';
 import {
   getDivisionNameById,
@@ -15,6 +18,7 @@ import {
   getUserViewableDivisionIds,
   ROLE_PERMISSIONS,
 } from '../../lib/rbac.ts';
+import {isAppsScriptSessionToken} from '../../lib/rmcApiClient.ts';
 import {
   deleteSqsPengurus,
   saveSqsDivision,
@@ -37,6 +41,11 @@ interface OpsCommonProps {
   spreadsheetId: string;
   onRefresh: () => Promise<void>;
   onConfirm: (req: ConfirmRequest) => void;
+}
+
+interface PengurusViewProps extends OpsCommonProps {
+  appsScriptOutdated?: boolean;
+  onOpenUsers?: () => void;
 }
 
 export function DivisionsView({
@@ -346,9 +355,11 @@ export function PengurusView({
   data,
   accessToken,
   spreadsheetId,
+  appsScriptOutdated = false,
+  onOpenUsers,
   onRefresh,
   onConfirm,
-}: OpsCommonProps) {
+}: PengurusViewProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
   const isManagementOrSekretaris =
     data.user.role === 'Management' || data.user.role === 'Sekretaris';
@@ -371,10 +382,24 @@ export function PengurusView({
   const [status, setStatus] = useState<UserStatus>('Aktif');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [copiedCodeGs, setCopiedCodeGs] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  async function handleCopyLatestCodeGs() {
+    try {
+      await navigator.clipboard.writeText(RMC_APPS_SCRIPT_CODE);
+      setCopiedCodeGs(true);
+      setTimeout(() => setCopiedCodeGs(false), 2500);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'Gagal menyalin otomatis. Buka Manajemen Akun -> Lihat Code.gs lalu salin manual.',
+      });
+    }
+  }
 
   const list = data.pengurus ?? [];
 
@@ -537,6 +562,18 @@ export function PengurusView({
       return;
     }
 
+    if (
+      appsScriptOutdated &&
+      isAppsScriptSessionToken(accessToken) &&
+      cleanedPlacements.length > 1
+    ) {
+      setFeedback({
+        type: 'error',
+        text: 'Code.gs di Google Sheet Anda masih versi lama sehingga data multi-divisi & jabatan per divisi akan terpotong menjadi 1 divisi saja. Klik "Salin Code.gs Terbaru" di banner kuning di atas, tempel ke Apps Script Google Sheet, lalu pilih Deploy -> Kelola deployment -> Edit -> Versi baru.',
+      });
+      return;
+    }
+
     const primaryPlacement = cleanedPlacements[0];
     const extraDivs = cleanedPlacements
       .slice(1)
@@ -555,7 +592,7 @@ export function PengurusView({
       onConfirm: async () => {
         setSubmitting(true);
         try {
-          await saveSqsPengurus(spreadsheetId, accessToken, data.user, {
+          const saved = await saveSqsPengurus(spreadsheetId, accessToken, data.user, {
             id: editing?.id,
             name,
             position: primaryPlacement.position,
@@ -569,9 +606,19 @@ export function PengurusView({
           });
           await onRefresh();
           setShowForm(false);
+          const returnedCount =
+            saved.placements?.length ||
+            1 + (saved.extraDivisionIds?.length ?? 0);
+          if (cleanedPlacements.length > 1 && returnedCount < cleanedPlacements.length) {
+            setFeedback({
+              type: 'error',
+              text: `Peringatan: Anda memilih ${cleanedPlacements.length} divisi, tetapi server/Code.gs hanya menyimpan ${returnedCount} divisi. Perbarui Code.gs di Google Apps Script ke versi terbaru (Deploy -> Kelola deployment -> Edit -> Versi baru).`,
+            });
+            return;
+          }
           setFeedback({
             type: 'success',
-            text: `Data ${name} berhasil ${editing ? 'diperbarui' : 'ditambahkan'}.`,
+            text: `Data ${name} berhasil ${editing ? 'diperbarui' : 'ditambahkan'} dengan ${cleanedPlacements.length} penempatan divisi.`,
           });
         } catch (err) {
           setFeedback({
@@ -620,6 +667,46 @@ export function PengurusView({
 
   return (
     <div className="space-y-6">
+      {appsScriptOutdated && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/55 px-5 py-3.5 text-xs text-amber-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="leading-relaxed">
+            <strong className="text-amber-300">
+              Code.gs di Google Sheet perlu diperbarui:
+            </strong>{' '}
+            Versi Apps Script yang sedang aktif belum mendukung penyimpanan multi-divisi &amp; jabatan berbeda per divisi pada 1 pengurus. Salin Code.gs terbaru lalu di Apps Script pilih{' '}
+            <strong>Deploy &rarr; Kelola deployment &rarr; Edit &rarr; Versi baru</strong>.
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleCopyLatestCodeGs()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 px-3.5 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              {copiedCodeGs ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Code.gs Tersalin!
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Salin Code.gs Terbaru
+                </>
+              )}
+            </button>
+            {onOpenUsers && (
+              <button
+                type="button"
+                onClick={onOpenUsers}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-white/5 hover:bg-white/10 text-amber-100 px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
+              >
+                Panduan di Manajemen Akun
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {feedback && (
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
@@ -936,21 +1023,22 @@ export function PengurusView({
                         {p.name}
                       </td>
                       <td className="px-4 py-3 text-slate-300">
-                        <div className="flex flex-col gap-1">
+                        <div className="flex flex-col gap-1.5">
                           {rowPlacements.map((pl) => (
                             <div
                               key={pl.divisionId}
-                              className="flex flex-wrap items-center gap-1.5 leading-snug"
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#0d1511] px-2.5 py-1.5 text-xs"
                             >
-                              <span className="font-mono text-[11px] text-emerald-300">
-                                {pl.divisionId}
-                              </span>
-                              <span className="text-slate-400">
-                                {pl.divisionId === 'UMUM'
-                                  ? 'Pengurus Inti'
-                                  : getDivisionNameById(pl.divisionId)}
-                              </span>
-                              <span className="text-slate-500">·</span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-[11px] font-semibold text-emerald-300">
+                                  {pl.divisionId}
+                                </span>
+                                <span className="text-slate-300">
+                                  {pl.divisionId === 'UMUM'
+                                    ? 'Pengurus Inti / Umum'
+                                    : getDivisionNameById(pl.divisionId)}
+                                </span>
+                              </div>
                               <span className="font-semibold text-white">
                                 {pl.position}
                               </span>

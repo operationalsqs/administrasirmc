@@ -331,7 +331,7 @@ function parsePlacements_(rawPlacements, fallbackDiv, fallbackPos, rawExtraDivs)
           }
         } catch (e) {}
       } else {
-        var parts = txt.split(/[|;\n]+/);
+        var parts = txt.split(/[|;\\n]+/);
         for (var si = 0; si < parts.length; si++) {
           var idx = parts[si].indexOf(':');
           if (idx > 0) addItem(parts[si].slice(0, idx), parts[si].slice(idx + 1));

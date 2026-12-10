@@ -362,10 +362,9 @@ export function PengurusView({
 
   const [name, setName] = useState('');
   const [position, setPosition] = useState('');
-  const [divisionId, setDivisionId] = useState(
-    lockedDivId || RMC_DIVISIONS[0].id
-  );
-  const [extraDivisionIds, setExtraDivisionIds] = useState<string[]>([]);
+  const [selectedDivisions, setSelectedDivisions] = useState<string[]>([
+    lockedDivId || RMC_DIVISIONS[0].id,
+  ]);
   const [contact, setContact] = useState('');
   const [period, setPeriod] = useState('2026-2027');
   const [status, setStatus] = useState<UserStatus>('Aktif');
@@ -399,8 +398,8 @@ export function PengurusView({
     });
   }, [list, search, divFilter]);
 
-  function toggleExtraDivision(divId: string) {
-    setExtraDivisionIds((prev) =>
+  function toggleSelectedDivision(divId: string) {
+    setSelectedDivisions((prev) =>
       prev.includes(divId) ? prev.filter((d) => d !== divId) : [...prev, divId]
     );
   }
@@ -410,8 +409,7 @@ export function PengurusView({
     setEditing(null);
     setName('');
     setPosition('');
-    setDivisionId(lockedDivId || RMC_DIVISIONS[0].id);
-    setExtraDivisionIds([]);
+    setSelectedDivisions([lockedDivId || RMC_DIVISIONS[0].id]);
     setContact('');
     setPeriod('2026-2027');
     setStatus('Aktif');
@@ -424,11 +422,16 @@ export function PengurusView({
     setEditing(item);
     setName(item.name);
     setPosition(item.position);
-    const baseDiv = lockedDivId || item.divisionId || RMC_DIVISIONS[0].id;
-    setDivisionId(baseDiv);
-    setExtraDivisionIds(
-      (item.extraDivisionIds ?? []).filter((d) => d !== baseDiv)
-    );
+    if (lockedDivId) {
+      setSelectedDivisions([lockedDivId]);
+    } else {
+      const combined = Array.from(
+        new Set(
+          [item.divisionId, ...(item.extraDivisionIds ?? [])].filter(Boolean)
+        )
+      );
+      setSelectedDivisions(combined.length > 0 ? combined : ['UMUM']);
+    }
     setContact(item.contact);
     setPeriod(item.period || '2026-2027');
     setStatus(item.status);
@@ -439,17 +442,33 @@ export function PengurusView({
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setFeedback(null);
-    const targetDivision = lockedDivId || divisionId;
-    const cleanExtra = isKetuaDivisi
-      ? editing?.extraDivisionIds
-      : extraDivisionIds.filter((d) => d !== targetDivision);
+    if (!isKetuaDivisi && selectedDivisions.length === 0) {
+      setFeedback({
+        type: 'error',
+        text: 'Pilih minimal satu divisi penempatan untuk pengurus ini.',
+      });
+      return;
+    }
+
+    let targetDivision = lockedDivId;
+    let cleanExtra: string[] | undefined = editing?.extraDivisionIds;
+    if (!isKetuaDivisi) {
+      if (selectedDivisions.includes('UMUM')) {
+        targetDivision = 'UMUM';
+        cleanExtra = selectedDivisions.filter((d) => d !== 'UMUM');
+      } else {
+        targetDivision = selectedDivisions[0];
+        cleanExtra = selectedDivisions.slice(1);
+      }
+    }
+    const divSummary = [targetDivision, ...(cleanExtra ?? [])].join(', ');
     onConfirm({
       title: editing
         ? `Perbarui Data ${editing.name}`
         : isKetuaDivisi
           ? 'Tambah Anggota Divisi'
           : 'Tambah Pengurus RMC',
-      description: `Data "${name.trim()}" (${position.trim()}) akan disimpan ke tab Pengurus di Google Sheets. Lanjutkan?`,
+      description: `Data "${name.trim()}" (${position.trim()}) pada divisi [${divSummary}] akan disimpan ke tab Pengurus di Google Sheets. Lanjutkan?`,
       confirmLabel: 'Simpan Data',
       onConfirm: async () => {
         setSubmitting(true);
@@ -614,34 +633,6 @@ export function PengurusView({
 
             <div className="md:col-span-4">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Divisi Penempatan Utama
-              </label>
-              {isKetuaDivisi ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-[#0d1511] px-3 py-2 text-xs font-medium text-emerald-300">
-                  {lockedDivId} — {getDivisionNameById(lockedDivId)}
-                </div>
-              ) : (
-                <select
-                  value={divisionId}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setDivisionId(val);
-                    setExtraDivisionIds((prev) => prev.filter((d) => d !== val));
-                  }}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
-                >
-                  <option value="UMUM">Pengurus Inti / Umum</option>
-                  {RMC_DIVISIONS.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.id} · {d.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Kontak (WhatsApp / Discord / Email)
               </label>
               <input
@@ -653,7 +644,7 @@ export function PengurusView({
               />
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-4">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Periode Kepengurusan
               </label>
@@ -666,7 +657,7 @@ export function PengurusView({
               />
             </div>
 
-            <div className="md:col-span-2">
+            <div className="md:col-span-3">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Status
               </label>
@@ -680,7 +671,7 @@ export function PengurusView({
               </select>
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-5">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Catatan Administrasi
               </label>
@@ -693,31 +684,44 @@ export function PengurusView({
               />
             </div>
 
-            {!isKetuaDivisi && (
-              <div className="md:col-span-12">
-                <label className="block text-xs font-medium text-slate-300 mb-2">
-                  Divisi Rangkap / Anggota Tambahan (Opsional · Bisa Pilih Beberapa)
+            <div className="md:col-span-12">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <label className="block text-xs font-medium text-slate-300">
+                  Divisi Penempatan {!isKetuaDivisi && '(Bisa Pilih Beberapa)'}
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {RMC_DIVISIONS.map((d) => {
-                    const isPrimary = divisionId === d.id;
-                    const checked = !isPrimary && extraDivisionIds.includes(d.id);
+                {!isKetuaDivisi && (
+                  <span className="text-[11px] text-emerald-300 font-medium">
+                    {selectedDivisions.length} dipilih
+                    {selectedDivisions.length > 0
+                      ? `: ${selectedDivisions.join(', ')}`
+                      : ''}
+                  </span>
+                )}
+              </div>
+              {isKetuaDivisi ? (
+                <div className="rounded-xl border border-emerald-500/30 bg-[#0d1511] px-3 py-2 text-xs font-medium text-emerald-300">
+                  {lockedDivId} — {getDivisionNameById(lockedDivId)}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {[
+                    {id: 'UMUM', name: 'Pengurus Inti / Umum'},
+                    ...RMC_DIVISIONS,
+                  ].map((d) => {
+                    const checked = selectedDivisions.includes(d.id);
                     return (
                       <label
                         key={d.id}
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
-                          isPrimary
-                            ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300/70 cursor-not-allowed'
-                            : checked
-                              ? 'border-[#009846] bg-[#064e2b]/35 text-white cursor-pointer'
-                              : 'border-white/10 bg-[#0d1511] text-slate-300 hover:border-white/20 cursor-pointer'
+                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors cursor-pointer ${
+                          checked
+                            ? 'border-[#009846] bg-[#064e2b]/40 text-white'
+                            : 'border-white/10 bg-[#0d1511] text-slate-300 hover:border-white/25'
                         }`}
                       >
                         <input
                           type="checkbox"
-                          disabled={isPrimary}
                           checked={checked}
-                          onChange={() => toggleExtraDivision(d.id)}
+                          onChange={() => toggleSelectedDivision(d.id)}
                           className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
                         />
                         <span className="truncate">
@@ -725,14 +729,13 @@ export function PengurusView({
                             {d.id}
                           </span>{' '}
                           · {d.name}
-                          {isPrimary && ' (Utama)'}
                         </span>
                       </label>
                     );
                   })}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
             <div className="md:col-span-12 flex justify-end gap-2">
               <button
@@ -826,29 +829,27 @@ export function PengurusView({
                       </td>
                       <td className="px-4 py-3 text-slate-200">{p.position}</td>
                       <td className="px-4 py-3 text-slate-300">
-                        <div>
-                          <span className="font-mono text-[11px] text-emerald-300">
-                            {p.divisionId}
-                          </span>{' '}
-                          <span className="text-slate-400">
-                            {p.divisionId === 'UMUM'
-                              ? 'Pengurus Inti'
-                              : getDivisionNameById(p.divisionId)}
-                          </span>
+                        <div className="flex flex-col gap-1">
+                          {Array.from(
+                            new Set(
+                              [
+                                p.divisionId,
+                                ...(p.extraDivisionIds ?? []),
+                              ].filter(Boolean)
+                            )
+                          ).map((divCode) => (
+                            <div key={divCode} className="leading-snug">
+                              <span className="font-mono text-[11px] text-emerald-300">
+                                {divCode}
+                              </span>{' '}
+                              <span className="text-slate-300">
+                                {divCode === 'UMUM'
+                                  ? 'Pengurus Inti'
+                                  : getDivisionNameById(divCode)}
+                              </span>
+                            </div>
+                          ))}
                         </div>
-                        {(p.extraDivisionIds?.length ?? 0) > 0 && (
-                          <div
-                            className="text-[11px] text-emerald-300/90 mt-0.5"
-                            title={p.extraDivisionIds
-                              ?.map((id) => `${id} (${getDivisionNameById(id)})`)
-                              .join(', ')}
-                          >
-                            + Anggota:{' '}
-                            <span className="font-mono">
-                              {p.extraDivisionIds?.join(', ')}
-                            </span>
-                          </div>
-                        )}
                       </td>
                       <td className="px-4 py-3 text-slate-300">
                         {p.contact || '-'}

@@ -1,6 +1,8 @@
 import {
   RMC_DIVISIONS,
   type NavTab,
+  type PengurusPlacement,
+  type PengurusRecord,
   type Role,
   type SessionUser,
 } from '../types/sqs.ts';
@@ -92,6 +94,111 @@ export function parseDivisionIds(raw: unknown): string[] {
     }
   }
   return unique;
+}
+
+const VALID_PENGURUS_DIV_IDS = new Set([
+  'UMUM',
+  ...RMC_DIVISIONS.map((d) => d.id),
+]);
+
+function normalizePengurusDivId(raw: unknown): string {
+  const clean = String(raw ?? '').trim().toUpperCase();
+  return VALID_PENGURUS_DIV_IDS.has(clean) ? clean : '';
+}
+
+export function normalizePengurusPlacements(
+  rawPlacements: unknown,
+  fallbackDivisionId?: string,
+  fallbackPosition?: string,
+  fallbackExtraDivisionIds?: unknown
+): PengurusPlacement[] {
+  const out: PengurusPlacement[] = [];
+  const seen = new Set<string>();
+  const defaultPos = String(fallbackPosition ?? '').trim() || 'Anggota';
+
+  const addItem = (divRaw: unknown, posRaw: unknown) => {
+    const divId = normalizePengurusDivId(divRaw);
+    if (!divId || seen.has(divId)) return;
+    seen.add(divId);
+    out.push({
+      divisionId: divId,
+      position: String(posRaw ?? '').trim() || defaultPos,
+    });
+  };
+
+  if (Array.isArray(rawPlacements)) {
+    for (const item of rawPlacements) {
+      if (item && typeof item === 'object') {
+        const obj = item as Record<string, unknown>;
+        addItem(obj.divisionId ?? obj.d, obj.position ?? obj.p);
+      }
+    }
+  } else if (typeof rawPlacements === 'string' && rawPlacements.trim()) {
+    const trimmed = rawPlacements.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (item && typeof item === 'object') {
+              const obj = item as Record<string, unknown>;
+              addItem(obj.divisionId ?? obj.d, obj.position ?? obj.p);
+            }
+          }
+        }
+      } catch {
+        // fallback below
+      }
+    } else {
+      for (const part of trimmed.split(/[|;\n]+/)) {
+        const idx = part.indexOf(':');
+        if (idx > 0) {
+          addItem(part.slice(0, idx), part.slice(idx + 1));
+        }
+      }
+    }
+  }
+
+  if (out.length === 0) {
+    const primaryDiv =
+      normalizePengurusDivId(fallbackDivisionId) ||
+      (String(fallbackDivisionId ?? '').trim() ? 'UMUM' : '');
+    if (primaryDiv) {
+      addItem(primaryDiv, defaultPos);
+    }
+  }
+
+  for (const extraDiv of parseDivisionIds(fallbackExtraDivisionIds)) {
+    addItem(extraDiv, defaultPos);
+  }
+
+  return out;
+}
+
+export function getPengurusPlacements(
+  p: Pick<
+    PengurusRecord,
+    'divisionId' | 'position' | 'extraDivisionIds' | 'placements'
+  >
+): PengurusPlacement[] {
+  return normalizePengurusPlacements(
+    p.placements,
+    p.divisionId,
+    p.position,
+    p.extraDivisionIds
+  );
+}
+
+export function serializePengurusPlacements(
+  placements: PengurusPlacement[]
+): string {
+  if (!placements.length) return '';
+  return JSON.stringify(
+    placements.map((item) => ({
+      d: item.divisionId,
+      p: item.position.trim(),
+    }))
+  );
 }
 
 export function getUserViewableDivisionIds(

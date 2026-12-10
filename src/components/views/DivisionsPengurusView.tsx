@@ -11,6 +11,7 @@ import {
 import {formatRupiah} from '../../lib/format.ts';
 import {
   getDivisionNameById,
+  getPengurusPlacements,
   getUserViewableDivisionIds,
   ROLE_PERMISSIONS,
 } from '../../lib/rbac.ts';
@@ -23,6 +24,7 @@ import {
   RMC_DIVISIONS,
   type AppDataPayload,
   type DivisionRecord,
+  type PengurusPlacement,
   type PengurusRecord,
   type UserStatus,
 } from '../../types/sqs.ts';
@@ -241,9 +243,8 @@ export function DivisionsView({
           const progCount = (data.programs ?? []).filter(
             (p) => p.divisionId === d.id
           ).length;
-          const memberCount = (data.pengurus ?? []).filter(
-            (m) =>
-              m.divisionId === d.id || (m.extraDivisionIds ?? []).includes(d.id)
+          const memberCount = (data.pengurus ?? []).filter((m) =>
+            getPengurusPlacements(m).some((pl) => pl.divisionId === d.id)
           ).length;
           const divBudget = (data.divisionBudgets ?? [])
             .filter((b) => b.divisionId === d.id)
@@ -361,9 +362,9 @@ export function PengurusView({
   const [editing, setEditing] = useState<PengurusRecord | null>(null);
 
   const [name, setName] = useState('');
-  const [position, setPosition] = useState('');
-  const [selectedDivisions, setSelectedDivisions] = useState<string[]>([
-    lockedDivId || RMC_DIVISIONS[0].id,
+  const [lockedPosition, setLockedPosition] = useState('');
+  const [placements, setPlacements] = useState<PengurusPlacement[]>([
+    {divisionId: lockedDivId || RMC_DIVISIONS[0].id, position: ''},
   ]);
   const [contact, setContact] = useState('');
   const [period, setPeriod] = useState('2026-2027');
@@ -380,27 +381,42 @@ export function PengurusView({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return list.filter((p) => {
+      const personPlacements = getPengurusPlacements(p);
       if (
         divFilter !== 'Semua' &&
-        p.divisionId !== divFilter &&
-        !(p.extraDivisionIds ?? []).includes(divFilter)
+        !personPlacements.some((pl) => pl.divisionId === divFilter)
       ) {
         return false;
       }
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
-        p.position.toLowerCase().includes(q) ||
-        p.divisionId.toLowerCase().includes(q) ||
-        (p.extraDivisionIds ?? []).some((d) => d.toLowerCase().includes(q)) ||
-        p.contact.toLowerCase().includes(q)
+        p.contact.toLowerCase().includes(q) ||
+        personPlacements.some(
+          (pl) =>
+            pl.position.toLowerCase().includes(q) ||
+            pl.divisionId.toLowerCase().includes(q) ||
+            getDivisionNameById(pl.divisionId).toLowerCase().includes(q)
+        )
       );
     });
   }, [list, search, divFilter]);
 
-  function toggleSelectedDivision(divId: string) {
-    setSelectedDivisions((prev) =>
-      prev.includes(divId) ? prev.filter((d) => d !== divId) : [...prev, divId]
+  function toggleDivisionPlacement(divId: string) {
+    setPlacements((prev) => {
+      const exists = prev.some((pl) => pl.divisionId === divId);
+      if (exists) {
+        return prev.filter((pl) => pl.divisionId !== divId);
+      }
+      return [...prev, {divisionId: divId, position: ''}];
+    });
+  }
+
+  function updatePlacementPosition(divId: string, nextPos: string) {
+    setPlacements((prev) =>
+      prev.map((pl) =>
+        pl.divisionId === divId ? {...pl, position: nextPos} : pl
+      )
     );
   }
 
@@ -408,8 +424,10 @@ export function PengurusView({
     setFeedback(null);
     setEditing(null);
     setName('');
-    setPosition('');
-    setSelectedDivisions([lockedDivId || RMC_DIVISIONS[0].id]);
+    setLockedPosition('');
+    setPlacements([
+      {divisionId: lockedDivId || RMC_DIVISIONS[0].id, position: ''},
+    ]);
     setContact('');
     setPeriod('2026-2027');
     setStatus('Aktif');
@@ -421,16 +439,23 @@ export function PengurusView({
     setFeedback(null);
     setEditing(item);
     setName(item.name);
-    setPosition(item.position);
+    const existingPls = getPengurusPlacements(item);
     if (lockedDivId) {
-      setSelectedDivisions([lockedDivId]);
+      const scopedMatch = existingPls.find((pl) => pl.divisionId === lockedDivId);
+      setLockedPosition(scopedMatch?.position || item.position);
+      setPlacements([
+        {
+          divisionId: lockedDivId,
+          position: scopedMatch?.position || item.position,
+        },
+      ]);
     } else {
-      const combined = Array.from(
-        new Set(
-          [item.divisionId, ...(item.extraDivisionIds ?? [])].filter(Boolean)
-        )
+      setLockedPosition(item.position);
+      setPlacements(
+        existingPls.length > 0
+          ? existingPls
+          : [{divisionId: 'UMUM', position: item.position}]
       );
-      setSelectedDivisions(combined.length > 0 ? combined : ['UMUM']);
     }
     setContact(item.contact);
     setPeriod(item.period || '2026-2027');
@@ -442,7 +467,56 @@ export function PengurusView({
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setFeedback(null);
-    if (!isKetuaDivisi && selectedDivisions.length === 0) {
+
+    if (isKetuaDivisi) {
+      const cleanLockedPos = lockedPosition.trim();
+      if (!cleanLockedPos) {
+        setFeedback({
+          type: 'error',
+          text: 'Jabatan anggota wajib diisi.',
+        });
+        return;
+      }
+      onConfirm({
+        title: editing
+          ? `Perbarui Data ${editing.name}`
+          : 'Tambah Anggota Divisi',
+        description: `Data "${name.trim()}" (${cleanLockedPos}) pada divisi ${lockedDivId} akan disimpan ke tab Pengurus di Google Sheets. Lanjutkan?`,
+        confirmLabel: 'Simpan Data',
+        onConfirm: async () => {
+          setSubmitting(true);
+          try {
+            await saveSqsPengurus(spreadsheetId, accessToken, data.user, {
+              id: editing?.id,
+              name,
+              position: cleanLockedPos,
+              divisionId: lockedDivId,
+              contact,
+              period,
+              status,
+              notes,
+            });
+            await onRefresh();
+            setShowForm(false);
+            setFeedback({
+              type: 'success',
+              text: `Data ${name} berhasil ${editing ? 'diperbarui' : 'ditambahkan'}.`,
+            });
+          } catch (err) {
+            setFeedback({
+              type: 'error',
+              text:
+                err instanceof Error ? err.message : 'Gagal menyimpan data.',
+            });
+          } finally {
+            setSubmitting(false);
+          }
+        },
+      });
+      return;
+    }
+
+    if (placements.length === 0) {
       setFeedback({
         type: 'error',
         text: 'Pilih minimal satu divisi penempatan untuk pengurus ini.',
@@ -450,25 +524,33 @@ export function PengurusView({
       return;
     }
 
-    let targetDivision = lockedDivId;
-    let cleanExtra: string[] | undefined = editing?.extraDivisionIds;
-    if (!isKetuaDivisi) {
-      if (selectedDivisions.includes('UMUM')) {
-        targetDivision = 'UMUM';
-        cleanExtra = selectedDivisions.filter((d) => d !== 'UMUM');
-      } else {
-        targetDivision = selectedDivisions[0];
-        cleanExtra = selectedDivisions.slice(1);
-      }
+    const cleanedPlacements: PengurusPlacement[] = placements.map((pl) => ({
+      divisionId: pl.divisionId,
+      position: pl.position.trim(),
+    }));
+    const missingPos = cleanedPlacements.find((pl) => !pl.position);
+    if (missingPos) {
+      setFeedback({
+        type: 'error',
+        text: `Isi jabatan untuk penempatan ${missingPos.divisionId} terlebih dahulu.`,
+      });
+      return;
     }
-    const divSummary = [targetDivision, ...(cleanExtra ?? [])].join(', ');
+
+    const primaryPlacement = cleanedPlacements[0];
+    const extraDivs = cleanedPlacements
+      .slice(1)
+      .map((pl) => pl.divisionId)
+      .filter((d) => d !== primaryPlacement.divisionId);
+    const summaryText = cleanedPlacements
+      .map((pl) => `${pl.divisionId}: ${pl.position}`)
+      .join(' | ');
+
     onConfirm({
       title: editing
         ? `Perbarui Data ${editing.name}`
-        : isKetuaDivisi
-          ? 'Tambah Anggota Divisi'
-          : 'Tambah Pengurus RMC',
-      description: `Data "${name.trim()}" (${position.trim()}) pada divisi [${divSummary}] akan disimpan ke tab Pengurus di Google Sheets. Lanjutkan?`,
+        : 'Tambah Pengurus RMC',
+      description: `Data "${name.trim()}" dengan penempatan [${summaryText}] akan disimpan ke 1 baris pengurus di Google Sheets. Lanjutkan?`,
       confirmLabel: 'Simpan Data',
       onConfirm: async () => {
         setSubmitting(true);
@@ -476,9 +558,10 @@ export function PengurusView({
           await saveSqsPengurus(spreadsheetId, accessToken, data.user, {
             id: editing?.id,
             name,
-            position,
-            divisionId: targetDivision,
-            extraDivisionIds: cleanExtra,
+            position: primaryPlacement.position,
+            divisionId: primaryPlacement.divisionId,
+            ...(extraDivs.length > 0 ? {extraDivisionIds: extraDivs} : {}),
+            placements: cleanedPlacements,
             contact,
             period,
             status,
@@ -504,9 +587,12 @@ export function PengurusView({
 
   function handleDelete(item: PengurusRecord) {
     setFeedback(null);
+    const placementsText = getPengurusPlacements(item)
+      .map((pl) => `${pl.divisionId}: ${pl.position}`)
+      .join(', ');
     onConfirm({
       title: `Hapus ${item.name}?`,
-      description: `Data ${item.name} (${item.position}) akan dihapus permanen dari Google Sheets.`,
+      description: `Data ${item.name} (${placementsText}) akan dihapus permanen dari Google Sheets.`,
       confirmLabel: 'Hapus',
       variant: 'danger',
       onConfirm: async () => {
@@ -617,19 +703,21 @@ export function PengurusView({
               />
             </div>
 
-            <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Jabatan / Peran *
-              </label>
-              <input
-                type="text"
-                required
-                value={position}
-                onChange={(e) => setPosition(e.target.value)}
-                placeholder="Contoh: Staff Kreatif / Koordinator Acara"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
-              />
-            </div>
+            {isKetuaDivisi && (
+              <div className="md:col-span-4">
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Jabatan di {lockedDivId} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={lockedPosition}
+                  onChange={(e) => setLockedPosition(e.target.value)}
+                  placeholder="Contoh: Staff Kreatif / Koordinator Acara"
+                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                />
+              </div>
+            )}
 
             <div className="md:col-span-4">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
@@ -644,9 +732,9 @@ export function PengurusView({
               />
             </div>
 
-            <div className="md:col-span-4">
+            <div className="md:col-span-2">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Periode Kepengurusan
+                Periode
               </label>
               <input
                 type="text"
@@ -657,7 +745,7 @@ export function PengurusView({
               />
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Status
               </label>
@@ -671,7 +759,7 @@ export function PengurusView({
               </select>
             </div>
 
-            <div className="md:col-span-5">
+            <div className={isKetuaDivisi ? 'md:col-span-12' : 'md:col-span-12'}>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
                 Catatan Administrasi
               </label>
@@ -687,13 +775,14 @@ export function PengurusView({
             <div className="md:col-span-12">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <label className="block text-xs font-medium text-slate-300">
-                  Divisi Penempatan {!isKetuaDivisi && '(Bisa Pilih Beberapa)'}
+                  Divisi Penempatan &amp; Jabatan{' '}
+                  {!isKetuaDivisi && '(Bisa Pilih Beberapa Divisi & Jabatan Berbeda)'}
                 </label>
                 {!isKetuaDivisi && (
                   <span className="text-[11px] text-emerald-300 font-medium">
-                    {selectedDivisions.length} dipilih
-                    {selectedDivisions.length > 0
-                      ? `: ${selectedDivisions.join(', ')}`
+                    {placements.length} divisi dipilih
+                    {placements.length > 0
+                      ? `: ${placements.map((pl) => `${pl.divisionId}${pl.position.trim() ? ` (${pl.position.trim()})` : ''}`).join(', ')}`
                       : ''}
                   </span>
                 )}
@@ -703,34 +792,53 @@ export function PengurusView({
                   {lockedDivId} — {getDivisionNameById(lockedDivId)}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
                   {[
                     {id: 'UMUM', name: 'Pengurus Inti / Umum'},
                     ...RMC_DIVISIONS,
                   ].map((d) => {
-                    const checked = selectedDivisions.includes(d.id);
+                    const matched = placements.find(
+                      (pl) => pl.divisionId === d.id
+                    );
+                    const checked = Boolean(matched);
                     return (
-                      <label
+                      <div
                         key={d.id}
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors cursor-pointer ${
+                        className={`rounded-xl border p-3 transition-colors ${
                           checked
-                            ? 'border-[#009846] bg-[#064e2b]/40 text-white'
+                            ? 'border-[#009846] bg-[#064e2b]/35 text-white'
                             : 'border-white/10 bg-[#0d1511] text-slate-300 hover:border-white/25'
                         }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleSelectedDivision(d.id)}
-                          className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
-                        />
-                        <span className="truncate">
-                          <span className="font-mono text-[11px] text-emerald-300">
-                            {d.id}
-                          </span>{' '}
-                          · {d.name}
-                        </span>
-                      </label>
+                        <label className="flex items-center gap-2 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleDivisionPlacement(d.id)}
+                            className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
+                          />
+                          <span className="truncate font-medium">
+                            <span className="font-mono text-[11px] text-emerald-300">
+                              {d.id}
+                            </span>{' '}
+                            · {d.name}
+                          </span>
+                        </label>
+                        {checked && (
+                          <div className="mt-2.5 pl-6">
+                            <input
+                              type="text"
+                              required
+                              value={matched?.position ?? ''}
+                              onChange={(e) =>
+                                updatePlacementPosition(d.id, e.target.value)
+                              }
+                              placeholder={`Jabatan di ${d.id} (mis: Ketua / Staff) *`}
+                              className="w-full rounded-lg border border-emerald-500/35 bg-[#0a110d] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                            />
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -804,8 +912,7 @@ export function PengurusView({
                 <tr>
                   <th className="px-4 py-3 font-medium">ID</th>
                   <th className="px-4 py-3 font-medium">Nama</th>
-                  <th className="px-4 py-3 font-medium">Jabatan</th>
-                  <th className="px-4 py-3 font-medium">Divisi</th>
+                  <th className="px-4 py-3 font-medium">Divisi &amp; Jabatan</th>
                   <th className="px-4 py-3 font-medium">Kontak</th>
                   <th className="px-4 py-3 font-medium">Periode</th>
                   <th className="px-4 py-3 font-medium">Status</th>
@@ -819,6 +926,7 @@ export function PengurusView({
                   const canMutateRow =
                     isManagementOrSekretaris ||
                     (isKetuaDivisi && p.divisionId === lockedDivId);
+                  const rowPlacements = getPengurusPlacements(p);
                   return (
                     <tr key={p.id} className="hover:bg-white/[0.03]">
                       <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
@@ -827,25 +935,24 @@ export function PengurusView({
                       <td className="px-4 py-3 font-semibold text-white">
                         {p.name}
                       </td>
-                      <td className="px-4 py-3 text-slate-200">{p.position}</td>
                       <td className="px-4 py-3 text-slate-300">
                         <div className="flex flex-col gap-1">
-                          {Array.from(
-                            new Set(
-                              [
-                                p.divisionId,
-                                ...(p.extraDivisionIds ?? []),
-                              ].filter(Boolean)
-                            )
-                          ).map((divCode) => (
-                            <div key={divCode} className="leading-snug">
+                          {rowPlacements.map((pl) => (
+                            <div
+                              key={pl.divisionId}
+                              className="flex flex-wrap items-center gap-1.5 leading-snug"
+                            >
                               <span className="font-mono text-[11px] text-emerald-300">
-                                {divCode}
-                              </span>{' '}
-                              <span className="text-slate-300">
-                                {divCode === 'UMUM'
+                                {pl.divisionId}
+                              </span>
+                              <span className="text-slate-400">
+                                {pl.divisionId === 'UMUM'
                                   ? 'Pengurus Inti'
-                                  : getDivisionNameById(divCode)}
+                                  : getDivisionNameById(pl.divisionId)}
+                              </span>
+                              <span className="text-slate-500">·</span>
+                              <span className="font-semibold text-white">
+                                {pl.position}
                               </span>
                             </div>
                           ))}

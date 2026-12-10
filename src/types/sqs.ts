@@ -250,12 +250,18 @@ export interface DivisionRecord {
   headUserId: string;
 }
 
+export interface PengurusPlacement {
+  divisionId: string;
+  position: string;
+}
+
 export interface PengurusRecord {
   id: string;
   name: string;
   position: string;
   divisionId: string;
   extraDivisionIds?: string[];
+  placements?: PengurusPlacement[];
   contact: string;
   period: string;
   status: UserStatus;

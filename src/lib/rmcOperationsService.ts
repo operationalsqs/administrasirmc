@@ -21,7 +21,9 @@ import {
 } from '../types/sqs.ts';
 import {
   getUserViewableDivisionIds,
+  normalizePengurusPlacements,
   parseDivisionIds,
+  serializePengurusPlacements,
 } from './rbac.ts';
 import {
   appendSheetRows,
@@ -224,15 +226,10 @@ export async function saveSqsPengurus(
   ) {
     throw new Error('Akses ditolak untuk mengelola data pengurus/anggota.');
   }
-  const divisionId =
-    actor.role === 'Ketua Divisi'
-      ? resolveScopeDivision(actor, payload.divisionId)
-      : String(payload.divisionId ?? '').trim() || 'UMUM';
 
   const name = payload.name.trim();
-  const position = payload.position.trim();
-  if (!name || !position) {
-    throw new Error('Nama dan jabatan pengurus wajib diisi.');
+  if (!name) {
+    throw new Error('Nama pengurus wajib diisi.');
   }
 
   const rows = await getSheetRows(spreadsheetId, 'Pengurus', accessToken);
@@ -250,6 +247,71 @@ export async function saveSqsPengurus(
     }
   }
 
+  let placements = [] as ReturnType<typeof normalizePengurusPlacements>;
+  if (actor.role === 'Ketua Divisi') {
+    const scopedDiv = resolveScopeDivision(actor, payload.divisionId);
+    const matchingPos =
+      payload.placements?.find(
+        (pl) => pl.divisionId.trim().toUpperCase() === scopedDiv.toUpperCase()
+      )?.position ?? payload.position;
+    const cleanPos = String(matchingPos ?? '').trim();
+    if (!cleanPos) {
+      throw new Error('Jabatan anggota wajib diisi.');
+    }
+    if (idx >= 0) {
+      const existingPlacements = normalizePengurusPlacements(
+        rows[idx][9],
+        String(rows[idx][3] ?? ''),
+        String(rows[idx][2] ?? ''),
+        rows[idx][8]
+      );
+      const updated = existingPlacements.some((pl) => pl.divisionId === scopedDiv)
+        ? existingPlacements.map((pl) =>
+            pl.divisionId === scopedDiv ? {...pl, position: cleanPos} : pl
+          )
+        : [{divisionId: scopedDiv, position: cleanPos}, ...existingPlacements];
+      placements = updated;
+    } else {
+      placements = [{divisionId: scopedDiv, position: cleanPos}];
+    }
+  } else {
+    const rawPlacements = payload.placements;
+    if (rawPlacements && rawPlacements.length > 0) {
+      const missingPos = rawPlacements.some((pl) => !pl.position.trim());
+      if (missingPos) {
+        throw new Error(
+          'Jabatan wajib diisi untuk setiap divisi yang dipilih.'
+        );
+      }
+      placements = normalizePengurusPlacements(rawPlacements);
+    } else {
+      const fallbackDiv = String(payload.divisionId ?? '').trim() || 'UMUM';
+      const fallbackPos = String(payload.position ?? '').trim();
+      if (!fallbackPos) {
+        throw new Error('Nama dan jabatan pengurus wajib diisi.');
+      }
+      placements = normalizePengurusPlacements(
+        undefined,
+        fallbackDiv,
+        fallbackPos,
+        payload.extraDivisionIds
+      );
+    }
+    if (placements.length === 0) {
+      throw new Error(
+        'Pilih minimal satu divisi penempatan dan isi jabatannya.'
+      );
+    }
+  }
+
+  const divisionId = placements[0].divisionId;
+  const position = placements[0].position;
+  const extraDivs = placements
+    .slice(1)
+    .map((pl) => pl.divisionId)
+    .filter((d) => d !== divisionId);
+  const serializedPlacements = serializePengurusPlacements(placements);
+
   const maxNum = rows.reduce((m, r) => {
     const match = String(r[0] ?? '').match(/PGR-(\d+)/i);
     const num = match ? Number(match[1]) : 0;
@@ -259,14 +321,6 @@ export async function saveSqsPengurus(
   const id = existingId || `PGR-${String(maxNum + 1).padStart(3, '0')}`;
   const status: UserStatus =
     payload.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
-  const extraDivs =
-    actor.role === 'Ketua Divisi'
-      ? idx >= 0
-        ? parseDivisionIds(rows[idx][8]).filter((d) => d !== divisionId)
-        : []
-      : parseDivisionIds(payload.extraDivisionIds).filter(
-          (d) => d !== divisionId
-        );
 
   const rowValues = [
     id,
@@ -278,12 +332,13 @@ export async function saveSqsPengurus(
     status,
     payload.notes.trim(),
     extraDivs.join(','),
+    serializedPlacements,
   ];
 
   if (idx >= 0) {
     await updateSheetRange(
       spreadsheetId,
-      `'Pengurus'!A${idx + 2}:I${idx + 2}`,
+      `'Pengurus'!A${idx + 2}:J${idx + 2}`,
       [rowValues],
       accessToken
     );
@@ -294,7 +349,7 @@ export async function saveSqsPengurus(
   await appendAuditLog(spreadsheetId, accessToken, actor, {
     action: idx >= 0 ? 'UPDATE_PENGURUS' : 'CREATE_PENGURUS',
     target: id,
-    detail: `${name} · ${position} (${divisionId}${extraDivs.length > 0 ? ` + Anggota: ${extraDivs.join(', ')}` : ''})`,
+    detail: `${name} · ${placements.map((pl) => `${pl.divisionId} (${pl.position})`).join(', ')}`,
   });
 
   return {
@@ -303,6 +358,7 @@ export async function saveSqsPengurus(
     position,
     divisionId,
     ...(extraDivs.length > 0 ? {extraDivisionIds: extraDivs} : {}),
+    placements,
     contact: payload.contact.trim(),
     period: payload.period.trim() || '2026',
     status,

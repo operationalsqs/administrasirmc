@@ -149,6 +149,7 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Status',
     'Catatan',
     'Divisi Rangkap',
+    'Detail Penempatan',
   ],
   'Program Kegiatan': [
     'ID Program',

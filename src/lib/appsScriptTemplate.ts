@@ -39,7 +39,7 @@ var TABLES = {
   'Document Archive': ['Tanggal', 'Jenis Dokumen', 'Nomor Dokumen', 'Nama Mitra', 'Drive File ID', 'URL PDF', 'Dibuat Oleh'],
   'Approval Log': ['Waktu', 'Jenis Dokumen', 'Nomor Dokumen', 'Aksi', 'Oleh', 'Catatan'],
   'Divisions': ['Division ID', 'Nama Divisi', 'Kode', 'Deskripsi', 'Status', 'Ketua Divisi'],
-  'Pengurus': ['ID Pengurus', 'Nama', 'Jabatan', 'Division ID', 'Email / Kontak', 'Periode', 'Status', 'Catatan', 'Divisi Rangkap'],
+  'Pengurus': ['ID Pengurus', 'Nama', 'Jabatan', 'Division ID', 'Email / Kontak', 'Periode', 'Status', 'Catatan', 'Divisi Rangkap', 'Detail Penempatan'],
   'Program Kegiatan': ['ID Program', 'Division ID', 'Nama Program', 'Penanggung Jawab', 'Tanggal Mulai', 'Tanggal Selesai', 'Status', 'Anggaran', 'Capaian (%)', 'Deskripsi'],
   'Pengajuan Dana': ['ID Pengajuan', 'Division ID', 'ID Program', 'Judul Pengajuan', 'Nominal', 'Tanggal Ajuan', 'Diajukan Oleh', 'Status', 'Diproses Oleh', 'Waktu Proses', 'Catatan', 'Bukti Pencairan'],
   'Anggaran Divisi': ['ID Anggaran', 'Division ID', 'Periode', 'Pagu Anggaran', 'Terpakai', 'Catatan'],
@@ -58,7 +58,7 @@ var RMC_DIVISIONS = [
   { id: 'DIV-06', code: 'SNH', name: 'Social & Humanity', description: 'Aksi sosial, program kemanusiaan, penggalangan donasi, dan dakwah kemasyarakatan.' }
 ];
 
-var RMC_SCRIPT_VERSION = '2026-12-09-v6';
+var RMC_SCRIPT_VERSION = '2026-12-10-v7';
 var ROLES = ['Management', 'Ketua Divisi', 'Sekretaris', 'Bendahara'];
 var MITRA_WRITE_ROLES = ['Management', 'Sekretaris'];
 var SERVICE_WRITE_ROLES = ['Management', 'Sekretaris'];
@@ -291,6 +291,68 @@ function parseDivIds_(raw, excludeId) {
     }
   }
   return out;
+}
+
+function isValidPengurusDiv_(divId) {
+  var clean = String(divId || '').trim().toUpperCase();
+  if (clean === 'UMUM') return true;
+  for (var i = 0; i < RMC_DIVISIONS.length; i++) {
+    if (RMC_DIVISIONS[i].id === clean) return true;
+  }
+  return false;
+}
+
+function parsePlacements_(rawPlacements, fallbackDiv, fallbackPos, rawExtraDivs) {
+  var out = [];
+  var seen = {};
+  var defaultPos = String(fallbackPos || '').trim() || 'Anggota';
+  function addItem(divRaw, posRaw) {
+    var d = String(divRaw || '').trim().toUpperCase();
+    if (!d || !isValidPengurusDiv_(d) || seen[d]) return;
+    seen[d] = true;
+    out.push({ divisionId: d, position: String(posRaw || '').trim() || defaultPos });
+  }
+  if (Array.isArray(rawPlacements)) {
+    for (var i = 0; i < rawPlacements.length; i++) {
+      var item = rawPlacements[i];
+      if (item && typeof item === 'object') addItem(item.divisionId || item.d, item.position || item.p);
+    }
+  } else {
+    var txt = String(rawPlacements || '').trim();
+    if (txt) {
+      if (txt.charAt(0) === '[') {
+        try {
+          var parsed = JSON.parse(txt);
+          if (Array.isArray(parsed)) {
+            for (var pi = 0; pi < parsed.length; pi++) {
+              var pItem = parsed[pi];
+              if (pItem && typeof pItem === 'object') addItem(pItem.divisionId || pItem.d, pItem.position || pItem.p);
+            }
+          }
+        } catch (e) {}
+      } else {
+        var parts = txt.split(/[|;\n]+/);
+        for (var si = 0; si < parts.length; si++) {
+          var idx = parts[si].indexOf(':');
+          if (idx > 0) addItem(parts[si].slice(0, idx), parts[si].slice(idx + 1));
+        }
+      }
+    }
+  }
+  if (out.length === 0) {
+    var pDiv = String(fallbackDiv || '').trim().toUpperCase();
+    if (pDiv) addItem(isValidPengurusDiv_(pDiv) ? pDiv : 'UMUM', defaultPos);
+  }
+  var extras = parseDivIds_(rawExtraDivs);
+  for (var ei = 0; ei < extras.length; ei++) addItem(extras[ei], defaultPos);
+  return out;
+}
+
+function serializePlacements_(placements) {
+  if (!placements || !placements.length) return '';
+  return JSON.stringify(placements.map(function(pl) {
+    return { d: pl.divisionId, p: String(pl.position || '').trim() };
+  }));
 }
 
 function getViewableDivs_(user) {
@@ -560,9 +622,14 @@ function createUser_(ss, actor, payload) {
       }
       var primaryPgrDiv = storedDivId || (memberDivs[0] || 'UMUM');
       var extraPgrDivs = memberDivs.filter(function(d) { return d !== primaryPgrDiv; });
+      var syncPlacements = [{ divisionId: primaryPgrDiv, position: role }];
+      for (var spi = 0; spi < extraPgrDivs.length; spi++) {
+        syncPlacements.push({ divisionId: extraPgrDivs[spi], position: 'Anggota' });
+      }
+      var serPlacements = serializePlacements_(syncPlacements);
       if (pIdx >= 0) {
         pSheet.getRange(pIdx + 2, 2, 1, 3).setValues([[name, role, primaryPgrDiv]]);
-        pSheet.getRange(pIdx + 2, 9).setValue(extraPgrDivs.join(','));
+        pSheet.getRange(pIdx + 2, 9, 1, 2).setValues([[extraPgrDivs.join(','), serPlacements]]);
       } else {
         var maxP = pRows.reduce(function(m, r) {
           var match = String(r[0] || '').match(/PGR-(\\d+)/i);
@@ -570,7 +637,7 @@ function createUser_(ss, actor, payload) {
           return isFinite(num) && num > m ? num : m;
         }, pRows.length);
         var pgrId = 'PGR-' + ('000' + (maxP + 1)).slice(-3);
-        pSheet.appendRow([pgrId, name, role, primaryPgrDiv, '', todayYmd_().slice(0, 4), 'Aktif', 'Akun sistem (' + id + ') ' + marker, extraPgrDivs.join(',')]);
+        pSheet.appendRow([pgrId, name, role, primaryPgrDiv, '', todayYmd_().slice(0, 4), 'Aktif', 'Akun sistem (' + id + ') ' + marker, extraPgrDivs.join(','), serPlacements]);
       }
     } catch (e) {}
   }
@@ -822,12 +889,26 @@ function buildAppData_(ss, user) {
   });
 
   var allPengurus = pengurusRows.map(function(r) {
-    var primaryDiv = cellStr_(r[3]).trim();
-    var extraDivs = parseDivIds_(r[8], primaryDiv);
+    var rawPrimaryDiv = cellStr_(r[3]).trim();
+    var rawPrimaryPos = cellStr_(r[2]).trim();
+    var placements = parsePlacements_(r[9], rawPrimaryDiv, rawPrimaryPos, r[8]);
+    var primaryDiv = placements.length > 0 ? placements[0].divisionId : rawPrimaryDiv;
+    var primaryPos = placements.length > 0 ? placements[0].position : rawPrimaryPos;
+    var extraMap = {};
+    var extraDivs = [];
+    for (var pli = 1; pli < placements.length; pli++) {
+      var dCode = placements[pli].divisionId;
+      if (dCode !== primaryDiv && !extraMap[dCode]) { extraMap[dCode] = true; extraDivs.push(dCode); }
+    }
+    var legacyExtra = parseDivIds_(r[8], primaryDiv);
+    for (var lxi = 0; lxi < legacyExtra.length; lxi++) {
+      if (!extraMap[legacyExtra[lxi]]) { extraMap[legacyExtra[lxi]] = true; extraDivs.push(legacyExtra[lxi]); }
+    }
     return {
-      id: cellStr_(r[0]).trim(), name: cellStr_(r[1]).trim(), position: cellStr_(r[2]).trim(),
+      id: cellStr_(r[0]).trim(), name: cellStr_(r[1]).trim(), position: primaryPos,
       divisionId: primaryDiv,
       extraDivisionIds: extraDivs.length > 0 ? extraDivs : undefined,
+      placements: placements.length > 0 ? placements : undefined,
       contact: cellStr_(r[4]).trim(), period: cellStr_(r[5]).trim(),
       status: String(r[6] || 'Aktif').trim() === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
       notes: cellStr_(r[7]).trim()
@@ -1473,10 +1554,8 @@ function saveDivision_(ss, actor, payload) {
 
 function savePengurus_(ss, actor, payload) {
   if (actor.role !== 'Management' && actor.role !== 'Sekretaris' && actor.role !== 'Ketua Divisi') throw new Error('Akses ditolak.');
-  var divId = actor.role === 'Ketua Divisi' ? resolveScopeDiv_(actor, payload.divisionId) : (String(payload.divisionId || '').trim() || 'UMUM');
   var name = String(payload.name || '').trim();
-  var position = String(payload.position || '').trim();
-  if (!name || !position) throw new Error('Nama dan jabatan wajib diisi.');
+  if (!name) throw new Error('Nama pengurus wajib diisi.');
   var sheet = ss.getSheetByName('Pengurus');
   var rows = getRows_(ss, 'Pengurus');
   var existingId = String(payload.id || '').trim();
@@ -1487,6 +1566,59 @@ function savePengurus_(ss, actor, payload) {
   if (idx >= 0 && actor.role === 'Ketua Divisi' && String(rows[idx][3] || '').trim() !== actor.divisionId) {
     throw new Error('Akses ditolak: Anggota divisi lain.');
   }
+  var placements = [];
+  if (actor.role === 'Ketua Divisi') {
+    var scopedDiv = resolveScopeDiv_(actor, payload.divisionId);
+    var matchPos = '';
+    if (Array.isArray(payload.placements)) {
+      for (var mi = 0; mi < payload.placements.length; mi++) {
+        if (String(payload.placements[mi].divisionId || '').trim().toUpperCase() === scopedDiv.toUpperCase()) {
+          matchPos = String(payload.placements[mi].position || '').trim();
+          break;
+        }
+      }
+    }
+    var cleanPos = matchPos || String(payload.position || '').trim();
+    if (!cleanPos) throw new Error('Jabatan anggota wajib diisi.');
+    if (idx >= 0) {
+      var existingPls = parsePlacements_(rows[idx][9], rows[idx][3], rows[idx][2], rows[idx][8]);
+      var found = false;
+      for (var epi = 0; epi < existingPls.length; epi++) {
+        if (existingPls[epi].divisionId === scopedDiv) {
+          existingPls[epi].position = cleanPos;
+          found = true;
+        }
+      }
+      if (!found) existingPls.unshift({ divisionId: scopedDiv, position: cleanPos });
+      placements = existingPls;
+    } else {
+      placements = [{ divisionId: scopedDiv, position: cleanPos }];
+    }
+  } else {
+    if (Array.isArray(payload.placements) && payload.placements.length > 0) {
+      for (var rpi = 0; rpi < payload.placements.length; rpi++) {
+        if (!String(payload.placements[rpi].position || '').trim()) {
+          throw new Error('Jabatan wajib diisi untuk setiap divisi yang dipilih.');
+        }
+      }
+      placements = parsePlacements_(payload.placements);
+    } else {
+      var fbDiv = String(payload.divisionId || '').trim() || 'UMUM';
+      var fbPos = String(payload.position || '').trim();
+      if (!fbPos) throw new Error('Nama dan jabatan wajib diisi.');
+      placements = parsePlacements_(null, fbDiv, fbPos, payload.extraDivisionIds);
+    }
+    if (placements.length === 0) throw new Error('Pilih minimal satu divisi penempatan dan isi jabatannya.');
+  }
+  var divId = placements[0].divisionId;
+  var position = placements[0].position;
+  var extraDivs = [];
+  for (var xdi = 1; xdi < placements.length; xdi++) {
+    if (placements[xdi].divisionId !== divId && extraDivs.indexOf(placements[xdi].divisionId) < 0) {
+      extraDivs.push(placements[xdi].divisionId);
+    }
+  }
+  var serPlacements = serializePlacements_(placements);
   var maxNum = rows.reduce(function(m, r) {
     var match = String(r[0] || '').match(/PGR-(\\d+)/i);
     var num = match ? Number(match[1]) : 0;
@@ -1494,14 +1626,11 @@ function savePengurus_(ss, actor, payload) {
   }, rows.length);
   var id = existingId || ('PGR-' + ('000' + (maxNum + 1)).slice(-3));
   var status = String(payload.status || 'Aktif') === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
-  var extraDivs = actor.role === 'Ketua Divisi'
-    ? (idx >= 0 ? parseDivIds_(rows[idx][8], divId) : [])
-    : parseDivIds_(payload.extraDivisionIds, divId);
-  var vals = [id, name, position, divId, String(payload.contact || '').trim(), String(payload.period || '2026').trim(), status, String(payload.notes || '').trim(), extraDivs.join(',')];
-  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 9).setValues([vals]);
+  var vals = [id, name, position, divId, String(payload.contact || '').trim(), String(payload.period || '2026').trim(), status, String(payload.notes || '').trim(), extraDivs.join(','), serPlacements];
+  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 10).setValues([vals]);
   else sheet.appendRow(vals);
-  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_PENGURUS' : 'CREATE_PENGURUS', id, name + ' · ' + position + (extraDivs.length > 0 ? ' · Rangkap: ' + extraDivs.join(',') : ''));
-  return { ok: true, id: id, name: name, position: position, divisionId: divId, extraDivisionIds: extraDivs.length > 0 ? extraDivs : undefined, contact: vals[4], period: vals[5], status: status, notes: vals[7] };
+  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_PENGURUS' : 'CREATE_PENGURUS', id, name + ' · ' + placements.map(function(pl) { return pl.divisionId + ' (' + pl.position + ')'; }).join(', '));
+  return { ok: true, id: id, name: name, position: position, divisionId: divId, extraDivisionIds: extraDivs.length > 0 ? extraDivs : undefined, placements: placements, contact: vals[4], period: vals[5], status: status, notes: vals[7] };
 }
 
 function deletePengurus_(ss, actor, id) {

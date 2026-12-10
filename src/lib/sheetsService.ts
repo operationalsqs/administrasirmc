@@ -38,7 +38,9 @@ import {
 import {
   getDivisionNameById,
   getUserViewableDivisionIds,
+  normalizePengurusPlacements,
   parseDivisionIds,
+  serializePengurusPlacements,
 } from './rbac.ts';
 import {
   appendSheetRows,
@@ -453,6 +455,11 @@ export async function createSqsUser(
       const extraForPengurus = memberDivs.filter(
         (d) => d !== primaryDivForPengurus
       );
+      const syncPlacements = [
+        {divisionId: primaryDivForPengurus, position: payload.role},
+        ...extraForPengurus.map((d) => ({divisionId: d, position: 'Anggota'})),
+      ];
+      const serializedPlacements = serializePengurusPlacements(syncPlacements);
       if (existingIdx >= 0) {
         await updateSheetRange(
           spreadsheetId,
@@ -462,8 +469,8 @@ export async function createSqsUser(
         );
         await updateSheetRange(
           spreadsheetId,
-          `'Pengurus'!I${existingIdx + 2}`,
-          [[extraForPengurus.join(',')]],
+          `'Pengurus'!I${existingIdx + 2}:J${existingIdx + 2}`,
+          [[extraForPengurus.join(','), serializedPlacements]],
           accessToken
         );
       } else {
@@ -487,6 +494,7 @@ export async function createSqsUser(
               'Aktif',
               `Akun sistem (${id}) ${marker}`,
               extraForPengurus.join(','),
+              serializedPlacements,
             ],
           ],
           accessToken
@@ -1007,14 +1015,29 @@ export async function fetchSqsAppData(
         }));
 
   const allPengurus: PengurusRecord[] = pengurusRows.map((r) => {
-    const primaryDiv = String(r[3] ?? '').trim();
-    const extraDivs = parseDivisionIds(r[8]).filter((d) => d !== primaryDiv);
+    const rawPrimaryDiv = String(r[3] ?? '').trim();
+    const rawPrimaryPos = String(r[2] ?? '').trim();
+    const placements = normalizePengurusPlacements(
+      r[9],
+      rawPrimaryDiv,
+      rawPrimaryPos,
+      r[8]
+    );
+    const primaryDiv = placements[0]?.divisionId ?? rawPrimaryDiv;
+    const primaryPos = placements[0]?.position ?? rawPrimaryPos;
+    const extraDivs = Array.from(
+      new Set([
+        ...placements.slice(1).map((pl) => pl.divisionId),
+        ...parseDivisionIds(r[8]),
+      ])
+    ).filter((d) => d !== primaryDiv);
     return {
       id: String(r[0] ?? '').trim(),
       name: String(r[1] ?? '').trim(),
-      position: String(r[2] ?? '').trim(),
+      position: primaryPos,
       divisionId: primaryDiv,
       ...(extraDivs.length > 0 ? {extraDivisionIds: extraDivs} : {}),
+      ...(placements.length > 0 ? {placements} : {}),
       contact: String(r[4] ?? '').trim(),
       period: String(r[5] ?? '').trim(),
       status: (String(r[6] ?? 'Aktif') === 'Nonaktif'

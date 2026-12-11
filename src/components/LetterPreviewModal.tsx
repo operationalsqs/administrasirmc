@@ -8,6 +8,7 @@ import {
   type LetterRichRun,
   type RenderedOfficialLetter,
 } from '../lib/letterTemplates.ts';
+import {RMC_COMPANY} from '../types/sqs.ts';
 import {
   DirectorSignature,
   RmcLogo,
@@ -73,39 +74,47 @@ export function OfficialLetterPaper({
           : 'p-8 sm:p-12 print:p-0 text-[13px] print:text-[12pt] leading-relaxed print:leading-[1.48]'
       }`}
     >
-      {/* Official RMC Letterhead matching Template PDF */}
-      <header className="text-center pb-3 border-b-[2.5px] border-[#9b7b38]">
-        <div className="flex items-center justify-center gap-3">
-          <RmcLogo
-            className={
-              compact
-                ? 'h-9 w-auto shrink-0'
-                : 'h-12 print:h-11 w-auto shrink-0'
-            }
-          />
-          <div className="text-center">
-            <h1
-              className={`font-extrabold tracking-[0.04em] text-[#172840] uppercase font-display ${
-                compact ? 'text-sm' : 'text-lg sm:text-xl print:text-[15pt]'
-              }`}
-            >
-              ROBLOX MUSLIM COMMUNITY
-            </h1>
-            <div
-              className={`font-bold text-[#172840] tracking-wider ${
-                compact ? 'text-[11px]' : 'text-xs sm:text-sm'
-              }`}
-            >
-              (RMC)
-            </div>
-          </div>
-        </div>
+      {/* Official RMC Letterhead matching Quotation Kop Surat */}
+      <header
+        className={`flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-3 sm:gap-4 ${
+          compact
+            ? 'pb-3 border-b-[3px] border-[#009846]'
+            : 'pb-4 print:pb-3 border-b-4 border-[#009846]'
+        }`}
+      >
+        <RmcLogo
+          className={
+            compact
+              ? 'h-10 w-auto max-w-[180px] shrink-0'
+              : 'h-14 sm:h-16 print:h-12 w-auto max-w-[260px] shrink-0'
+          }
+        />
         <div
-          className={`mt-1 text-slate-600 ${
-            compact ? 'text-[10px]' : 'text-[11px] print:text-[9.5pt]'
+          className={`sm:text-right print:text-right ${
+            compact ? 'max-w-[260px]' : 'max-w-sm'
           }`}
         >
-          {rendered.headerAddress} | {rendered.headerContact}
+          <div
+            className={`font-bold text-[#064e2b] tracking-tight font-display ${
+              compact ? 'text-xs' : 'text-lg'
+            }`}
+          >
+            {RMC_COMPANY.COMPANY}
+          </div>
+          <div
+            className={`text-slate-600 mt-0.5 ${
+              compact ? 'text-[10px] leading-snug' : 'text-xs mt-1'
+            }`}
+          >
+            {rendered.headerAddress}
+          </div>
+          <div
+            className={`text-slate-600 ${
+              compact ? 'text-[10px]' : 'text-xs'
+            }`}
+          >
+            {rendered.headerContact}
+          </div>
         </div>
       </header>
 

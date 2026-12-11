@@ -1,6 +1,7 @@
 import {
   RMC_DIVISIONS,
   ROLES,
+  type AgendaKind,
   type AgendaRecord,
   type AgendaStatus,
   type AppDataPayload,
@@ -1114,16 +1115,29 @@ export async function fetchSqsAppData(
     divisionId: String(r[8] ?? '').trim(),
   }));
 
-  const allAgendas: AgendaRecord[] = agendaRows.map((r) => ({
-    id: String(r[0] ?? '').trim(),
-    title: String(r[1] ?? '').trim(),
-    date: normalizeDateStr(r[2]),
-    timePlace: String(r[3] ?? '').trim(),
-    participants: String(r[4] ?? '').trim(),
-    status: (String(r[5] ?? 'Terjadwal').trim() || 'Terjadwal') as AgendaStatus,
-    minutes: String(r[6] ?? '').trim(),
-    createdBy: String(r[7] ?? '').trim(),
-  }));
+  const allAgendas: AgendaRecord[] = agendaRows.map((r) => {
+    const id = String(r[0] ?? '').trim();
+    const rawKind = String(r[8] ?? '').trim();
+    const kind: AgendaKind =
+      rawKind === 'Jadwal Kajian' || (!rawKind && /^KJN-/i.test(id))
+        ? 'Jadwal Kajian'
+        : rawKind === 'Agenda Kegiatan' || (!rawKind && /^KGT-/i.test(id))
+          ? 'Agenda Kegiatan'
+          : 'Rapat';
+    return {
+      id,
+      kind,
+      title: String(r[1] ?? '').trim(),
+      date: normalizeDateStr(r[2]),
+      timePlace: String(r[3] ?? '').trim(),
+      participants: String(r[4] ?? '').trim(),
+      speaker: String(r[9] ?? '').trim() || undefined,
+      topic: String(r[10] ?? '').trim() || undefined,
+      status: (String(r[5] ?? 'Terjadwal').trim() || 'Terjadwal') as AgendaStatus,
+      minutes: String(r[6] ?? '').trim(),
+      createdBy: String(r[7] ?? '').trim(),
+    };
+  });
 
   const allTasks: DivisionTaskRecord[] = taskRows.map((r) => ({
     id: String(r[0] ?? '').trim(),

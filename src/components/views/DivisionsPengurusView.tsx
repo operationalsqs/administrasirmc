@@ -997,7 +997,6 @@ export function PengurusView({
             <table className="w-full text-left text-xs">
               <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
                 <tr>
-                  <th className="px-4 py-3 font-medium">ID</th>
                   <th className="px-4 py-3 font-medium">Nama</th>
                   <th className="px-4 py-3 font-medium">Divisi &amp; Jabatan</th>
                   <th className="px-4 py-3 font-medium">Kontak</th>
@@ -1016,9 +1015,6 @@ export function PengurusView({
                   const rowPlacements = getPengurusPlacements(p);
                   return (
                     <tr key={p.id} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
-                        {p.id}
-                      </td>
                       <td className="px-4 py-3 font-semibold text-white">
                         {p.name}
                       </td>

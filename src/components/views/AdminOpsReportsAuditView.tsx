@@ -1,6 +1,9 @@
 import {useMemo, useState, type FormEvent} from 'react';
 import {
+  BookOpen,
   CalendarClock,
+  Check,
+  Copy,
   Download,
   ExternalLink,
   FileSignature,
@@ -13,8 +16,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {RMC_APPS_SCRIPT_CODE} from '../../lib/appsScriptTemplate.ts';
 import {formatDateIndo, formatRupiah, todayYmd} from '../../lib/format.ts';
 import {getDivisionNameById, ROLE_PERMISSIONS} from '../../lib/rbac.ts';
+import {isAppsScriptSessionToken} from '../../lib/rmcApiClient.ts';
 import {
   deleteSqsAgenda,
   deleteSqsLetter,
@@ -24,6 +29,7 @@ import {
 } from '../../lib/rmcOperationsService.ts';
 import {
   RMC_DIVISIONS,
+  type AgendaKind,
   type AgendaRecord,
   type AgendaStatus,
   type AppDataPayload,
@@ -40,6 +46,11 @@ interface OpsCommonProps {
   spreadsheetId: string;
   onRefresh: () => Promise<void>;
   onConfirm: (req: ConfirmRequest) => void;
+}
+
+interface AgendasViewProps extends OpsCommonProps {
+  appsScriptOutdated?: boolean;
+  onOpenUsers?: () => void;
 }
 
 function isHttpUrl(raw: string): boolean {
@@ -533,28 +544,46 @@ export function CorrespondenceView({
 }
 
 // =========================================================================
-// 2. AGENDA & RAPAT + NOTULEN (Management + Sekretaris)
+// 2. AGENDA, RAPAT, JADWAL KAJIAN & KEGIATAN (Management + Sekretaris)
 // =========================================================================
+function resolveAgendaKind(a: AgendaRecord): AgendaKind {
+  if (a.kind === 'Jadwal Kajian' || a.kind === 'Agenda Kegiatan' || a.kind === 'Rapat') {
+    return a.kind;
+  }
+  if (/^KJN-/i.test(a.id)) return 'Jadwal Kajian';
+  if (/^KGT-/i.test(a.id)) return 'Agenda Kegiatan';
+  return 'Rapat';
+}
+
 export function AgendasView({
   data,
   accessToken,
   spreadsheetId,
+  appsScriptOutdated = false,
+  onOpenUsers,
   onRefresh,
   onConfirm,
-}: OpsCommonProps) {
+}: AgendasViewProps) {
   const canEdit = ROLE_PERMISSIONS.canManageAgendas(data.user.role);
 
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<AgendaRecord | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [kindFilter, setKindFilter] = useState<'Semua' | AgendaKind>('Semua');
+  const [statusFilter, setStatusFilter] = useState<'Semua' | AgendaStatus>('Semua');
+  const [search, setSearch] = useState('');
 
+  const [kind, setKind] = useState<AgendaKind>('Jadwal Kajian');
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(todayYmd());
-  const [timePlace, setTimePlace] = useState('19:30 WIB · Discord / Online');
+  const [timePlace, setTimePlace] = useState('19:30 WIB · Discord / Masjid RMC');
+  const [speaker, setSpeaker] = useState('');
   const [participants, setParticipants] = useState('');
+  const [topic, setTopic] = useState('');
   const [status, setStatus] = useState<AgendaStatus>('Terjadwal');
   const [minutes, setMinutes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [copiedCodeGs, setCopiedCodeGs] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -562,13 +591,89 @@ export function AgendasView({
 
   const agendas = data.agendas ?? [];
 
-  function openNew() {
+  const counts = useMemo(() => {
+    let rapat = 0;
+    let kajian = 0;
+    let kegiatan = 0;
+    for (const a of agendas) {
+      const k = resolveAgendaKind(a);
+      if (k === 'Jadwal Kajian') kajian++;
+      else if (k === 'Agenda Kegiatan') kegiatan++;
+      else rapat++;
+    }
+    return {total: agendas.length, rapat, kajian, kegiatan};
+  }, [agendas]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return agendas.filter((a) => {
+      const k = resolveAgendaKind(a);
+      if (kindFilter !== 'Semua' && k !== kindFilter) return false;
+      if (statusFilter !== 'Semua' && a.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        a.id.toLowerCase().includes(q) ||
+        a.title.toLowerCase().includes(q) ||
+        a.timePlace.toLowerCase().includes(q) ||
+        a.participants.toLowerCase().includes(q) ||
+        (a.speaker ?? '').toLowerCase().includes(q) ||
+        (a.topic ?? '').toLowerCase().includes(q) ||
+        k.toLowerCase().includes(q)
+      );
+    });
+  }, [agendas, kindFilter, statusFilter, search]);
+
+  async function handleCopyLatestCodeGs() {
+    try {
+      await navigator.clipboard.writeText(RMC_APPS_SCRIPT_CODE);
+      setCopiedCodeGs(true);
+      setTimeout(() => setCopiedCodeGs(false), 2500);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'Gagal menyalin otomatis. Buka Manajemen Akun -> Lihat Code.gs lalu salin manual.',
+      });
+    }
+  }
+
+  function applyKindDefaults(nextKind: AgendaKind) {
+    setKind(nextKind);
+    if (!editing) {
+      if (nextKind === 'Jadwal Kajian') {
+        setTimePlace('19:30 WIB · Discord / Voice Kajian RMC');
+        setParticipants('Seluruh Member RMC & Umum');
+      } else if (nextKind === 'Agenda Kegiatan') {
+        setTimePlace('16:00 WIB · Server Roblox / Offline');
+        setParticipants('Anggota RMC & Komunitas');
+      } else {
+        setTimePlace('19:30 WIB · Discord / Online');
+        setParticipants('Pengurus Inti & Ketua Divisi');
+      }
+    }
+  }
+
+  function openNew(defaultKind: AgendaKind = 'Jadwal Kajian') {
     setFeedback(null);
     setEditing(null);
+    setKind(defaultKind);
     setTitle('');
     setDate(todayYmd());
-    setTimePlace('19:30 WIB · Discord / Online');
-    setParticipants('');
+    setTimePlace(
+      defaultKind === 'Jadwal Kajian'
+        ? '19:30 WIB · Discord / Voice Kajian RMC'
+        : defaultKind === 'Agenda Kegiatan'
+          ? '16:00 WIB · Server Roblox / Offline'
+          : '19:30 WIB · Discord / Online'
+    );
+    setSpeaker('');
+    setParticipants(
+      defaultKind === 'Jadwal Kajian'
+        ? 'Seluruh Member RMC & Umum'
+        : defaultKind === 'Agenda Kegiatan'
+          ? 'Anggota RMC & Komunitas'
+          : ''
+    );
+    setTopic('');
     setStatus('Terjadwal');
     setMinutes('');
     setShowForm(true);
@@ -577,10 +682,13 @@ export function AgendasView({
   function openEdit(a: AgendaRecord) {
     setFeedback(null);
     setEditing(a);
+    setKind(resolveAgendaKind(a));
     setTitle(a.title);
     setDate(a.date || todayYmd());
     setTimePlace(a.timePlace);
+    setSpeaker(a.speaker ?? '');
     setParticipants(a.participants);
+    setTopic(a.topic ?? '');
     setStatus(a.status);
     setMinutes(a.minutes);
     setShowForm(true);
@@ -588,19 +696,37 @@ export function AgendasView({
 
   function handleSave(e: FormEvent) {
     e.preventDefault();
+    setFeedback(null);
+    if (
+      appsScriptOutdated &&
+      isAppsScriptSessionToken(accessToken) &&
+      (kind !== 'Rapat' || Boolean(speaker.trim()) || Boolean(topic.trim()))
+    ) {
+      setFeedback({
+        type: 'error',
+        text: 'Code.gs di Google Sheet Anda masih versi lama sehingga kolom Jenis (Jadwal Kajian/Agenda Kegiatan), Pemateri/PIC, dan Tema belum ikut tersimpan. Klik "Salin Code.gs Terbaru" di banner kuning di atas, tempel ke Apps Script Google Sheet, lalu pilih Deploy -> Kelola deployment -> Edit -> Versi baru.',
+      });
+      return;
+    }
+
     onConfirm({
-      title: editing ? `Perbarui Agenda ${editing.id}` : 'Simpan Agenda Rapat',
-      description: `Agenda "${title.trim()}" (${formatDateIndo(date)}) beserta notulen rapat akan disimpan ke Google Sheets. Lanjutkan?`,
-      confirmLabel: 'Simpan Agenda',
+      title: editing
+        ? `Perbarui ${kind} · ${editing.id}`
+        : `Simpan ${kind}`,
+      description: `${kind} "${title.trim()}" (${formatDateIndo(date)}) akan disimpan ke Google Sheets. Lanjutkan?`,
+      confirmLabel: 'Simpan Jadwal',
       onConfirm: async () => {
         setSubmitting(true);
         try {
           await saveSqsAgenda(spreadsheetId, accessToken, data.user, {
             id: editing?.id,
+            kind,
             title,
             date,
             timePlace,
+            speaker,
             participants,
+            topic,
             status,
             minutes,
           });
@@ -608,7 +734,7 @@ export function AgendasView({
           setShowForm(false);
           setFeedback({
             type: 'success',
-            text: `Agenda "${title}" berhasil disimpan.`,
+            text: `${kind} "${title}" berhasil disimpan.`,
           });
         } catch (err) {
           setFeedback({
@@ -624,9 +750,10 @@ export function AgendasView({
   }
 
   function handleDelete(a: AgendaRecord) {
+    const aKind = resolveAgendaKind(a);
     onConfirm({
-      title: `Hapus Agenda ${a.id}?`,
-      description: `Agenda "${a.title}" beserta notulennya akan dihapus permanen dari Google Sheets.`,
+      title: `Hapus ${aKind} ${a.id}?`,
+      description: `${aKind} "${a.title}" beserta catatan/notulennya akan dihapus permanen dari Google Sheets.`,
       confirmLabel: 'Hapus',
       variant: 'danger',
       onConfirm: async () => {
@@ -635,7 +762,7 @@ export function AgendasView({
           await onRefresh();
           setFeedback({
             type: 'success',
-            text: `Agenda "${a.title}" berhasil dihapus.`,
+            text: `${aKind} "${a.title}" berhasil dihapus.`,
           });
         } catch (err) {
           setFeedback({
@@ -648,8 +775,69 @@ export function AgendasView({
     });
   }
 
+  const speakerLabel =
+    kind === 'Jadwal Kajian'
+      ? 'Pemateri / Ustadz'
+      : kind === 'Agenda Kegiatan'
+        ? 'PIC / Koordinator Kegiatan'
+        : 'Pimpinan Rapat (Opsional)';
+
+  const speakerPlaceholder =
+    kind === 'Jadwal Kajian'
+      ? 'Contoh: Ustadz Ahmad / Pemateri RMC'
+      : kind === 'Agenda Kegiatan'
+        ? 'Contoh: Divisi Program & Community'
+        : 'Contoh: Ketua / Sekretaris RMC';
+
+  const minutesLabel =
+    kind === 'Jadwal Kajian'
+      ? 'Ringkasan Materi Kajian & Poin Faedah'
+      : kind === 'Agenda Kegiatan'
+        ? 'Susunan Acara & Catatan Pelaksanaan Kegiatan'
+        : 'Notulen Rapat & Poin Keputusan';
+
   return (
     <div className="space-y-6">
+      {appsScriptOutdated && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/55 px-5 py-3.5 text-xs text-amber-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="leading-relaxed">
+            <strong className="text-amber-300">
+              Code.gs di Google Sheet perlu diperbarui:
+            </strong>{' '}
+            Versi Apps Script aktif belum mendukung kolom lengkap Jadwal Kajian &amp; Agenda Kegiatan (Jenis, Pemateri/PIC, Tema). Salin Code.gs terbaru lalu di Apps Script pilih{' '}
+            <strong>Deploy &rarr; Kelola deployment &rarr; Edit &rarr; Versi baru</strong>.
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleCopyLatestCodeGs()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 px-3.5 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              {copiedCodeGs ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Code.gs Tersalin!
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Salin Code.gs Terbaru
+                </>
+              )}
+            </button>
+            {onOpenUsers && (
+              <button
+                type="button"
+                onClick={onOpenUsers}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-white/5 hover:bg-white/10 text-amber-100 px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
+              >
+                Panduan di Manajemen Akun
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {feedback && (
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
@@ -665,63 +853,107 @@ export function AgendasView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-bold text-white font-display">
-            Agenda &amp; Notulen Rapat ({agendas.length})
+            Agenda, Rapat &amp; Jadwal Kajian ({agendas.length})
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Jadwal rapat internal pengurus, daftar hadir, dan arsip notulen hasil
-            keputusan rapat.
+            Kelola jadwal kajian keislaman, agenda kegiatan komunitas, jadwal
+            rapat pengurus, beserta notulen dan ringkasan materi.
           </p>
         </div>
 
         {canEdit && (
-          <button
-            type="button"
-            onClick={() => (showForm ? setShowForm(false) : openNew())}
-            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
-          >
-            {showForm ? (
-              <>
-                <X className="h-4 w-4" />
-                Tutup Form
-              </>
-            ) : (
-              <>
-                <Plus className="h-4 w-4" />
-                Tambah Agenda Rapat
-              </>
+          <div className="flex flex-wrap items-center gap-2">
+            {!showForm && (
+              <button
+                type="button"
+                onClick={() => openNew('Jadwal Kajian')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-[#064e2b]/60 hover:bg-[#064e2b] px-4 py-2 text-xs font-semibold text-emerald-200 cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                + Jadwal Kajian
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={() => (showForm ? setShowForm(false) : openNew('Rapat'))}
+              className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+            >
+              {showForm ? (
+                <>
+                  <X className="h-4 w-4" />
+                  Tutup Form
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" />
+                  Tambah Agenda / Kegiatan
+                </>
+              )}
+            </button>
+          </div>
         )}
       </div>
 
       {showForm && canEdit && (
         <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
-          <h3 className="text-base font-bold text-white font-display mb-4">
-            {editing
-              ? `Edit Agenda & Notulen · ${editing.id}`
-              : 'Buat Agenda / Notulen Rapat'}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 className="text-base font-bold text-white font-display">
+              {editing
+                ? `Edit ${resolveAgendaKind(editing)} · ${editing.id}`
+                : 'Buat Jadwal Kajian / Agenda Rapat & Kegiatan'}
+            </h3>
+
+            <div className="flex items-center gap-1 p-1 rounded-full bg-[#0d1511] border border-white/10">
+              {(['Jadwal Kajian', 'Agenda Kegiatan', 'Rapat'] as const).map(
+                (k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => applyKindDefaults(k)}
+                    className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer ${
+                      kind === k
+                        ? 'bg-[#00823b] text-white font-semibold'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {k}
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+
           <form
             onSubmit={handleSave}
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-5">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Judul / Topik Rapat *
+                {kind === 'Jadwal Kajian'
+                  ? 'Judul / Materi Kajian *'
+                  : kind === 'Agenda Kegiatan'
+                    ? 'Nama Kegiatan / Event *'
+                    : 'Judul / Topik Rapat *'}
               </label>
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Contoh: Rapat Koordinasi Pengurus Q2"
+                placeholder={
+                  kind === 'Jadwal Kajian'
+                    ? 'Contoh: Kajian Rutin Adab Bermedia & Komunitas'
+                    : kind === 'Agenda Kegiatan'
+                      ? 'Contoh: Gathering & Mabar Edukatif Ramadhan'
+                      : 'Contoh: Rapat Koordinasi Pengurus Q2'
+                }
                 className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-2">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Tanggal
+                Tanggal *
               </label>
               <input
                 type="date"
@@ -740,6 +972,7 @@ export function AgendasView({
                 type="text"
                 value={timePlace}
                 onChange={(e) => setTimePlace(e.target.value)}
+                placeholder="19:30 WIB · Discord / Masjid"
                 className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
               />
             </div>
@@ -760,28 +993,70 @@ export function AgendasView({
               </select>
             </div>
 
-            <div className="md:col-span-12">
+            <div className="md:col-span-4">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Peserta Rapat
+                {speakerLabel}
+              </label>
+              <input
+                type="text"
+                value={speaker}
+                onChange={(e) => setSpeaker(e.target.value)}
+                placeholder={speakerPlaceholder}
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                {kind === 'Rapat'
+                  ? 'Peserta Rapat'
+                  : 'Sasaran Peserta / Divisi'}
               </label>
               <input
                 type="text"
                 value={participants}
                 onChange={(e) => setParticipants(e.target.value)}
-                placeholder="Management, Sekretaris, Bendahara, seluruh Ketua Divisi"
+                placeholder={
+                  kind === 'Jadwal Kajian'
+                    ? 'Seluruh Member RMC & Umum'
+                    : kind === 'Agenda Kegiatan'
+                      ? 'Anggota RMC / Divisi Program & Community'
+                      : 'Management, Sekretaris, Bendahara, seluruh Ketua Divisi'
+                }
+                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                {kind === 'Jadwal Kajian'
+                  ? 'Tema / Link Live / Poster (Opsional)'
+                  : 'Tautan Materi / Poster / Catatan Singkat (Opsional)'}
+              </label>
+              <input
+                type="text"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="https://discord.gg/... atau Tema Singkat"
                 className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-12">
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Notulen Rapat &amp; Poin Keputusan
+                {minutesLabel}
               </label>
               <textarea
                 rows={4}
                 value={minutes}
                 onChange={(e) => setMinutes(e.target.value)}
-                placeholder="Catat poin pembahasan, keputusan rapat, dan tindak lanjut..."
+                placeholder={
+                  kind === 'Jadwal Kajian'
+                    ? 'Catat ringkasan kajian, dalil/pembahasan utama, tanya jawab, atau catatan persiapan...'
+                    : kind === 'Agenda Kegiatan'
+                      ? 'Catat rundown acara, kebutuhan perlengkapan, dan hasil evaluasi kegiatan...'
+                      : 'Catat poin pembahasan, keputusan rapat, dan tindak lanjut...'
+                }
                 className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
               />
             </div>
@@ -799,22 +1074,87 @@ export function AgendasView({
                 disabled={submitting}
                 className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
               >
-                {submitting ? 'Menyimpan...' : 'Simpan Agenda'}
+                {submitting ? 'Menyimpan...' : `Simpan ${kind}`}
               </button>
             </div>
           </form>
         </section>
       )}
 
-      {agendas.length === 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari judul, pemateri, lokasi..."
+              className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
+            />
+          </div>
+
+          <select
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as 'Semua' | AgendaStatus)
+            }
+            className="rounded-full border border-white/15 bg-[#14201a] px-3.5 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+          >
+            <option value="Semua">Semua Status</option>
+            <option value="Terjadwal">Terjadwal</option>
+            <option value="Berlangsung">Berlangsung</option>
+            <option value="Selesai">Selesai</option>
+            <option value="Dibatalkan">Dibatalkan</option>
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
+          {(
+            [
+              {key: 'Semua', label: `Semua (${counts.total})`},
+              {key: 'Jadwal Kajian', label: `Jadwal Kajian (${counts.kajian})`},
+              {
+                key: 'Agenda Kegiatan',
+                label: `Agenda Kegiatan (${counts.kegiatan})`,
+              },
+              {key: 'Rapat', label: `Rapat (${counts.rapat})`},
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setKindFilter(item.key)}
+              className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer ${
+                kindFilter === item.key
+                  ? 'bg-[#00823b] text-white font-semibold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
         <div className="rounded-2xl border border-white/10 bg-[#14201a] p-10 text-center text-sm text-slate-400">
           <CalendarClock className="h-6 w-6 text-emerald-300 mx-auto mb-2" />
-          Belum ada agenda atau notulen rapat tercatat.
+          {agendas.length === 0
+            ? 'Belum ada jadwal kajian, agenda kegiatan, atau rapat tercatat.'
+            : 'Tidak ada jadwal yang sesuai dengan filter saat ini.'}
         </div>
       ) : (
         <div className="space-y-3">
-          {agendas.map((a) => {
+          {filtered.map((a) => {
             const isOpen = expandedId === a.id;
+            const aKind = resolveAgendaKind(a);
+            const kindStyle =
+              aKind === 'Jadwal Kajian'
+                ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                : aKind === 'Agenda Kegiatan'
+                  ? 'border-amber-500/35 bg-amber-500/15 text-amber-300'
+                  : 'border-white/15 bg-white/5 text-slate-300';
             return (
               <article
                 key={a.id}
@@ -822,7 +1162,12 @@ export function AgendasView({
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span
+                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${kindStyle}`}
+                      >
+                        {aKind}
+                      </span>
                       <span className="font-mono font-bold text-emerald-300">
                         {a.id}
                       </span>
@@ -833,14 +1178,43 @@ export function AgendasView({
                         · {a.status}
                       </span>
                     </div>
-                    <h3 className="text-sm font-bold text-white font-display mt-1">
+                    <h3 className="text-sm font-bold text-white font-display mt-1.5">
                       {a.title}
                     </h3>
-                    {a.participants && (
-                      <div className="text-xs text-slate-400 mt-0.5">
-                        Peserta: {a.participants}
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400 mt-1">
+                      {a.speaker && (
+                        <span>
+                          {aKind === 'Jadwal Kajian'
+                            ? 'Pemateri: '
+                            : aKind === 'Agenda Kegiatan'
+                              ? 'PIC: '
+                              : 'Pimpinan: '}
+                          <span className="text-slate-200 font-medium">
+                            {a.speaker}
+                          </span>
+                        </span>
+                      )}
+                      {a.participants && (
+                        <span>
+                          {aKind === 'Rapat' ? 'Peserta: ' : 'Sasaran: '}
+                          {a.participants}
+                        </span>
+                      )}
+                      {a.topic &&
+                        (isHttpUrl(a.topic) ? (
+                          <a
+                            href={a.topic}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-emerald-300 hover:underline"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            Buka Tautan / Poster
+                          </a>
+                        ) : (
+                          <span>Tema: {a.topic}</span>
+                        ))}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -849,7 +1223,17 @@ export function AgendasView({
                       onClick={() => setExpandedId(isOpen ? null : a.id)}
                       className="rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-emerald-300 hover:bg-white/10 cursor-pointer"
                     >
-                      {isOpen ? 'Tutup Notulen' : 'Lihat Notulen'}
+                      {isOpen
+                        ? aKind === 'Jadwal Kajian'
+                          ? 'Tutup Materi'
+                          : aKind === 'Agenda Kegiatan'
+                            ? 'Tutup Detail'
+                            : 'Tutup Notulen'
+                        : aKind === 'Jadwal Kajian'
+                          ? 'Lihat Materi'
+                          : aKind === 'Agenda Kegiatan'
+                            ? 'Lihat Detail'
+                            : 'Lihat Notulen'}
                     </button>
                     {canEdit && (
                       <>
@@ -876,7 +1260,12 @@ export function AgendasView({
 
                 {isOpen && (
                   <div className="rounded-xl border border-white/10 bg-[#0d1511] p-4 text-xs text-slate-200 whitespace-pre-line leading-relaxed">
-                    {a.minutes || 'Notulen belum diisi.'}
+                    {a.minutes ||
+                      (aKind === 'Jadwal Kajian'
+                        ? 'Ringkasan materi kajian belum diisi.'
+                        : aKind === 'Agenda Kegiatan'
+                          ? 'Detail susunan kegiatan belum diisi.'
+                          : 'Notulen belum diisi.')}
                   </div>
                 )}
               </article>

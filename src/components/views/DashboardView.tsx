@@ -1013,7 +1013,8 @@ function SekretarisDashboard({
                       <div className="text-xs font-semibold text-white truncate">
                         {a.title}
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
+                      <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                        {a.kind && a.kind !== 'Rapat' ? `${a.kind} · ` : ''}
                         {formatDateIndo(a.date)} · {a.status}
                       </div>
                     </button>

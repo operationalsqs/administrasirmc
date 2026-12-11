@@ -44,7 +44,7 @@ var TABLES = {
   'Pengajuan Dana': ['ID Pengajuan', 'Division ID', 'ID Program', 'Judul Pengajuan', 'Nominal', 'Tanggal Ajuan', 'Diajukan Oleh', 'Status', 'Diproses Oleh', 'Waktu Proses', 'Catatan', 'Bukti Pencairan'],
   'Anggaran Divisi': ['ID Anggaran', 'Division ID', 'Periode', 'Pagu Anggaran', 'Terpakai', 'Catatan'],
   'Surat Menyurat': ['No Surat', 'Jenis', 'Perihal', 'Tujuan / Mitra', 'Tanggal', 'File / Link', 'Status', 'Dibuat Oleh', 'Division ID'],
-  'Agenda Rapat': ['ID Agenda', 'Judul Rapat', 'Tanggal', 'Waktu / Tempat', 'Peserta / Divisi', 'Status', 'Notulen / Hasil', 'Dibuat Oleh'],
+  'Agenda Rapat': ['ID Agenda', 'Judul Rapat', 'Tanggal', 'Waktu / Tempat', 'Peserta / Divisi', 'Status', 'Notulen / Hasil', 'Dibuat Oleh', 'Jenis', 'Pemateri / PIC', 'Tema / Deskripsi'],
   'Division Tasks': ['ID Task', 'Division ID', 'ID Program', 'Judul Tugas', 'Assignee', 'Deadline', 'Prioritas', 'Status', 'Catatan'],
   'Audit Log': ['Waktu', 'User ID', 'Role', 'Division ID', 'Aksi', 'Target', 'Detail']
 };
@@ -58,7 +58,7 @@ var RMC_DIVISIONS = [
   { id: 'DIV-06', code: 'SNH', name: 'Social & Humanity', description: 'Aksi sosial, program kemanusiaan, penggalangan donasi, dan dakwah kemasyarakatan.' }
 ];
 
-var RMC_SCRIPT_VERSION = '2026-12-10-v7';
+var RMC_SCRIPT_VERSION = '2026-12-11-v8';
 var ROLES = ['Management', 'Ketua Divisi', 'Sekretaris', 'Bendahara'];
 var MITRA_WRITE_ROLES = ['Management', 'Sekretaris'];
 var SERVICE_WRITE_ROLES = ['Management', 'Sekretaris'];
@@ -950,9 +950,19 @@ function buildAppData_(ss, user) {
   }).reverse();
 
   var allAgendas = agendaRows.map(function(r) {
+    var aId = cellStr_(r[0]).trim();
+    var rawKind = cellStr_(r[8]).trim();
+    var kind = (rawKind === 'Jadwal Kajian' || (!rawKind && /^KJN-/i.test(aId)))
+      ? 'Jadwal Kajian'
+      : (rawKind === 'Agenda Kegiatan' || (!rawKind && /^KGT-/i.test(aId)))
+        ? 'Agenda Kegiatan'
+        : 'Rapat';
+    var speaker = cellStr_(r[9]).trim();
+    var topic = cellStr_(r[10]).trim();
     return {
-      id: cellStr_(r[0]).trim(), title: cellStr_(r[1]).trim(), date: cellStr_(r[2]),
+      id: aId, kind: kind, title: cellStr_(r[1]).trim(), date: cellStr_(r[2]),
       timePlace: cellStr_(r[3]).trim(), participants: cellStr_(r[4]).trim(),
+      speaker: speaker || undefined, topic: topic || undefined,
       status: cellStr_(r[5] || 'Terjadwal'), minutes: cellStr_(r[6]).trim(), createdBy: cellStr_(r[7]).trim()
     };
   }).reverse();
@@ -1819,7 +1829,9 @@ function deleteLetter_(ss, actor, no) {
 function saveAgenda_(ss, actor, payload) {
   if (actor.role !== 'Management' && actor.role !== 'Sekretaris') throw new Error('Akses ditolak.');
   var title = String(payload.title || '').trim();
-  if (!title) throw new Error('Judul rapat wajib diisi.');
+  if (!title) throw new Error('Judul agenda / kajian wajib diisi.');
+  var kind = payload.kind === 'Jadwal Kajian' ? 'Jadwal Kajian' : (payload.kind === 'Agenda Kegiatan' ? 'Agenda Kegiatan' : 'Rapat');
+  var prefix = kind === 'Jadwal Kajian' ? 'KJN' : (kind === 'Agenda Kegiatan' ? 'KGT' : 'AGD');
   var sheet = ss.getSheetByName('Agenda Rapat');
   var rows = getRows_(ss, 'Agenda Rapat');
   var existingId = String(payload.id || '').trim();
@@ -1827,17 +1839,31 @@ function saveAgenda_(ss, actor, payload) {
   for (var i = 0; i < rows.length; i++) {
     if (existingId && String(rows[i][0] || '').trim() === existingId) { idx = i; break; }
   }
+  var prefixRe = new RegExp('^' + prefix + '-(\\\\d+)$', 'i');
+  var matchCount = 0;
   var maxNum = rows.reduce(function(m, r) {
-    var match = String(r[0] || '').match(/AGD-(\\d+)/i);
+    var match = String(r[0] || '').trim().match(prefixRe);
+    if (match) matchCount++;
     var num = match ? Number(match[1]) : 0;
     return isFinite(num) && num > m ? num : m;
-  }, rows.length);
-  var id = existingId || ('AGD-' + ('000' + (maxNum + 1)).slice(-3));
-  var vals = [id, title, String(payload.date || todayYmd_()), String(payload.timePlace || '').trim(), String(payload.participants || '').trim(), String(payload.status || 'Terjadwal'), String(payload.minutes || '').trim(), actor.userId];
-  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 8).setValues([vals]);
+  }, 0);
+  if (matchCount > maxNum) maxNum = matchCount;
+  var id = existingId || (prefix + '-' + ('000' + (maxNum + 1)).slice(-3));
+  var speaker = String(payload.speaker || '').trim();
+  var topic = String(payload.topic || '').trim();
+  var vals = [
+    id, title, String(payload.date || todayYmd_()), String(payload.timePlace || '').trim(),
+    String(payload.participants || '').trim(), String(payload.status || 'Terjadwal'),
+    String(payload.minutes || '').trim(), actor.userId, kind, speaker, topic
+  ];
+  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 11).setValues([vals]);
   else sheet.appendRow(vals);
-  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_AGENDA' : 'CREATE_AGENDA', id, title);
-  return { ok: true, id: id, title: title, date: vals[2], timePlace: vals[3], participants: vals[4], status: vals[5], minutes: vals[6], createdBy: actor.userId };
+  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_AGENDA' : 'CREATE_AGENDA', id, '[' + kind + '] ' + title);
+  return {
+    ok: true, id: id, kind: kind, title: title, date: vals[2], timePlace: vals[3],
+    participants: vals[4], speaker: speaker || undefined, topic: topic || undefined,
+    status: vals[5], minutes: vals[6], createdBy: actor.userId
+  };
 }
 
 function deleteAgenda_(ss, actor, id) {

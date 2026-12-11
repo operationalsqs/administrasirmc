@@ -324,14 +324,18 @@ export interface LetterRecord {
   divisionId: string;
 }
 
+export type AgendaKind = 'Rapat' | 'Jadwal Kajian' | 'Agenda Kegiatan';
 export type AgendaStatus = 'Terjadwal' | 'Berlangsung' | 'Selesai' | 'Dibatalkan';
 
 export interface AgendaRecord {
   id: string;
+  kind?: AgendaKind;
   title: string;
   date: string;
   timePlace: string;
   participants: string;
+  speaker?: string;
+  topic?: string;
   status: AgendaStatus;
   minutes: string;
   createdBy: string;

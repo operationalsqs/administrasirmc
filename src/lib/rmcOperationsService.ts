@@ -1,5 +1,6 @@
 import {
   RMC_DIVISIONS,
+  type AgendaKind,
   type AgendaRecord,
   type AgendaStatus,
   type AuditLogRecord,
@@ -990,26 +991,46 @@ export async function saveSqsAgenda(
   }
   if (actor.role !== 'Management' && actor.role !== 'Sekretaris') {
     throw new Error(
-      'Akses ditolak. Hanya Sekretaris atau Management yang dapat mengelola agenda & notulen rapat.'
+      'Akses ditolak. Hanya Sekretaris atau Management yang dapat mengelola agenda, kajian & notulen rapat.'
     );
   }
   const title = payload.title.trim();
-  if (!title) throw new Error('Judul rapat wajib diisi.');
+  if (!title) throw new Error('Judul agenda / kajian wajib diisi.');
+
+  const kind: AgendaKind =
+    payload.kind === 'Jadwal Kajian'
+      ? 'Jadwal Kajian'
+      : payload.kind === 'Agenda Kegiatan'
+        ? 'Agenda Kegiatan'
+        : 'Rapat';
+
+  const prefix =
+    kind === 'Jadwal Kajian'
+      ? 'KJN'
+      : kind === 'Agenda Kegiatan'
+        ? 'KGT'
+        : 'AGD';
 
   const rows = await getSheetRows(spreadsheetId, 'Agenda Rapat', accessToken);
   const existingId = String(payload.id ?? '').trim();
   const idx = existingId
     ? rows.findIndex((r) => String(r[0] ?? '').trim() === existingId)
     : -1;
+  const prefixRe = new RegExp(`^${prefix}-(\\d+)$`, 'i');
+  const matchingCount = rows.filter((r) =>
+    prefixRe.test(String(r[0] ?? '').trim())
+  ).length;
   const maxNum = rows.reduce((m, r) => {
-    const match = String(r[0] ?? '').match(/AGD-(\d+)/i);
+    const match = String(r[0] ?? '').trim().match(prefixRe);
     const num = match ? Number(match[1]) : 0;
     return Number.isFinite(num) && num > m ? num : m;
-  }, rows.length);
+  }, matchingCount);
 
-  const id = existingId || `AGD-${String(maxNum + 1).padStart(3, '0')}`;
+  const id = existingId || `${prefix}-${String(maxNum + 1).padStart(3, '0')}`;
   const status: AgendaStatus = payload.status || 'Terjadwal';
   const date = payload.date || todayYmd();
+  const speaker = String(payload.speaker ?? '').trim();
+  const topic = String(payload.topic ?? '').trim();
 
   const rowValues = [
     id,
@@ -1020,12 +1041,15 @@ export async function saveSqsAgenda(
     status,
     payload.minutes.trim(),
     actor.userId,
+    kind,
+    speaker,
+    topic,
   ];
 
   if (idx >= 0) {
     await updateSheetRange(
       spreadsheetId,
-      `'Agenda Rapat'!A${idx + 2}:H${idx + 2}`,
+      `'Agenda Rapat'!A${idx + 2}:K${idx + 2}`,
       [rowValues],
       accessToken
     );
@@ -1041,15 +1065,18 @@ export async function saveSqsAgenda(
   await appendAuditLog(spreadsheetId, accessToken, actor, {
     action: idx >= 0 ? 'UPDATE_AGENDA' : 'CREATE_AGENDA',
     target: id,
-    detail: `${title} (${date}) · ${status}`,
+    detail: `[${kind}] ${title} (${date}) · ${status}`,
   });
 
   return {
     id,
+    kind,
     title,
     date,
     timePlace: payload.timePlace.trim(),
     participants: payload.participants.trim(),
+    ...(speaker ? {speaker} : {}),
+    ...(topic ? {topic} : {}),
     status,
     minutes: payload.minutes.trim(),
     createdBy: actor.userId,

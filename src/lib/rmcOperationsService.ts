@@ -189,22 +189,21 @@ export async function saveSqsDivision(
     payload.headUserId.trim(),
   ];
 
-  if (idx >= 0) {
-    await updateSheetRange(
-      spreadsheetId,
-      `'Divisions'!A${idx + 2}:F${idx + 2}`,
-      [rowValues],
-      accessToken
-    );
-  } else {
-    await appendSheetRows(spreadsheetId, 'Divisions', [rowValues], accessToken);
-  }
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: idx >= 0 ? 'UPDATE_DIVISION' : 'CREATE_DIVISION',
-    target: id,
-    detail: `${name} (${payload.status})`,
-  });
+  await Promise.all([
+    idx >= 0
+      ? updateSheetRange(
+          spreadsheetId,
+          `'Divisions'!A${idx + 2}:F${idx + 2}`,
+          [rowValues],
+          accessToken
+        )
+      : appendSheetRows(spreadsheetId, 'Divisions', [rowValues], accessToken),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: idx >= 0 ? 'UPDATE_DIVISION' : 'CREATE_DIVISION',
+      target: id,
+      detail: `${name} (${payload.status})`,
+    }),
+  ]);
 }
 
 // 2. PENGURUS / ANGGOTA DIVISI
@@ -336,22 +335,21 @@ export async function saveSqsPengurus(
     serializedPlacements,
   ];
 
-  if (idx >= 0) {
-    await updateSheetRange(
-      spreadsheetId,
-      `'Pengurus'!A${idx + 2}:J${idx + 2}`,
-      [rowValues],
-      accessToken
-    );
-  } else {
-    await appendSheetRows(spreadsheetId, 'Pengurus', [rowValues], accessToken);
-  }
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: idx >= 0 ? 'UPDATE_PENGURUS' : 'CREATE_PENGURUS',
-    target: id,
-    detail: `${name} · ${placements.map((pl) => `${pl.divisionId} (${pl.position})`).join(', ')}`,
-  });
+  await Promise.all([
+    idx >= 0
+      ? updateSheetRange(
+          spreadsheetId,
+          `'Pengurus'!A${idx + 2}:J${idx + 2}`,
+          [rowValues],
+          accessToken
+        )
+      : appendSheetRows(spreadsheetId, 'Pengurus', [rowValues], accessToken),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: idx >= 0 ? 'UPDATE_PENGURUS' : 'CREATE_PENGURUS',
+      target: id,
+      detail: `${name} · ${placements.map((pl) => `${pl.divisionId} (${pl.position})`).join(', ')}`,
+    }),
+  ]);
 
   return {
     id,
@@ -393,12 +391,14 @@ export async function deleteSqsPengurus(
   ) {
     throw new Error('Akses ditolak: Data milik divisi lain.');
   }
-  await deleteSheetDataRows(spreadsheetId, 'Pengurus', [idx], accessToken);
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'DELETE_PENGURUS',
-    target: id,
-    detail: String(rows[idx][1] ?? ''),
-  });
+  await Promise.all([
+    deleteSheetDataRows(spreadsheetId, 'Pengurus', [idx], accessToken),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'DELETE_PENGURUS',
+      target: id,
+      detail: String(rows[idx][1] ?? ''),
+    }),
+  ]);
 }
 
 // 3. PROGRAM & KEGIATAN
@@ -469,27 +469,26 @@ export async function saveSqsProgram(
     payload.description.trim(),
   ];
 
-  if (idx >= 0) {
-    await updateSheetRange(
-      spreadsheetId,
-      `'Program Kegiatan'!A${idx + 2}:J${idx + 2}`,
-      [rowValues],
-      accessToken
-    );
-  } else {
-    await appendSheetRows(
-      spreadsheetId,
-      'Program Kegiatan',
-      [rowValues],
-      accessToken
-    );
-  }
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: idx >= 0 ? 'UPDATE_PROGRAM' : 'CREATE_PROGRAM',
-    target: id,
-    detail: `${name} (${divisionId}) · ${status} (${progress}%)`,
-  });
+  await Promise.all([
+    idx >= 0
+      ? updateSheetRange(
+          spreadsheetId,
+          `'Program Kegiatan'!A${idx + 2}:J${idx + 2}`,
+          [rowValues],
+          accessToken
+        )
+      : appendSheetRows(
+          spreadsheetId,
+          'Program Kegiatan',
+          [rowValues],
+          accessToken
+        ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: idx >= 0 ? 'UPDATE_PROGRAM' : 'CREATE_PROGRAM',
+      target: id,
+      detail: `${name} (${divisionId}) · ${status} (${progress}%)`,
+    }),
+  ]);
 
   return {
     id,
@@ -531,17 +530,19 @@ export async function deleteSqsProgram(
   ) {
     throw new Error('Akses ditolak: Program milik divisi lain.');
   }
-  await deleteSheetDataRows(
-    spreadsheetId,
-    'Program Kegiatan',
-    [idx],
-    accessToken
-  );
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'DELETE_PROGRAM',
-    target: id,
-    detail: String(rows[idx][2] ?? ''),
-  });
+  await Promise.all([
+    deleteSheetDataRows(
+      spreadsheetId,
+      'Program Kegiatan',
+      [idx],
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'DELETE_PROGRAM',
+      target: id,
+      detail: String(rows[idx][2] ?? ''),
+    }),
+  ]);
 }
 
 // 4. ANGGARAN DIVISI & PENGAJUAN DANA
@@ -614,27 +615,26 @@ export async function saveSqsDivisionBudget(
     payload.notes.trim(),
   ];
 
-  if (idx >= 0) {
-    await updateSheetRange(
-      spreadsheetId,
-      `'Anggaran Divisi'!A${idx + 2}:F${idx + 2}`,
-      [rowValues],
-      accessToken
-    );
-  } else {
-    await appendSheetRows(
-      spreadsheetId,
-      'Anggaran Divisi',
-      [rowValues],
-      accessToken
-    );
-  }
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: idx >= 0 ? 'UPDATE_BUDGET' : 'CREATE_BUDGET',
-    target: `${divisionId} (${period})`,
-    detail: `Pagu Rp ${allocated.toLocaleString('id-ID')}`,
-  });
+  await Promise.all([
+    idx >= 0
+      ? updateSheetRange(
+          spreadsheetId,
+          `'Anggaran Divisi'!A${idx + 2}:F${idx + 2}`,
+          [rowValues],
+          accessToken
+        )
+      : appendSheetRows(
+          spreadsheetId,
+          'Anggaran Divisi',
+          [rowValues],
+          accessToken
+        ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: idx >= 0 ? 'UPDATE_BUDGET' : 'CREATE_BUDGET',
+      target: `${divisionId} (${period})`,
+      detail: `Pagu Rp ${allocated.toLocaleString('id-ID')}`,
+    }),
+  ]);
 
   return {
     id,
@@ -700,18 +700,19 @@ export async function submitSqsFundRequest(
     '',
   ];
 
-  await appendSheetRows(
-    spreadsheetId,
-    'Pengajuan Dana',
-    [rowValues],
-    accessToken
-  );
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'SUBMIT_FUND_REQUEST',
-    target: id,
-    detail: `${title} (${divisionId}) · Rp ${amount.toLocaleString('id-ID')}`,
-  });
+  await Promise.all([
+    appendSheetRows(
+      spreadsheetId,
+      'Pengajuan Dana',
+      [rowValues],
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'SUBMIT_FUND_REQUEST',
+      target: id,
+      detail: `${title} (${divisionId}) · Rp ${amount.toLocaleString('id-ID')}`,
+    }),
+  ]);
 
   return {
     id,
@@ -753,7 +754,12 @@ export async function processSqsFundRequest(
       'Akses ditolak: Hanya Management atau Bendahara yang dapat menyetujui/mencairkan pengajuan dana.'
     );
   }
-  const rows = await getSheetRows(spreadsheetId, 'Pengajuan Dana', accessToken);
+  const [rows, budgetRows] = await Promise.all([
+    getSheetRows(spreadsheetId, 'Pengajuan Dana', accessToken),
+    status === 'Dicairkan'
+      ? getSheetRows(spreadsheetId, 'Anggaran Divisi', accessToken)
+      : Promise.resolve([] as string[][]),
+  ]);
   const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
   if (idx < 0) throw new Error(`Pengajuan ${id} tidak ditemukan.`);
 
@@ -789,12 +795,19 @@ export async function processSqsFundRequest(
       ? disbursementProof.trim()
       : String(row[11] ?? '');
 
-  await updateSheetRange(
-    spreadsheetId,
-    `'Pengajuan Dana'!H${idx + 2}:L${idx + 2}`,
-    [[status, actor.userId, nowStr, nextNotes, nextProof]],
-    accessToken
-  );
+  const writeOps: Promise<unknown>[] = [
+    updateSheetRange(
+      spreadsheetId,
+      `'Pengajuan Dana'!H${idx + 2}:L${idx + 2}`,
+      [[status, actor.userId, nowStr, nextNotes, nextProof]],
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: `FUND_REQUEST_${status.toUpperCase()}`,
+      target: id,
+      detail: `${String(row[3] ?? '')} (${String(row[1] ?? '')}) -> ${status}`,
+    }),
+  ];
 
   // If newly marked Dicairkan, auto-log Pengeluaran in Transaksi Keuangan & update Anggaran Divisi spent
   if (status === 'Dicairkan' && prevStatus !== 'Dicairkan') {
@@ -802,33 +815,30 @@ export async function processSqsFundRequest(
     const title = String(row[3] ?? '').trim();
     const amt = money(row[4]);
     const trxId = `TRX-REQ-${id}`;
-    await appendSheetRows(
-      spreadsheetId,
-      'Transaksi Keuangan',
-      [
+    writeOps.push(
+      appendSheetRows(
+        spreadsheetId,
+        'Transaksi Keuangan',
         [
-          trxId,
-          todayYmd(),
-          'Pengeluaran',
-          'Pencairan Dana Divisi',
-          `${title} (${id})`,
-          divId,
-          amt,
-          'Transfer Bank',
-          id,
-          divId,
-          nextProof,
-          actor.userId,
+          [
+            trxId,
+            todayYmd(),
+            'Pengeluaran',
+            'Pencairan Dana Divisi',
+            `${title} (${id})`,
+            divId,
+            amt,
+            'Transfer Bank',
+            id,
+            divId,
+            nextProof,
+            actor.userId,
+          ],
         ],
-      ],
-      accessToken
+        accessToken
+      )
     );
 
-    const budgetRows = await getSheetRows(
-      spreadsheetId,
-      'Anggaran Divisi',
-      accessToken
-    );
     const yr = todayYmd().slice(0, 4);
     const bIdx = budgetRows.findIndex(
       (b) =>
@@ -837,20 +847,18 @@ export async function processSqsFundRequest(
     );
     if (bIdx >= 0) {
       const nextSpent = money(budgetRows[bIdx][4]) + amt;
-      await updateSheetRange(
-        spreadsheetId,
-        `'Anggaran Divisi'!E${bIdx + 2}`,
-        [[nextSpent]],
-        accessToken
+      writeOps.push(
+        updateSheetRange(
+          spreadsheetId,
+          `'Anggaran Divisi'!E${bIdx + 2}`,
+          [[nextSpent]],
+          accessToken
+        )
       );
     }
   }
 
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: `FUND_REQUEST_${status.toUpperCase()}`,
-    target: id,
-    detail: `${String(row[3] ?? '')} (${String(row[1] ?? '')}) -> ${status}`,
-  });
+  await Promise.all(writeOps);
 }
 
 // 5. SURAT MENYURAT & MOU
@@ -910,34 +918,35 @@ export async function saveSqsLetter(
     payload.divisionId.trim(),
   ];
 
-  if (idx >= 0) {
-    await updateSheetRange(
-      spreadsheetId,
-      `'Surat Menyurat'!A${idx + 2}:I${idx + 2}`,
-      [rowValues],
-      accessToken
-    );
-  } else {
-    if (
-      rows.some(
-        (r) => String(r[0] ?? '').trim().toLowerCase() === no.toLowerCase()
-      )
-    ) {
-      throw new Error(`Nomor surat "${no}" sudah terdaftar.`);
-    }
-    await appendSheetRows(
-      spreadsheetId,
-      'Surat Menyurat',
-      [rowValues],
-      accessToken
-    );
+  if (
+    idx < 0 &&
+    rows.some(
+      (r) => String(r[0] ?? '').trim().toLowerCase() === no.toLowerCase()
+    )
+  ) {
+    throw new Error(`Nomor surat "${no}" sudah terdaftar.`);
   }
 
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: idx >= 0 ? 'UPDATE_LETTER' : 'CREATE_LETTER',
-    target: no,
-    detail: `${kind} · ${subject} (${status})`,
-  });
+  await Promise.all([
+    idx >= 0
+      ? updateSheetRange(
+          spreadsheetId,
+          `'Surat Menyurat'!A${idx + 2}:I${idx + 2}`,
+          [rowValues],
+          accessToken
+        )
+      : appendSheetRows(
+          spreadsheetId,
+          'Surat Menyurat',
+          [rowValues],
+          accessToken
+        ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: idx >= 0 ? 'UPDATE_LETTER' : 'CREATE_LETTER',
+      target: no,
+      detail: `${kind} · ${subject} (${status})`,
+    }),
+  ]);
 
   return {
     no,
@@ -968,12 +977,14 @@ export async function deleteSqsLetter(
   const rows = await getSheetRows(spreadsheetId, 'Surat Menyurat', accessToken);
   const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === no);
   if (idx < 0) throw new Error('Surat tidak ditemukan.');
-  await deleteSheetDataRows(spreadsheetId, 'Surat Menyurat', [idx], accessToken);
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'DELETE_LETTER',
-    target: no,
-    detail: String(rows[idx][2] ?? ''),
-  });
+  await Promise.all([
+    deleteSheetDataRows(spreadsheetId, 'Surat Menyurat', [idx], accessToken),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'DELETE_LETTER',
+      target: no,
+      detail: String(rows[idx][2] ?? ''),
+    }),
+  ]);
 }
 
 // 6. AGENDA & RAPAT
@@ -1046,27 +1057,26 @@ export async function saveSqsAgenda(
     topic,
   ];
 
-  if (idx >= 0) {
-    await updateSheetRange(
-      spreadsheetId,
-      `'Agenda Rapat'!A${idx + 2}:K${idx + 2}`,
-      [rowValues],
-      accessToken
-    );
-  } else {
-    await appendSheetRows(
-      spreadsheetId,
-      'Agenda Rapat',
-      [rowValues],
-      accessToken
-    );
-  }
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: idx >= 0 ? 'UPDATE_AGENDA' : 'CREATE_AGENDA',
-    target: id,
-    detail: `[${kind}] ${title} (${date}) · ${status}`,
-  });
+  await Promise.all([
+    idx >= 0
+      ? updateSheetRange(
+          spreadsheetId,
+          `'Agenda Rapat'!A${idx + 2}:K${idx + 2}`,
+          [rowValues],
+          accessToken
+        )
+      : appendSheetRows(
+          spreadsheetId,
+          'Agenda Rapat',
+          [rowValues],
+          accessToken
+        ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: idx >= 0 ? 'UPDATE_AGENDA' : 'CREATE_AGENDA',
+      target: id,
+      detail: `[${kind}] ${title} (${date}) · ${status}`,
+    }),
+  ]);
 
   return {
     id,
@@ -1099,12 +1109,14 @@ export async function deleteSqsAgenda(
   const rows = await getSheetRows(spreadsheetId, 'Agenda Rapat', accessToken);
   const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
   if (idx < 0) throw new Error('Agenda rapat tidak ditemukan.');
-  await deleteSheetDataRows(spreadsheetId, 'Agenda Rapat', [idx], accessToken);
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'DELETE_AGENDA',
-    target: id,
-    detail: String(rows[idx][1] ?? ''),
-  });
+  await Promise.all([
+    deleteSheetDataRows(spreadsheetId, 'Agenda Rapat', [idx], accessToken),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'DELETE_AGENDA',
+      target: id,
+      detail: String(rows[idx][1] ?? ''),
+    }),
+  ]);
 }
 
 // 7. DIVISION TASKS (TASK MANAGEMENT)
@@ -1171,27 +1183,26 @@ export async function saveSqsDivisionTask(
     payload.notes.trim(),
   ];
 
-  if (idx >= 0) {
-    await updateSheetRange(
-      spreadsheetId,
-      `'Division Tasks'!A${idx + 2}:I${idx + 2}`,
-      [rowValues],
-      accessToken
-    );
-  } else {
-    await appendSheetRows(
-      spreadsheetId,
-      'Division Tasks',
-      [rowValues],
-      accessToken
-    );
-  }
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: idx >= 0 ? 'UPDATE_TASK' : 'CREATE_TASK',
-    target: id,
-    detail: `${title} (${divisionId}) · ${status}`,
-  });
+  await Promise.all([
+    idx >= 0
+      ? updateSheetRange(
+          spreadsheetId,
+          `'Division Tasks'!A${idx + 2}:I${idx + 2}`,
+          [rowValues],
+          accessToken
+        )
+      : appendSheetRows(
+          spreadsheetId,
+          'Division Tasks',
+          [rowValues],
+          accessToken
+        ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: idx >= 0 ? 'UPDATE_TASK' : 'CREATE_TASK',
+      target: id,
+      detail: `${title} (${divisionId}) · ${status}`,
+    }),
+  ]);
 
   return {
     id,
@@ -1232,17 +1243,19 @@ export async function deleteSqsDivisionTask(
   ) {
     throw new Error('Akses ditolak: Tugas milik divisi lain.');
   }
-  await deleteSheetDataRows(
-    spreadsheetId,
-    'Division Tasks',
-    [idx],
-    accessToken
-  );
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'DELETE_TASK',
-    target: id,
-    detail: String(rows[idx][3] ?? ''),
-  });
+  await Promise.all([
+    deleteSheetDataRows(
+      spreadsheetId,
+      'Division Tasks',
+      [idx],
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'DELETE_TASK',
+      target: id,
+      detail: String(rows[idx][3] ?? ''),
+    }),
+  ]);
 }
 
 // 8. AUDIT LOG READER

@@ -105,20 +105,23 @@ export function UsersView({
     setScriptInput(appsScriptUrl ?? '');
   }, [appsScriptUrl]);
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await listSqsUsers(spreadsheetId, accessToken, currentUser);
-      setUsers(list);
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal memuat daftar akun.',
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [spreadsheetId, accessToken, currentUser]);
+  const loadUsers = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const list = await listSqsUsers(spreadsheetId, accessToken, currentUser);
+        setUsers(list);
+      } catch (err) {
+        setFeedback({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Gagal memuat daftar akun.',
+        });
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [spreadsheetId, accessToken, currentUser]
+  );
 
   useEffect(() => {
     void loadUsers();
@@ -165,7 +168,21 @@ export function UsersView({
             memberDivisionIds: cleanMemberDivs,
             syncPengurus,
           });
-          await loadUsers();
+          const createdUser: UserSummary = {
+            userId: cleanId,
+            role,
+            status: 'Aktif',
+            created: new Date().toISOString().slice(0, 10),
+            name: name.trim(),
+            divisionId: chosenDivision,
+            divisionName: chosenDivision ? getDivisionNameById(chosenDivision) : undefined,
+            memberDivisionIds: cleanMemberDivs,
+          };
+          setUsers((prev) => [
+            createdUser,
+            ...prev.filter((u) => u.userId.toLowerCase() !== cleanId.toLowerCase()),
+          ]);
+          void loadUsers(true);
           setShowForm(false);
           setUserId('');
           setName('');
@@ -234,7 +251,21 @@ export function UsersView({
               memberDivisionIds: cleanMemberDivs,
             }
           );
-          await loadUsers();
+          setUsers((prev) =>
+            prev.map((u) =>
+              u.userId === targetId
+                ? {
+                    ...u,
+                    name: editName.trim(),
+                    role: editRole,
+                    divisionId: cleanDiv || undefined,
+                    divisionName: cleanDiv ? getDivisionNameById(cleanDiv) : undefined,
+                    memberDivisionIds: cleanMemberDivs,
+                  }
+                : u
+            )
+          );
+          void loadUsers(true);
           setEditingUser(null);
           setFeedback({
             type: 'success',
@@ -354,7 +385,12 @@ export function UsersView({
             target.userId,
             nextStatus
           );
-          await loadUsers();
+          setUsers((prev) =>
+            prev.map((u) =>
+              u.userId === target.userId ? {...u, status: nextStatus} : u
+            )
+          );
+          void loadUsers(true);
           setFeedback({
             type: 'success',
             text: `Status akun ${target.userId} diubah menjadi ${nextStatus}.`,

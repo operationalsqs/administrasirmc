@@ -54,7 +54,7 @@ export interface RmcServerStatus {
   sheetError?: string | null;
 }
 
-export const EXPECTED_APPS_SCRIPT_VERSION = '2026-12-11-v8';
+export const EXPECTED_APPS_SCRIPT_VERSION = '2026-12-11-v9';
 
 export interface AppsScriptStatus {
   connected: boolean;

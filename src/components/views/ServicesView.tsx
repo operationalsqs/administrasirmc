@@ -16,6 +16,7 @@ interface ServicesViewProps {
   accessToken: string;
   spreadsheetId: string;
   onRefresh: () => Promise<void>;
+  onPatchData?: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
 
@@ -45,6 +46,7 @@ export function ServicesView({
   accessToken,
   spreadsheetId,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: ServicesViewProps) {
   const canEdit = ROLE_PERMISSIONS.canEditServices(data.user.role);
@@ -134,6 +136,13 @@ export function ServicesView({
       onConfirm: async () => {
         setSubmitting(true);
         try {
+          const savedItem: ServiceItem = {
+            code: normalizedCode,
+            name: trimmedName,
+            unit: trimmedUnit,
+            price,
+            note: note.trim(),
+          };
           if (editing) {
             await updateSqsService(
               spreadsheetId,
@@ -147,18 +156,22 @@ export function ServicesView({
                 note: note.trim(),
               }
             );
+            onPatchData?.((prev) => ({
+              ...prev,
+              services: prev.services.map((s) =>
+                s.code === editing.code ? savedItem : s
+              ),
+            }));
             setFeedback({
               type: 'success',
               text: `Layanan "${trimmedName}" (${normalizedCode}) berhasil diperbarui di Google Sheets.`,
             });
           } else {
-            await createSqsService(spreadsheetId, accessToken, data.user, {
-              code: normalizedCode,
-              name: trimmedName,
-              unit: trimmedUnit,
-              price,
-              note: note.trim(),
-            });
+            await createSqsService(spreadsheetId, accessToken, data.user, savedItem);
+            onPatchData?.((prev) => ({
+              ...prev,
+              services: [savedItem, ...prev.services],
+            }));
             setFeedback({
               type: 'success',
               text: `Layanan "${trimmedName}" (${normalizedCode}) berhasil ditambahkan dan siap dipakai di Quotation.`,
@@ -199,6 +212,10 @@ export function ServicesView({
             setShowForm(false);
             setEditing(null);
           }
+          onPatchData?.((prev) => ({
+            ...prev,
+            services: prev.services.filter((s) => s.code !== item.code),
+          }));
           await onRefresh();
           setFeedback({
             type: 'success',

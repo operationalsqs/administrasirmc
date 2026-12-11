@@ -41,6 +41,7 @@ interface OpsCommonProps {
   accessToken: string;
   spreadsheetId: string;
   onRefresh: () => Promise<void>;
+  onPatchData?: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
 
@@ -54,6 +55,7 @@ export function DivisionsView({
   accessToken,
   spreadsheetId,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: OpsCommonProps) {
   const canManage = ROLE_PERMISSIONS.canManageDivisions(data.user.role);
@@ -106,6 +108,24 @@ export function DivisionsView({
             description,
             status,
             headUserId,
+          });
+          const nextDiv: DivisionRecord = {
+            id,
+            name: name.trim(),
+            code: code.trim().toUpperCase(),
+            description: description.trim(),
+            status,
+            headUserId: headUserId.trim(),
+          };
+          onPatchData?.((prev) => {
+            const base =
+              prev.divisions && prev.divisions.length > 0
+                ? prev.divisions
+                : divisions;
+            return {
+              ...prev,
+              divisions: base.map((d) => (d.id === id ? nextDiv : d)),
+            };
           });
           await onRefresh();
           setEditingDiv(null);
@@ -359,6 +379,7 @@ export function PengurusView({
   appsScriptOutdated = false,
   onOpenUsers,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: PengurusViewProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
@@ -407,26 +428,30 @@ export function PengurusView({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return list.filter((p) => {
-      const personPlacements = getPengurusPlacements(p);
-      if (
-        divFilter !== 'Semua' &&
-        !personPlacements.some((pl) => pl.divisionId === divFilter)
-      ) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.contact.toLowerCase().includes(q) ||
-        personPlacements.some(
-          (pl) =>
-            pl.position.toLowerCase().includes(q) ||
-            pl.divisionId.toLowerCase().includes(q) ||
-            getDivisionNameById(pl.divisionId).toLowerCase().includes(q)
-        )
+    return list
+      .filter((p) => {
+        const personPlacements = getPengurusPlacements(p);
+        if (
+          divFilter !== 'Semua' &&
+          !personPlacements.some((pl) => pl.divisionId === divFilter)
+        ) {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.contact.toLowerCase().includes(q) ||
+          personPlacements.some(
+            (pl) =>
+              pl.position.toLowerCase().includes(q) ||
+              pl.divisionId.toLowerCase().includes(q) ||
+              getDivisionNameById(pl.divisionId).toLowerCase().includes(q)
+          )
+        );
+      })
+      .sort((a, b) =>
+        a.name.trim().localeCompare(b.name.trim(), 'id', {sensitivity: 'base'})
       );
-    });
   }, [list, search, divFilter]);
 
   function toggleDivisionPlacement(divId: string) {
@@ -513,7 +538,7 @@ export function PengurusView({
         onConfirm: async () => {
           setSubmitting(true);
           try {
-            await saveSqsPengurus(spreadsheetId, accessToken, data.user, {
+            const saved = await saveSqsPengurus(spreadsheetId, accessToken, data.user, {
               id: editing?.id,
               name,
               position: cleanLockedPos,
@@ -522,6 +547,16 @@ export function PengurusView({
               period,
               status,
               notes,
+            });
+            onPatchData?.((prev) => {
+              const curr = prev.pengurus ?? [];
+              const exists = curr.some((item) => item.id === saved.id);
+              return {
+                ...prev,
+                pengurus: exists
+                  ? curr.map((item) => (item.id === saved.id ? saved : item))
+                  : [saved, ...curr],
+              };
             });
             await onRefresh();
             setShowForm(false);
@@ -606,6 +641,16 @@ export function PengurusView({
             status,
             notes,
           });
+          onPatchData?.((prev) => {
+            const curr = prev.pengurus ?? [];
+            const exists = curr.some((item) => item.id === saved.id);
+            return {
+              ...prev,
+              pengurus: exists
+                ? curr.map((item) => (item.id === saved.id ? saved : item))
+                : [saved, ...curr],
+            };
+          });
           await onRefresh();
           setShowForm(false);
           const returnedCount =
@@ -652,6 +697,10 @@ export function PengurusView({
             data.user,
             item.id
           );
+          onPatchData?.((prev) => ({
+            ...prev,
+            pengurus: (prev.pengurus ?? []).filter((m) => m.id !== item.id),
+          }));
           await onRefresh();
           setFeedback({
             type: 'success',

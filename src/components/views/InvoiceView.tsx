@@ -42,6 +42,7 @@ interface InvoiceViewProps {
   preselectedQtnNo?: string | null;
   onClearPreselectedQtn?: () => void;
   onRefresh: () => Promise<void>;
+  onPatchData?: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
   onOpenArchiveDoc: (entry: DocumentArchiveEntry) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
@@ -53,6 +54,7 @@ export function InvoiceView({
   preselectedQtnNo,
   onClearPreselectedQtn,
   onRefresh,
+  onPatchData,
   onOpenArchiveDoc,
   onConfirm,
 }: InvoiceViewProps) {
@@ -197,6 +199,82 @@ export function InvoiceView({
             data.user,
             {qtnNo: activeQtn.no, date, dueDate: resolvedDueDate, paid: safePaid}
           );
+          onPatchData?.((prev) => {
+            const partnerPhone =
+              prev.mitra.find(
+                (m) => m.name.trim().toLowerCase() === activeQtn.company.trim().toLowerCase()
+              )?.phone ?? '';
+            const qtnArchive = prev.archive.find(
+              (a) => a.type === 'QUOTATION' && a.number === activeQtn.no
+            );
+            const paymentStatus = res.status as PaymentStatus;
+            const newInvoice: InvoiceSummary = {
+              no: res.no,
+              qtnNo: activeQtn.no,
+              company: activeQtn.company,
+              pic: activeQtn.pic,
+              address: activeQtn.address,
+              email: activeQtn.email,
+              phone: partnerPhone || undefined,
+              date,
+              dueDate: resolvedDueDate,
+              subtotal: activeQtn.subtotal,
+              discount: activeQtn.discount,
+              taxLabel: activeQtn.taxLabel,
+              taxRate: activeQtn.taxRate,
+              taxAmount: activeQtn.taxAmount,
+              total: res.total,
+              paid: res.paid,
+              due: res.due,
+              status: paymentStatus,
+              notes: activeQtn.notes,
+            };
+            const newArchive: DocumentArchiveEntry = {
+              id: `INV-${res.no}`,
+              date,
+              type: 'INVOICE',
+              number: res.no,
+              company: activeQtn.company,
+              createdBy: data.user.userId,
+              versionLabel: 'SHEETS-SNAPSHOT',
+              snapshot: {
+                type: 'INVOICE',
+                no: res.no,
+                qtnNo: activeQtn.no,
+                company: activeQtn.company,
+                pic: activeQtn.pic,
+                address: activeQtn.address,
+                email: activeQtn.email,
+                phone: partnerPhone || qtnArchive?.snapshot.phone || '',
+                date,
+                dueDate: resolvedDueDate,
+                subtotal: activeQtn.subtotal,
+                discount: activeQtn.discount,
+                taxLabel: activeQtn.taxLabel,
+                taxRate: activeQtn.taxRate,
+                taxAmount: activeQtn.taxAmount,
+                total: res.total,
+                paid: res.paid,
+                due: res.due,
+                paymentStatus,
+                notes: activeQtn.notes,
+                items: qtnArchive?.snapshot.items ?? [],
+              },
+            };
+            return {
+              ...prev,
+              invoices: [newInvoice, ...prev.invoices],
+              archive: [newArchive, ...prev.archive],
+              stats: {
+                ...prev.stats,
+                invoiceCount: prev.stats.invoiceCount + 1,
+                invoiceValue: prev.stats.invoiceValue + res.total,
+                unpaidInvoiceCount:
+                  prev.stats.unpaidInvoiceCount + (res.due > 0 ? 1 : 0),
+                outstandingDue: prev.stats.outstandingDue + res.due,
+              },
+            };
+          });
           await onRefresh();
           setShowBuilder(false);
           setSelectedQtnNo('');
@@ -259,6 +337,49 @@ export function InvoiceView({
             nextPaid,
             nextDueDate
           );
+          const oldDue = editingInv.due;
+          const nextStatus = res.status as PaymentStatus;
+          onPatchData?.((prev) => ({
+            ...prev,
+            invoices: prev.invoices.map((inv) =>
+              inv.no === invNo
+                ? {
+                    ...inv,
+                    paid: nextPaid,
+                    due: res.due,
+                    status: nextStatus,
+                    dueDate: nextDueDate,
+                  }
+                : inv
+            ),
+            archive: prev.archive.map((a) =>
+              a.type === 'INVOICE' && a.number === invNo
+                ? {
+                    ...a,
+                    snapshot: {
+                      ...a.snapshot,
+                      paid: nextPaid,
+                      due: res.due,
+                      paymentStatus: nextStatus,
+                      dueDate: nextDueDate,
+                    },
+                  }
+                : a
+            ),
+            stats: {
+              ...prev.stats,
+              unpaidInvoiceCount: Math.max(
+                0,
+                prev.stats.unpaidInvoiceCount +
+                  (res.due > 0 ? 1 : 0) -
+                  (oldDue > 0 ? 1 : 0)
+              ),
+              outstandingDue: Math.max(
+                0,
+                prev.stats.outstandingDue + (res.due - oldDue)
+              ),
+            },
+          }));
           await onRefresh();
           setEditingInv(null);
           setFeedback({
@@ -313,6 +434,36 @@ export function InvoiceView({
             data.user,
             invNo
           );
+          onPatchData?.((prev) => {
+            const removed = prev.invoices.find((inv) => inv.no === invNo);
+            return {
+              ...prev,
+              invoices: prev.invoices.filter((inv) => inv.no !== invNo),
+              archive: prev.archive.filter(
+                (a) => !(a.type === 'INVOICE' && a.number === invNo)
+              ),
+              stats: {
+                ...prev.stats,
+                invoiceCount: Math.max(
+                  0,
+                  prev.stats.invoiceCount - (removed ? 1 : 0)
+                ),
+                invoiceValue: Math.max(
+                  0,
+                  prev.stats.invoiceValue - (removed?.total ?? 0)
+                ),
+                unpaidInvoiceCount: Math.max(
+                  0,
+                  prev.stats.unpaidInvoiceCount -
+                    (removed && removed.due > 0 ? 1 : 0)
+                ),
+                outstandingDue: Math.max(
+                  0,
+                  prev.stats.outstandingDue - (removed?.due ?? 0)
+                ),
+              },
+            };
+          });
           await onRefresh();
           setFeedback({
             type: 'success',

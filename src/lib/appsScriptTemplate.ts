@@ -58,7 +58,7 @@ var RMC_DIVISIONS = [
   { id: 'DIV-06', code: 'SNH', name: 'Social & Humanity', description: 'Aksi sosial, program kemanusiaan, penggalangan donasi, dan dakwah kemasyarakatan.' }
 ];
 
-var RMC_SCRIPT_VERSION = '2026-12-11-v8';
+var RMC_SCRIPT_VERSION = '2026-12-11-v9';
 var ROLES = ['Management', 'Ketua Divisi', 'Sekretaris', 'Bendahara'];
 var MITRA_WRITE_ROLES = ['Management', 'Sekretaris'];
 var SERVICE_WRITE_ROLES = ['Management', 'Sekretaris'];
@@ -66,11 +66,13 @@ var QUOTATION_WRITE_ROLES = ['Management', 'Sekretaris'];
 var INVOICE_CREATE_ROLES = ['Management', 'Sekretaris', 'Bendahara'];
 var INVOICE_PAYMENT_ROLES = ['Management', 'Bendahara'];
 var FINANCE_WRITE_ROLES = ['Management', 'Bendahara'];
+var _schemaCheckedKey = '';
+var _cachedHmacSecret = '';
 
 function doGet(e) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    ensureSchema_(ss);
+    ensureSchemaFast_(ss, false);
     var users = getRows_(ss, 'Users');
     var activeCount = users.filter(function(r) {
       return String(r[4] || '').trim().toLowerCase() === 'aktif';
@@ -93,7 +95,7 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : '{}');
     var action = String(body.action || '').trim();
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    ensureSchema_(ss);
+    ensureSchemaFast_(ss, action === 'status' || action === 'setupAdmin');
 
     if (action === 'status') {
       var uRows = getRows_(ss, 'Users');
@@ -227,6 +229,38 @@ function jsonOut_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+function ensureSchemaFast_(ss, forceRefresh) {
+  var key = 'rmc_schema_' + RMC_SCRIPT_VERSION + '_' + ss.getId();
+  if (!forceRefresh && _schemaCheckedKey === key) return;
+  if (!forceRefresh) {
+    try {
+      var cache = CacheService.getScriptCache();
+      if (cache && cache.get(key) === '1') {
+        _schemaCheckedKey = key;
+        return;
+      }
+    } catch (e) {}
+  }
+  ensureSchema_(ss);
+  _schemaCheckedKey = key;
+  try {
+    var sc = CacheService.getScriptCache();
+    if (sc) sc.put(key, '1', 21600);
+  } catch (e) {}
+}
+
+function getSheetSafe_(ss, sheetName) {
+  var sheet = ss.getSheetByName(sheetName);
+  if (sheet) return sheet;
+  _schemaCheckedKey = '';
+  try {
+    var sc = CacheService.getScriptCache();
+    if (sc) sc.remove('rmc_schema_' + RMC_SCRIPT_VERSION + '_' + ss.getId());
+  } catch (e) {}
+  ensureSchemaFast_(ss, true);
+  return ss.getSheetByName(sheetName);
+}
+
 function ensureSchema_(ss) {
   var names = Object.keys(TABLES);
   for (var i = 0; i < names.length; i++) {
@@ -263,10 +297,13 @@ function ensureSchema_(ss) {
 }
 
 function getRows_(ss, sheetName) {
-  var sheet = ss.getSheetByName(sheetName);
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  var lastCol = Math.max(sheet.getLastColumn(), TABLES[sheetName] ? TABLES[sheetName].length : 1);
-  return sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();
+  var sheet = getSheetSafe_(ss, sheetName);
+  if (!sheet) return [];
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  var expectedCols = TABLES[sheetName] ? TABLES[sheetName].length : 1;
+  var lastCol = Math.max(sheet.getLastColumn(), expectedCols);
+  return sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
 }
 
 function getDivName_(divId) {
@@ -372,7 +409,9 @@ function getViewableDivs_(user) {
 
 function appendAudit_(ss, actor, action, target, detail) {
   try {
-    ss.getSheetByName('Audit Log').appendRow([
+    var auditSheet = getSheetSafe_(ss, 'Audit Log');
+    if (!auditSheet) return;
+    auditSheet.appendRow([
       nowDateTime_(),
       actor.userId || '-',
       actor.role || '-',
@@ -443,12 +482,26 @@ function sha256Hex_(text) {
 }
 
 function getSecret_() {
+  if (_cachedHmacSecret) return _cachedHmacSecret;
+  try {
+    var cache = CacheService.getScriptCache();
+    var cached = cache ? cache.get('rmc_hmac_secret') : null;
+    if (cached) {
+      _cachedHmacSecret = cached;
+      return cached;
+    }
+  } catch (e) {}
   var props = PropertiesService.getScriptProperties();
   var secret = props.getProperty('RMC_HMAC_SECRET');
   if (!secret) {
     secret = Utilities.getUuid() + '-' + Utilities.getUuid();
     props.setProperty('RMC_HMAC_SECRET', secret);
   }
+  _cachedHmacSecret = secret;
+  try {
+    var sc = CacheService.getScriptCache();
+    if (sc) sc.put('rmc_hmac_secret', secret, 21600);
+  } catch (e) {}
   return secret;
 }
 
@@ -704,23 +757,36 @@ function setUserStatus_(ss, actor, targetUserId, status) {
 }
 
 function buildAppData_(ss, user) {
-  var mitraRows = getRows_(ss, 'Database Mitra').filter(function(r) { return String(r[0] || '').trim(); });
-  var serviceRows = getRows_(ss, 'Database Layanan').filter(function(r) { return String(r[0] || '').trim(); });
-  var qtnRows = getRows_(ss, 'Quotation Register').filter(function(r) { return String(r[0] || '').trim(); });
-  var qtnLineRows = getRows_(ss, 'Quotation Lines').filter(function(r) { return String(r[0] || '').trim(); });
-  var invRows = getRows_(ss, 'Invoice Register').filter(function(r) { return String(r[0] || '').trim(); });
-  var invLineRows = getRows_(ss, 'Invoice Lines').filter(function(r) { return String(r[0] || '').trim(); });
-  var trxRows = getRows_(ss, 'Transaksi Keuangan').filter(function(r) { return String(r[0] || '').trim(); });
-  var archiveRows = getRows_(ss, 'Document Archive').filter(function(r) { return String(r[2] || '').trim(); });
+  var role = user.role;
+  var needMitra = role === 'Management' || role === 'Sekretaris' || role === 'Bendahara';
+  var needServices = role === 'Management' || role === 'Sekretaris';
+  var needQtn = role === 'Management' || role === 'Sekretaris' || role === 'Bendahara';
+  var needQtnLines = role === 'Management' || role === 'Sekretaris';
+  var needInv = role === 'Management' || role === 'Sekretaris' || role === 'Bendahara';
+  var needTrx = role === 'Management' || role === 'Bendahara' || role === 'Ketua Divisi';
+  var needArchive = role === 'Management' || role === 'Sekretaris' || role === 'Bendahara';
+  var needFunds = role === 'Management' || role === 'Bendahara' || role === 'Ketua Divisi';
+  var needLetters = role === 'Management' || role === 'Sekretaris' || role === 'Ketua Divisi';
+  var needAgendas = role === 'Management' || role === 'Sekretaris';
+  var needAudit = role === 'Management';
+
+  var mitraRows = needMitra ? getRows_(ss, 'Database Mitra').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var serviceRows = needServices ? getRows_(ss, 'Database Layanan').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var qtnRows = needQtn ? getRows_(ss, 'Quotation Register').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var qtnLineRows = needQtnLines ? getRows_(ss, 'Quotation Lines').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var invRows = needInv ? getRows_(ss, 'Invoice Register').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var invLineRows = needInv ? getRows_(ss, 'Invoice Lines').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var trxRows = needTrx ? getRows_(ss, 'Transaksi Keuangan').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var archiveRows = needArchive ? getRows_(ss, 'Document Archive').filter(function(r) { return String(r[2] || '').trim(); }) : [];
   var divRows = getRows_(ss, 'Divisions').filter(function(r) { return String(r[0] || '').trim(); });
   var pengurusRows = getRows_(ss, 'Pengurus').filter(function(r) { return String(r[0] || '').trim(); });
   var programRows = getRows_(ss, 'Program Kegiatan').filter(function(r) { return String(r[0] || '').trim(); });
-  var reqRows = getRows_(ss, 'Pengajuan Dana').filter(function(r) { return String(r[0] || '').trim(); });
-  var budgetRows = getRows_(ss, 'Anggaran Divisi').filter(function(r) { return String(r[0] || '').trim(); });
-  var letterRows = getRows_(ss, 'Surat Menyurat').filter(function(r) { return String(r[0] || '').trim(); });
-  var agendaRows = getRows_(ss, 'Agenda Rapat').filter(function(r) { return String(r[0] || '').trim(); });
+  var reqRows = needFunds ? getRows_(ss, 'Pengajuan Dana').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var budgetRows = needFunds ? getRows_(ss, 'Anggaran Divisi').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var letterRows = needLetters ? getRows_(ss, 'Surat Menyurat').filter(function(r) { return String(r[0] || '').trim(); }) : [];
+  var agendaRows = needAgendas ? getRows_(ss, 'Agenda Rapat').filter(function(r) { return String(r[0] || '').trim(); }) : [];
   var taskRows = getRows_(ss, 'Division Tasks').filter(function(r) { return String(r[0] || '').trim(); });
-  var auditRows = getRows_(ss, 'Audit Log').filter(function(r) { return String(r[0] || '').trim(); });
+  var auditRows = needAudit ? getRows_(ss, 'Audit Log').filter(function(r) { return String(r[0] || '').trim(); }) : [];
 
   var validCoop = ['Prospek', 'Negosiasi', 'Aktif', 'Nonaktif'];
   var mitra = mitraRows.map(function(r) {
@@ -998,7 +1064,7 @@ function buildAppData_(ss, user) {
     var divInc = divTrx.filter(function(t) { return t.type === 'Pemasukan'; }).reduce(function(s, t) { return s + t.amount; }, 0);
     var divExp = divTrx.filter(function(t) { return t.type === 'Pengeluaran'; }).reduce(function(s, t) { return s + t.amount; }, 0);
     return {
-      ok: true, user: user, mitra: [], services: [], quotations: [], invoices: [],
+      ok: true, scriptVersion: RMC_SCRIPT_VERSION, user: user, mitra: [], services: [], quotations: [], invoices: [],
       transactions: divTrx, archive: [],
       divisions: divisions.filter(function(d) { return hasInList(kdScope, d.id); }),
       pengurus: allPengurus.filter(function(p) { return hasInList(kdScope, p.divisionId) || matchesAnyInList(kdScope, p.extraDivisionIds); }),
@@ -1018,7 +1084,7 @@ function buildAppData_(ss, user) {
 
   if (user.role === 'Sekretaris') {
     return {
-      ok: true, user: user, mitra: mitra, services: services, quotations: quotations, invoices: invoices,
+      ok: true, scriptVersion: RMC_SCRIPT_VERSION, user: user, mitra: mitra, services: services, quotations: quotations, invoices: invoices,
       transactions: [], archive: allArchive, divisions: divisions, pengurus: allPengurus,
       programs: memberOnlyDivs.length > 0 ? allPrograms.filter(function(p) { return hasInList(memberOnlyDivs, p.divisionId); }) : [],
       fundRequests: [], divisionBudgets: [], letters: allLetters, agendas: allAgendas,
@@ -1039,7 +1105,7 @@ function buildAppData_(ss, user) {
     var bIncome = allTransactions.filter(function(t) { return t.type === 'Pemasukan'; }).reduce(function(s, t) { return s + t.amount; }, 0);
     var bExpense = allTransactions.filter(function(t) { return t.type === 'Pengeluaran'; }).reduce(function(s, t) { return s + t.amount; }, 0);
     return {
-      ok: true, user: user, mitra: mitra, services: [], quotations: [], invoices: invoices,
+      ok: true, scriptVersion: RMC_SCRIPT_VERSION, user: user, mitra: mitra, services: [], quotations: [], invoices: invoices,
       transactions: allTransactions.slice(0, 100),
       archive: allArchive.filter(function(a) { return a.type === 'INVOICE'; }),
       divisions: divisions,
@@ -1062,7 +1128,7 @@ function buildAppData_(ss, user) {
   var expense = allTransactions.filter(function(t) { return t.type === 'Pengeluaran'; }).reduce(function(s, t) { return s + t.amount; }, 0);
 
   return {
-    ok: true, user: user, mitra: mitra, services: services, quotations: quotations, invoices: invoices,
+    ok: true, scriptVersion: RMC_SCRIPT_VERSION, user: user, mitra: mitra, services: services, quotations: quotations, invoices: invoices,
     transactions: allTransactions.slice(0, 100), archive: allArchive,
     divisions: divisions, pengurus: allPengurus, programs: allPrograms,
     fundRequests: allFundRequests, divisionBudgets: allBudgets,
@@ -1231,7 +1297,7 @@ function saveQuotation_(ss, actor, payload) {
   var taxLabel = safeTaxRate > 0 ? (String(payload.taxLabel || '').trim() || ('Pajak (' + safeTaxRate + '%)')) : '';
   var total = Math.max(0, afterDiscount + taxAmount);
 
-  ss.getSheetByName('Quotation Register').appendRow([
+  getSheetSafe_(ss, 'Quotation Register').appendRow([
     no, cellStr_(partner[1]), cellStr_(partner[3]), cellStr_(partner[2]), cellStr_(partner[4]),
     String(payload.date || todayYmd_()), String(payload.validUntil || todayYmd_()),
     subtotal, String(payload.discountType || 'nominal'), Number(payload.discountValue) || 0,
@@ -1239,9 +1305,9 @@ function saveQuotation_(ss, actor, payload) {
     taxLabel, safeTaxRate, taxAmount
   ]);
 
-  var lineSheet = ss.getSheetByName('Quotation Lines');
+  var lineSheet = getSheetSafe_(ss, 'Quotation Lines');
   lineSheet.getRange(lineSheet.getLastRow() + 1, 1, lineRows.length, 9).setValues(lineRows);
-  ss.getSheetByName('Document Archive').appendRow([nowDateTime_(), 'QUOTATION', no, cellStr_(partner[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
+  getSheetSafe_(ss, 'Document Archive').appendRow([nowDateTime_(), 'QUOTATION', no, cellStr_(partner[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
   appendAudit_(ss, actor, 'CREATE_QUOTATION', no, cellStr_(partner[1]) + ' · Rp ' + total);
   return { ok: true, no: no, subtotal: subtotal, discount: totalDiscount, tax: taxAmount, total: total };
 }
@@ -1251,7 +1317,7 @@ function updateQuotation_(ss, actor, originalNo, payload) {
   var origTrim = String(originalNo || '').trim();
   if (!origTrim) throw new Error('Nomor quotation asal tidak valid.');
   var mitraRows = getRows_(ss, 'Database Mitra');
-  var qtnSheet = ss.getSheetByName('Quotation Register');
+  var qtnSheet = getSheetSafe_(ss, 'Quotation Register');
   var qtnRows = getRows_(ss, 'Quotation Register');
 
   var qtnIdx = -1;
@@ -1317,10 +1383,10 @@ function updateQuotation_(ss, actor, originalNo, payload) {
   ]]);
 
   deleteByColMatch_(ss, 'Quotation Lines', 0, origTrim);
-  var lineSheet = ss.getSheetByName('Quotation Lines');
+  var lineSheet = getSheetSafe_(ss, 'Quotation Lines');
   lineSheet.getRange(lineSheet.getLastRow() + 1, 1, lineRows.length, 9).setValues(lineRows);
 
-  var arcSheet = ss.getSheetByName('Document Archive');
+  var arcSheet = getSheetSafe_(ss, 'Document Archive');
   var arcRows = getRows_(ss, 'Document Archive');
   var updatedArc = false;
   for (var ai = 0; ai < arcRows.length; ai++) {
@@ -1333,7 +1399,7 @@ function updateQuotation_(ss, actor, originalNo, payload) {
     arcSheet.appendRow([nowDateTime_(), 'QUOTATION', newNo, cellStr_(partner[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
   }
   if (newNo !== origTrim) {
-    var invSheet = ss.getSheetByName('Invoice Register');
+    var invSheet = getSheetSafe_(ss, 'Invoice Register');
     var invRows = getRows_(ss, 'Invoice Register');
     for (var ii = 0; ii < invRows.length; ii++) {
       if (String(invRows[ii][1] || '').trim() === origTrim) invSheet.getRange(ii + 2, 2).setValue(newNo);
@@ -1369,7 +1435,7 @@ function saveInvoice_(ss, actor, payload) {
   var taxRate = Number(q[18]) || 0;
   var taxAmount = money_(q[19]);
 
-  ss.getSheetByName('Invoice Register').appendRow([
+  getSheetSafe_(ss, 'Invoice Register').appendRow([
     no, cellStr_(q[0]), cellStr_(q[1]), cellStr_(q[2]), cellStr_(q[3]),
     String(payload.date || todayYmd_()), String(payload.dueDate || todayYmd_()),
     money_(q[7]), String(q[8] || 'nominal'), Number(q[9]) || 0, money_(q[10]),
@@ -1383,10 +1449,10 @@ function saveInvoice_(ss, actor, payload) {
       return [no, cellStr_(r[1]), cellStr_(r[2]), Number(r[3]) || 1, money_(r[4]), String(r[5] || 'nominal'), Number(r[6]) || 0, money_(r[7]), idx + 1];
     });
   if (lines.length > 0) {
-    var invLineSheet = ss.getSheetByName('Invoice Lines');
+    var invLineSheet = getSheetSafe_(ss, 'Invoice Lines');
     invLineSheet.getRange(invLineSheet.getLastRow() + 1, 1, lines.length, 9).setValues(lines);
   }
-  ss.getSheetByName('Document Archive').appendRow([nowDateTime_(), 'INVOICE', no, cellStr_(q[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
+  getSheetSafe_(ss, 'Document Archive').appendRow([nowDateTime_(), 'INVOICE', no, cellStr_(q[1]), 'SHEETS-SNAPSHOT', '', actor.userId]);
   return { ok: true, no: no, total: total, paid: paid, due: due, status: paymentStatus };
 }
 
@@ -1394,7 +1460,7 @@ function updateInvoicePayment_(ss, actor, no, paid, dueDate) {
   if (INVOICE_PAYMENT_ROLES.indexOf(actor.role) < 0) {
     throw new Error('Akses ditolak: Hanya Bendahara atau Management yang dapat memverifikasi pembayaran.');
   }
-  var sheet = ss.getSheetByName('Invoice Register');
+  var sheet = getSheetSafe_(ss, 'Invoice Register');
   var rows = getRows_(ss, 'Invoice Register');
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][0] || '') === no) {
@@ -1420,7 +1486,7 @@ function recordTransaction_(ss, actor, payload) {
   var desc = String(payload.description || '').trim();
   if (!desc || amt <= 0) throw new Error('Lengkapi keterangan dan nominal.');
   var id = 'TRX-' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd-HHmmss');
-  ss.getSheetByName('Transaksi Keuangan').appendRow([
+  getSheetSafe_(ss, 'Transaksi Keuangan').appendRow([
     id, String(payload.date || todayYmd_()), String(payload.type || 'Pemasukan'),
     String(payload.category || '').trim() || 'Umum', desc,
     String(payload.partner || '').trim(), amt,
@@ -1442,7 +1508,7 @@ function submitDivisionExpenseProof_(ss, actor, payload) {
   var proof = String(payload.proofUrl || '').trim();
   if (!desc || amt <= 0 || !proof) throw new Error('Lengkapi keterangan, nominal, dan link/referensi bukti pengeluaran.');
   var id = 'BKT-' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd-HHmmss');
-  ss.getSheetByName('Transaksi Keuangan').appendRow([
+  getSheetSafe_(ss, 'Transaksi Keuangan').appendRow([
     id, String(payload.date || todayYmd_()), 'Pengeluaran',
     String(payload.category || '').trim() || 'Pengeluaran Divisi', desc,
     divId || 'RMC', amt, 'Bukti Divisi', String(payload.reference || '').trim(),
@@ -1457,7 +1523,7 @@ function updateTransaction_(ss, actor, id, payload) {
   var amt = money_(payload.amount);
   var desc = String(payload.description || '').trim();
   if (!desc || amt <= 0) throw new Error('Lengkapi keterangan dan nominal.');
-  var sheet = ss.getSheetByName('Transaksi Keuangan');
+  var sheet = getSheetSafe_(ss, 'Transaksi Keuangan');
   var rows = getRows_(ss, 'Transaksi Keuangan');
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i][0] || '').trim() === id) {
@@ -1479,7 +1545,7 @@ function updateTransaction_(ss, actor, id, payload) {
 
 function deleteTransaction_(ss, actor, id) {
   if (FINANCE_WRITE_ROLES.indexOf(actor.role) < 0) throw new Error('Akses ditolak.');
-  var sheet = ss.getSheetByName('Transaksi Keuangan');
+  var sheet = getSheetSafe_(ss, 'Transaksi Keuangan');
   var rows = getRows_(ss, 'Transaksi Keuangan');
   var deleted = 0;
   for (var i = rows.length - 1; i >= 0; i--) {
@@ -1493,7 +1559,7 @@ function deleteTransaction_(ss, actor, id) {
 }
 
 function deleteByColMatch_(ss, sheetName, colIdx, matchVal, extraColIdx, extraMatchVal) {
-  var sheet = ss.getSheetByName(sheetName);
+  var sheet = getSheetSafe_(ss, sheetName);
   var rows = getRows_(ss, sheetName);
   var count = 0;
   for (var i = rows.length - 1; i >= 0; i--) {

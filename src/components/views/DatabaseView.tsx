@@ -18,6 +18,7 @@ interface DatabaseViewProps {
   accessToken: string;
   spreadsheetId: string;
   onRefresh: () => Promise<void>;
+  onPatchData?: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
 
@@ -51,6 +52,7 @@ export function DatabaseView({
   accessToken,
   spreadsheetId,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: DatabaseViewProps) {
   const canEdit = ROLE_PERMISSIONS.canEditMitra(data.user.role);
@@ -163,12 +165,28 @@ export function DatabaseView({
               editingMitra.id,
               payload
             );
+            const updated: Mitra = {id: editingMitra.id, ...payload};
+            onPatchData?.((prev) => ({
+              ...prev,
+              mitra: prev.mitra.map((m) =>
+                m.id === editingMitra.id ? updated : m
+              ),
+            }));
             setFeedback({
               type: 'success',
               text: `Data klien ${mName} berhasil diperbarui di Google Sheets.`,
             });
           } else {
-            await createSqsMitra(spreadsheetId, accessToken, data.user, payload);
+            const created = await createSqsMitra(
+              spreadsheetId,
+              accessToken,
+              data.user,
+              payload
+            );
+            onPatchData?.((prev) => ({
+              ...prev,
+              mitra: [created, ...prev.mitra],
+            }));
             setFeedback({
               type: 'success',
               text: `Klien ${mName} berhasil ditambahkan ke Google Sheets.`,

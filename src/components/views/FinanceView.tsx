@@ -30,6 +30,7 @@ interface FinanceViewProps {
   accessToken: string;
   spreadsheetId: string;
   onRefresh: () => Promise<void>;
+  onPatchData?: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
 
@@ -42,6 +43,7 @@ export function FinanceView({
   accessToken,
   spreadsheetId,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: FinanceViewProps) {
   const canRecord = ROLE_PERMISSIONS.canMutateFinanceLedger(data.user.role);
@@ -177,6 +179,43 @@ export function FinanceView({
               targetId,
               payload
             );
+            onPatchData?.((prev) => {
+              const oldTrx = prev.transactions.find((t) => t.id === targetId);
+              const nextTrx: TransactionRecord = {
+                id: targetId,
+                date: payload.date,
+                type: payload.type,
+                category: payload.category,
+                description: payload.description,
+                partner: payload.partner,
+                amount: payload.amount,
+                method: payload.method,
+                reference: payload.reference,
+                divisionId: payload.divisionId ?? oldTrx?.divisionId,
+                proofUrl: payload.proofUrl ?? oldTrx?.proofUrl,
+                recordedBy: oldTrx?.recordedBy ?? data.user.userId,
+              };
+              let nextIncome = prev.stats.income;
+              let nextExpense = prev.stats.expense;
+              if (oldTrx) {
+                if (oldTrx.type === 'Pemasukan') nextIncome -= oldTrx.amount;
+                else nextExpense -= oldTrx.amount;
+              }
+              if (nextTrx.type === 'Pemasukan') nextIncome += nextTrx.amount;
+              else nextExpense += nextTrx.amount;
+              return {
+                ...prev,
+                transactions: oldTrx
+                  ? prev.transactions.map((t) => (t.id === targetId ? nextTrx : t))
+                  : [nextTrx, ...prev.transactions],
+                stats: {
+                  ...prev.stats,
+                  income: Math.max(0, nextIncome),
+                  expense: Math.max(0, nextExpense),
+                  balance: nextIncome - nextExpense,
+                },
+              };
+            });
             setFeedback({
               type: 'success',
               text: `Transaksi ${targetId} berhasil diperbarui di Google Sheets.`,
@@ -188,6 +227,38 @@ export function FinanceView({
               data.user,
               payload
             );
+            onPatchData?.((prev) => {
+              const createdTrx: TransactionRecord = {
+                id: res.id,
+                date: payload.date,
+                type: payload.type,
+                category: payload.category,
+                description: payload.description,
+                partner: payload.partner,
+                amount: payload.amount,
+                method: payload.method,
+                reference: payload.reference,
+                divisionId: payload.divisionId,
+                proofUrl: payload.proofUrl,
+                recordedBy: data.user.userId,
+              };
+              const nextIncome =
+                prev.stats.income +
+                (createdTrx.type === 'Pemasukan' ? createdTrx.amount : 0);
+              const nextExpense =
+                prev.stats.expense +
+                (createdTrx.type === 'Pengeluaran' ? createdTrx.amount : 0);
+              return {
+                ...prev,
+                transactions: [createdTrx, ...prev.transactions],
+                stats: {
+                  ...prev.stats,
+                  income: nextIncome,
+                  expense: nextExpense,
+                  balance: nextIncome - nextExpense,
+                },
+              };
+            });
             setFeedback({
               type: 'success',
               text: `Transaksi ${res.id} berhasil disimpan ke Google Sheets.`,
@@ -240,6 +311,32 @@ export function FinanceView({
               reference: proofRef,
             }
           );
+          onPatchData?.((prev) => {
+            const proofTrx: TransactionRecord = {
+              id: res.id,
+              date: proofDate,
+              type: 'Pengeluaran',
+              category: proofCategory || 'Pengeluaran Divisi',
+              description: proofDesc,
+              partner: data.user.divisionId || 'RMC',
+              amount: proofAmount,
+              method: 'Bukti Divisi',
+              reference: proofRef,
+              divisionId: data.user.divisionId,
+              proofUrl: proofLink.trim(),
+              recordedBy: data.user.userId,
+            };
+            const nextExpense = prev.stats.expense + proofAmount;
+            return {
+              ...prev,
+              transactions: [proofTrx, ...prev.transactions],
+              stats: {
+                ...prev.stats,
+                expense: nextExpense,
+                balance: prev.stats.income - nextExpense,
+              },
+            };
+          });
           await onRefresh();
           setShowProofForm(false);
           setProofDesc('');
@@ -283,6 +380,22 @@ export function FinanceView({
           if (editingTrxId === t.id) {
             closeForm();
           }
+          onPatchData?.((prev) => {
+            const nextIncome =
+              prev.stats.income - (t.type === 'Pemasukan' ? t.amount : 0);
+            const nextExpense =
+              prev.stats.expense - (t.type === 'Pengeluaran' ? t.amount : 0);
+            return {
+              ...prev,
+              transactions: prev.transactions.filter((item) => item.id !== t.id),
+              stats: {
+                ...prev.stats,
+                income: Math.max(0, nextIncome),
+                expense: Math.max(0, nextExpense),
+                balance: Math.max(0, nextIncome) - Math.max(0, nextExpense),
+              },
+            };
+          });
           await onRefresh();
           setFeedback({
             type: 'success',

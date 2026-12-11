@@ -76,7 +76,7 @@ export function ConfirmDialog({
             }`}
           >
             {busy
-              ? 'Menyimpan ke Google Sheets...'
+              ? 'Menyimpan...'
               : request.confirmLabel ?? 'Konfirmasi & Simpan'}
           </button>
         </div>

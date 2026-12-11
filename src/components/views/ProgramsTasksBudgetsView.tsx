@@ -52,6 +52,7 @@ interface OpsCommonProps {
   accessToken: string;
   spreadsheetId: string;
   onRefresh: () => Promise<void>;
+  onPatchData?: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
 
@@ -67,6 +68,7 @@ export function ProgramsView({
   accessToken,
   spreadsheetId,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: OpsCommonProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
@@ -161,7 +163,7 @@ export function ProgramsView({
       onConfirm: async () => {
         setSubmitting(true);
         try {
-          await saveSqsProgram(spreadsheetId, accessToken, data.user, {
+          const saved = await saveSqsProgram(spreadsheetId, accessToken, data.user, {
             id: editing?.id,
             divisionId: targetDiv,
             name,
@@ -172,6 +174,16 @@ export function ProgramsView({
             budget,
             progress,
             description,
+          });
+          onPatchData?.((prev) => {
+            const curr = prev.programs ?? [];
+            const exists = curr.some((item) => item.id === saved.id);
+            return {
+              ...prev,
+              programs: exists
+                ? curr.map((item) => (item.id === saved.id ? saved : item))
+                : [saved, ...curr],
+            };
           });
           await onRefresh();
           setShowForm(false);
@@ -201,6 +213,10 @@ export function ProgramsView({
       onConfirm: async () => {
         try {
           await deleteSqsProgram(spreadsheetId, accessToken, data.user, p.id);
+          onPatchData?.((prev) => ({
+            ...prev,
+            programs: (prev.programs ?? []).filter((item) => item.id !== p.id),
+          }));
           await onRefresh();
           setFeedback({
             type: 'success',
@@ -592,6 +608,7 @@ export function TasksView({
   accessToken,
   spreadsheetId,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: OpsCommonProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
@@ -688,7 +705,7 @@ export function TasksView({
       onConfirm: async () => {
         setSubmitting(true);
         try {
-          await saveSqsDivisionTask(spreadsheetId, accessToken, data.user, {
+          const saved = await saveSqsDivisionTask(spreadsheetId, accessToken, data.user, {
             id: editing?.id,
             divisionId: targetDiv,
             programId,
@@ -698,6 +715,16 @@ export function TasksView({
             priority,
             status,
             notes,
+          });
+          onPatchData?.((prev) => {
+            const curr = prev.tasks ?? [];
+            const exists = curr.some((item) => item.id === saved.id);
+            return {
+              ...prev,
+              tasks: exists
+                ? curr.map((item) => (item.id === saved.id ? saved : item))
+                : [saved, ...curr],
+            };
           });
           await onRefresh();
           setShowForm(false);
@@ -718,6 +745,13 @@ export function TasksView({
   }
 
   async function handleQuickStatusChange(t: DivisionTaskRecord, next: TaskStatus) {
+    const prevStatus = t.status;
+    onPatchData?.((prev) => ({
+      ...prev,
+      tasks: (prev.tasks ?? []).map((item) =>
+        item.id === t.id ? {...item, status: next} : item
+      ),
+    }));
     try {
       await saveSqsDivisionTask(spreadsheetId, accessToken, data.user, {
         ...t,
@@ -725,6 +759,12 @@ export function TasksView({
       });
       await onRefresh();
     } catch (err) {
+      onPatchData?.((prev) => ({
+        ...prev,
+        tasks: (prev.tasks ?? []).map((item) =>
+          item.id === t.id ? {...item, status: prevStatus} : item
+        ),
+      }));
       setFeedback({
         type: 'error',
         text: err instanceof Error ? err.message : 'Gagal mengubah status tugas.',
@@ -746,6 +786,10 @@ export function TasksView({
             data.user,
             t.id
           );
+          onPatchData?.((prev) => ({
+            ...prev,
+            tasks: (prev.tasks ?? []).filter((item) => item.id !== t.id),
+          }));
           await onRefresh();
           setFeedback({
             type: 'success',
@@ -1135,6 +1179,7 @@ export function BudgetsView({
   accessToken,
   spreadsheetId,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: OpsCommonProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
@@ -1191,11 +1236,30 @@ export function BudgetsView({
       onConfirm: async () => {
         setSubmitting(true);
         try {
-          await saveSqsDivisionBudget(spreadsheetId, accessToken, data.user, {
+          const saved = await saveSqsDivisionBudget(spreadsheetId, accessToken, data.user, {
             divisionId: bDivisionId,
             period: bPeriod,
             allocated: bAllocated,
             notes: bNotes,
+          });
+          onPatchData?.((prev) => {
+            const curr = prev.divisionBudgets ?? [];
+            const exists = curr.some(
+              (b) =>
+                b.id === saved.id ||
+                (b.divisionId === saved.divisionId && b.period === saved.period)
+            );
+            return {
+              ...prev,
+              divisionBudgets: exists
+                ? curr.map((b) =>
+                    b.id === saved.id ||
+                    (b.divisionId === saved.divisionId && b.period === saved.period)
+                      ? saved
+                      : b
+                  )
+                : [saved, ...curr],
+            };
           });
           await onRefresh();
           setShowBudgetForm(false);
@@ -1238,6 +1302,10 @@ export function BudgetsView({
               notes: rNotes,
             }
           );
+          onPatchData?.((prev) => ({
+            ...prev,
+            fundRequests: [res, ...(prev.fundRequests ?? [])],
+          }));
           await onRefresh();
           setShowReqForm(false);
           setRTitle('');
@@ -1275,6 +1343,12 @@ export function BudgetsView({
       onConfirm: async () => {
         setSubmitting(true);
         try {
+          const wasDisbursed = procReq.status === 'Dicairkan';
+          const isNowDisbursed = procStatus === 'Dicairkan' && !wasDisbursed;
+          const reqAmount = procReq.amount;
+          const reqDivId = procReq.divisionId;
+          const reqTitle = procReq.title;
+          const currentYear = todayYmd().slice(0, 4);
           await processSqsFundRequest(
             spreadsheetId,
             accessToken,
@@ -1284,6 +1358,53 @@ export function BudgetsView({
             procNotes,
             procProof
           );
+          onPatchData?.((prev) => ({
+            ...prev,
+            fundRequests: (prev.fundRequests ?? []).map((r) =>
+              r.id === reqId
+                ? {
+                    ...r,
+                    status: procStatus,
+                    processedBy: data.user.userId,
+                    notes: procNotes.trim() || r.notes,
+                    disbursementProof: procProof.trim() || r.disbursementProof,
+                  }
+                : r
+            ),
+            divisionBudgets: isNowDisbursed
+              ? (prev.divisionBudgets ?? []).map((b) =>
+                  b.divisionId === reqDivId && (!b.period || b.period === currentYear)
+                    ? {...b, spent: b.spent + reqAmount}
+                    : b
+                )
+              : prev.divisionBudgets,
+            transactions: isNowDisbursed
+              ? [
+                  {
+                    id: `TRX-REQ-${reqId}`,
+                    date: todayYmd(),
+                    type: 'Pengeluaran',
+                    category: 'Pencairan Dana Divisi',
+                    description: `${reqTitle} (${reqId})`,
+                    partner: reqDivId,
+                    amount: reqAmount,
+                    method: 'Kas Organisasi',
+                    reference: reqId,
+                    divisionId: reqDivId,
+                    proofUrl: procProof.trim() || undefined,
+                    recordedBy: data.user.userId,
+                  },
+                  ...prev.transactions,
+                ]
+              : prev.transactions,
+            stats: isNowDisbursed
+              ? {
+                  ...prev.stats,
+                  expense: prev.stats.expense + reqAmount,
+                  balance: prev.stats.balance - reqAmount,
+                }
+              : prev.stats,
+          }));
           await onRefresh();
           setProcReq(null);
           setFeedback({

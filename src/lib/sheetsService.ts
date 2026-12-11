@@ -619,18 +619,19 @@ export async function resetSqsUserPassword(
   const salt = generateSalt();
   const hash = await sha256Hex(salt + newPassword);
   const rowNum = idx + 2;
-  await updateSheetRange(
-    spreadsheetId,
-    `'Users'!B${rowNum}:C${rowNum}`,
-    [[hash, salt]],
-    accessToken
-  );
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'RESET_PASSWORD',
-    target: targetUserId,
-    detail: 'Password diatur ulang oleh Management',
-  });
+  await Promise.all([
+    updateSheetRange(
+      spreadsheetId,
+      `'Users'!B${rowNum}:C${rowNum}`,
+      [[hash, salt]],
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'RESET_PASSWORD',
+      target: targetUserId,
+      detail: 'Password diatur ulang oleh Management',
+    }),
+  ]);
 }
 
 export async function setSqsUserStatus(
@@ -660,18 +661,19 @@ export async function setSqsUserStatus(
   const idx = rows.findIndex((r) => String(r[0] ?? '') === targetUserId);
   if (idx < 0) throw new Error('Akun tidak ditemukan.');
 
-  await updateSheetRange(
-    spreadsheetId,
-    `'Users'!E${idx + 2}`,
-    [[status]],
-    accessToken
-  );
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'SET_USER_STATUS',
-    target: targetUserId,
-    detail: `Status diubah menjadi ${status}`,
-  });
+  await Promise.all([
+    updateSheetRange(
+      spreadsheetId,
+      `'Users'!E${idx + 2}`,
+      [[status]],
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'SET_USER_STATUS',
+      target: targetUserId,
+      detail: `Status diubah menjadi ${status}`,
+    }),
+  ]);
 }
 
 export async function fetchSqsAppData(
@@ -684,7 +686,40 @@ export async function fetchSqsAppData(
       spreadsheetId,
     });
   }
-  const tableNames = Object.keys(SQS_TABLES);
+  const role = user.role;
+  const neededTables = new Set<string>([
+    'Divisions',
+    'Pengurus',
+    'Program Kegiatan',
+    'Division Tasks',
+  ]);
+  if (role === 'Management' || role === 'Sekretaris' || role === 'Bendahara') {
+    neededTables.add('Database Mitra');
+    neededTables.add('Invoice Register');
+    neededTables.add('Invoice Lines');
+    neededTables.add('Document Archive');
+  }
+  if (role === 'Management' || role === 'Sekretaris') {
+    neededTables.add('Database Layanan');
+    neededTables.add('Quotation Register');
+    neededTables.add('Quotation Lines');
+    neededTables.add('Agenda Rapat');
+  }
+  if (role === 'Management' || role === 'Sekretaris' || role === 'Ketua Divisi') {
+    neededTables.add('Surat Menyurat');
+  }
+  if (role === 'Management' || role === 'Bendahara' || role === 'Ketua Divisi') {
+    neededTables.add('Transaksi Keuangan');
+    neededTables.add('Pengajuan Dana');
+    neededTables.add('Anggaran Divisi');
+  }
+  if (role === 'Management') {
+    neededTables.add('Audit Log');
+  }
+
+  const tableNames = Object.keys(SQS_TABLES).filter((name) =>
+    neededTables.has(name)
+  );
   const ranges = tableNames.map((name) => `'${name}'!A2:Z`);
 
   let results;
@@ -1692,60 +1727,59 @@ export async function saveSqsQuotation(
       : '';
   const total = Math.max(0, afterDiscount + taxAmount);
 
-  await appendSheetRows(
-    spreadsheetId,
-    'Quotation Register',
-    [
+  await Promise.all([
+    appendSheetRows(
+      spreadsheetId,
+      'Quotation Register',
       [
-        no,
-        String(partner[1] ?? ''),
-        String(partner[3] ?? ''),
-        String(partner[2] ?? ''),
-        String(partner[4] ?? ''),
-        payload.date,
-        payload.validUntil,
-        subtotal,
-        payload.discountType,
-        payload.discountValue,
-        totalDiscount,
-        total,
-        'Terbit',
-        payload.notes.trim(),
-        '',
-        '',
-        '',
-        taxLabel,
-        safeTaxRate,
-        taxAmount,
+        [
+          no,
+          String(partner[1] ?? ''),
+          String(partner[3] ?? ''),
+          String(partner[2] ?? ''),
+          String(partner[4] ?? ''),
+          payload.date,
+          payload.validUntil,
+          subtotal,
+          payload.discountType,
+          payload.discountValue,
+          totalDiscount,
+          total,
+          'Terbit',
+          payload.notes.trim(),
+          '',
+          '',
+          '',
+          taxLabel,
+          safeTaxRate,
+          taxAmount,
+        ],
       ],
-    ],
-    accessToken
-  );
-
-  await appendSheetRows(spreadsheetId, 'Quotation Lines', lineRows, accessToken);
-
-  await appendSheetRows(
-    spreadsheetId,
-    'Document Archive',
-    [
+      accessToken
+    ),
+    appendSheetRows(spreadsheetId, 'Quotation Lines', lineRows, accessToken),
+    appendSheetRows(
+      spreadsheetId,
+      'Document Archive',
       [
-        formatJakartaDateTime(),
-        'QUOTATION',
-        no,
-        String(partner[1] ?? ''),
-        'SHEETS-SNAPSHOT',
-        '',
-        actor.userId,
+        [
+          formatJakartaDateTime(),
+          'QUOTATION',
+          no,
+          String(partner[1] ?? ''),
+          'SHEETS-SNAPSHOT',
+          '',
+          actor.userId,
+        ],
       ],
-    ],
-    accessToken
-  );
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'CREATE_QUOTATION',
-    target: no,
-    detail: `${String(partner[1] ?? '')} · Rp ${total.toLocaleString('id-ID')}`,
-  });
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'CREATE_QUOTATION',
+      target: no,
+      detail: `${String(partner[1] ?? '')} · Rp ${total.toLocaleString('id-ID')}`,
+    }),
+  ]);
 
   return {no, subtotal, discount: totalDiscount, tax: taxAmount, total};
 }
@@ -1892,97 +1926,98 @@ export async function updateSqsQuotation(
   const existingRow = qtnRows[qtnIdx];
   const rowNum = qtnIdx + 2;
 
-  await updateSheetRange(
-    spreadsheetId,
-    `'Quotation Register'!A${rowNum}:T${rowNum}`,
-    [
-      [
-        newNo,
-        String(partner[1] ?? ''),
-        String(partner[3] ?? ''),
-        String(partner[2] ?? ''),
-        String(partner[4] ?? ''),
-        payload.date,
-        payload.validUntil,
-        subtotal,
-        payload.discountType,
-        payload.discountValue,
-        totalDiscount,
-        total,
-        String(existingRow[12] || 'Terbit'),
-        payload.notes.trim(),
-        String(existingRow[14] ?? ''),
-        String(existingRow[15] ?? ''),
-        String(existingRow[16] ?? ''),
-        taxLabel,
-        safeTaxRate,
-        taxAmount,
-      ],
-    ],
-    accessToken
-  );
-
   const oldLineIndices = qtnLineRows
     .map((r, i) => (String(r[0] ?? '').trim() === origTrim ? i : -1))
     .filter((i) => i >= 0);
-  if (oldLineIndices.length > 0) {
-    await deleteSheetDataRows(
-      spreadsheetId,
-      'Quotation Lines',
-      oldLineIndices,
-      accessToken
-    );
-  }
-  await appendSheetRows(spreadsheetId, 'Quotation Lines', lineRows, accessToken);
 
   const arcIdx = archiveRows.findIndex(
     (r) =>
       String(r[1] ?? '').trim().toUpperCase() === 'QUOTATION' &&
       String(r[2] ?? '').trim() === origTrim
   );
-  if (arcIdx >= 0) {
-    const arcRowNum = arcIdx + 2;
-    await updateSheetRange(
+
+  const parallelOps: Promise<unknown>[] = [
+    updateSheetRange(
       spreadsheetId,
-      `'Document Archive'!C${arcRowNum}:D${arcRowNum}`,
-      [[newNo, String(partner[1] ?? '')]],
-      accessToken
-    );
-  } else {
-    await appendSheetRows(
-      spreadsheetId,
-      'Document Archive',
+      `'Quotation Register'!A${rowNum}:T${rowNum}`,
       [
         [
-          formatJakartaDateTime(),
-          'QUOTATION',
           newNo,
           String(partner[1] ?? ''),
-          'SHEETS-SNAPSHOT',
-          '',
-          actor.userId,
+          String(partner[3] ?? ''),
+          String(partner[2] ?? ''),
+          String(partner[4] ?? ''),
+          payload.date,
+          payload.validUntil,
+          subtotal,
+          payload.discountType,
+          payload.discountValue,
+          totalDiscount,
+          total,
+          String(existingRow[12] || 'Terbit'),
+          payload.notes.trim(),
+          String(existingRow[14] ?? ''),
+          String(existingRow[15] ?? ''),
+          String(existingRow[16] ?? ''),
+          taxLabel,
+          safeTaxRate,
+          taxAmount,
         ],
       ],
       accessToken
-    );
-  }
-
-  if (newNo !== origTrim) {
-    const invUpdates = invRows
-      .map((r, i) => (String(r[1] ?? '').trim() === origTrim ? i : -1))
-      .filter((i) => i >= 0)
-      .map((idx) =>
-        updateSheetRange(
+    ),
+    (async () => {
+      if (oldLineIndices.length > 0) {
+        await deleteSheetDataRows(
           spreadsheetId,
-          `'Invoice Register'!B${idx + 2}`,
-          [[newNo]],
+          'Quotation Lines',
+          oldLineIndices,
+          accessToken
+        );
+      }
+      await appendSheetRows(spreadsheetId, 'Quotation Lines', lineRows, accessToken);
+    })(),
+    arcIdx >= 0
+      ? updateSheetRange(
+          spreadsheetId,
+          `'Document Archive'!C${arcIdx + 2}:D${arcIdx + 2}`,
+          [[newNo, String(partner[1] ?? '')]],
           accessToken
         )
-      );
-    if (invUpdates.length > 0) {
-      await Promise.all(invUpdates);
-    }
+      : appendSheetRows(
+          spreadsheetId,
+          'Document Archive',
+          [
+            [
+              formatJakartaDateTime(),
+              'QUOTATION',
+              newNo,
+              String(partner[1] ?? ''),
+              'SHEETS-SNAPSHOT',
+              '',
+              actor.userId,
+            ],
+          ],
+          accessToken
+        ),
+  ];
+
+  if (newNo !== origTrim) {
+    invRows.forEach((r, idx) => {
+      if (String(r[1] ?? '').trim() === origTrim) {
+        parallelOps.push(
+          updateSheetRange(
+            spreadsheetId,
+            `'Invoice Register'!B${idx + 2}`,
+            [[newNo]],
+            accessToken
+          )
+        );
+      }
+    });
   }
+
+  await Promise.all(parallelOps);
 
   return {no: newNo, subtotal, discount: totalDiscount, tax: taxAmount, total};
 }
@@ -2037,38 +2072,6 @@ export async function saveSqsInvoice(
   const taxRate = Number(q[18] ?? 0) || 0;
   const taxAmount = money(q[19]);
 
-  await appendSheetRows(
-    spreadsheetId,
-    'Invoice Register',
-    [
-      [
-        no,
-        String(q[0] ?? ''),
-        String(q[1] ?? ''),
-        String(q[2] ?? ''),
-        String(q[3] ?? ''),
-        payload.date,
-        payload.dueDate,
-        money(q[7]),
-        String(q[8] ?? 'nominal'),
-        Number(q[9] ?? 0) || 0,
-        money(q[10]),
-        total,
-        paymentStatus,
-        paid,
-        due,
-        'Terbit',
-        '',
-        '',
-        '',
-        taxLabel,
-        taxRate,
-        taxAmount,
-      ],
-    ],
-    accessToken
-  );
-
   const lines = qtnLineRows
     .filter((r) => String(r[0] ?? '') === payload.qtnNo)
     .map((r, i) => [
@@ -2083,26 +2086,61 @@ export async function saveSqsInvoice(
       i + 1,
     ]);
 
-  if (lines.length > 0) {
-    await appendSheetRows(spreadsheetId, 'Invoice Lines', lines, accessToken);
-  }
-
-  await appendSheetRows(
-    spreadsheetId,
-    'Document Archive',
-    [
+  const invWrites: Promise<unknown>[] = [
+    appendSheetRows(
+      spreadsheetId,
+      'Invoice Register',
       [
-        formatJakartaDateTime(),
-        'INVOICE',
-        no,
-        String(q[1] ?? ''),
-        'SHEETS-SNAPSHOT',
-        '',
-        actor.userId,
+        [
+          no,
+          String(q[0] ?? ''),
+          String(q[1] ?? ''),
+          String(q[2] ?? ''),
+          String(q[3] ?? ''),
+          payload.date,
+          payload.dueDate,
+          money(q[7]),
+          String(q[8] ?? 'nominal'),
+          Number(q[9] ?? 0) || 0,
+          money(q[10]),
+          total,
+          paymentStatus,
+          paid,
+          due,
+          'Terbit',
+          '',
+          '',
+          '',
+          taxLabel,
+          taxRate,
+          taxAmount,
+        ],
       ],
-    ],
-    accessToken
-  );
+      accessToken
+    ),
+    appendSheetRows(
+      spreadsheetId,
+      'Document Archive',
+      [
+        [
+          formatJakartaDateTime(),
+          'INVOICE',
+          no,
+          String(q[1] ?? ''),
+          'SHEETS-SNAPSHOT',
+          '',
+          actor.userId,
+        ],
+      ],
+      accessToken
+    ),
+  ];
+  if (lines.length > 0) {
+    invWrites.push(
+      appendSheetRows(spreadsheetId, 'Invoice Lines', lines, accessToken)
+    );
+  }
+  await Promise.all(invWrites);
 
   return {no, total, paid, due, status: paymentStatus};
 }
@@ -2162,13 +2200,14 @@ export async function updateSqsInvoicePayment(
     );
   }
 
-  await Promise.all(updates);
-
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'UPDATE_INVOICE_PAYMENT',
-    target: no,
-    detail: `Dibayar Rp ${newPaid.toLocaleString('id-ID')} · Status ${status}`,
-  });
+  await Promise.all([
+    ...updates,
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'UPDATE_INVOICE_PAYMENT',
+      target: no,
+      detail: `Dibayar Rp ${newPaid.toLocaleString('id-ID')} · Status ${status}`,
+    }),
+  ]);
 
   return {due, status};
 }
@@ -2205,32 +2244,34 @@ export async function recordSqsTransaction(
   }
   const id = `TRX-${formatJakartaTrxStamp()}`;
   const divisionId = String(payload.divisionId ?? '').trim();
-  await appendSheetRows(
-    spreadsheetId,
-    'Transaksi Keuangan',
-    [
+  await Promise.all([
+    appendSheetRows(
+      spreadsheetId,
+      'Transaksi Keuangan',
       [
-        id,
-        payload.date,
-        payload.type,
-        payload.category.trim() || 'Umum',
-        payload.description.trim(),
-        payload.partner.trim(),
-        amt,
-        payload.method.trim(),
-        payload.reference.trim(),
-        divisionId,
-        String(payload.proofUrl ?? '').trim(),
-        actor.userId,
+        [
+          id,
+          payload.date,
+          payload.type,
+          payload.category.trim() || 'Umum',
+          payload.description.trim(),
+          payload.partner.trim(),
+          amt,
+          payload.method.trim(),
+          payload.reference.trim(),
+          divisionId,
+          String(payload.proofUrl ?? '').trim(),
+          actor.userId,
+        ],
       ],
-    ],
-    accessToken
-  );
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'CREATE_TRANSACTION',
-    target: id,
-    detail: `${payload.type} Rp ${amt.toLocaleString('id-ID')} · ${payload.description.trim()}`,
-  });
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'CREATE_TRANSACTION',
+      target: id,
+      detail: `${payload.type} Rp ${amt.toLocaleString('id-ID')} · ${payload.description.trim()}`,
+    }),
+  ]);
   return {id};
 }
 
@@ -2266,32 +2307,34 @@ export async function submitSqsDivisionExpenseProof(
     throw new Error('Lengkapi keterangan, nominal, dan link/referensi bukti pengeluaran.');
   }
   const id = `BKT-${formatJakartaTrxStamp()}`;
-  await appendSheetRows(
-    spreadsheetId,
-    'Transaksi Keuangan',
-    [
+  await Promise.all([
+    appendSheetRows(
+      spreadsheetId,
+      'Transaksi Keuangan',
       [
-        id,
-        payload.date,
-        'Pengeluaran',
-        payload.category.trim() || 'Pengeluaran Divisi',
-        payload.description.trim(),
-        divisionId || 'RMC',
-        amt,
-        'Bukti Divisi',
-        String(payload.reference ?? '').trim(),
-        divisionId,
-        payload.proofUrl.trim(),
-        actor.userId,
+        [
+          id,
+          payload.date,
+          'Pengeluaran',
+          payload.category.trim() || 'Pengeluaran Divisi',
+          payload.description.trim(),
+          divisionId || 'RMC',
+          amt,
+          'Bukti Divisi',
+          String(payload.reference ?? '').trim(),
+          divisionId,
+          payload.proofUrl.trim(),
+          actor.userId,
+        ],
       ],
-    ],
-    accessToken
-  );
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'UPLOAD_EXPENSE_PROOF',
-    target: id,
-    detail: `${divisionId} · Rp ${amt.toLocaleString('id-ID')} · ${payload.description.trim()}`,
-  });
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'UPLOAD_EXPENSE_PROOF',
+      target: id,
+      detail: `${divisionId} · Rp ${amt.toLocaleString('id-ID')} · ${payload.description.trim()}`,
+    }),
+  ]);
   return {id};
 }
 
@@ -2338,36 +2381,38 @@ export async function updateSqsTransaction(
 
   const rowNum = idx + 2;
   const existingRow = rows[idx];
-  await updateSheetRange(
-    spreadsheetId,
-    `'Transaksi Keuangan'!A${rowNum}:L${rowNum}`,
-    [
+  await Promise.all([
+    updateSheetRange(
+      spreadsheetId,
+      `'Transaksi Keuangan'!A${rowNum}:L${rowNum}`,
       [
-        id,
-        payload.date,
-        payload.type,
-        payload.category.trim() || 'Umum',
-        payload.description.trim(),
-        payload.partner.trim(),
-        amt,
-        payload.method.trim(),
-        payload.reference.trim(),
-        payload.divisionId !== undefined
-          ? payload.divisionId.trim()
-          : String(existingRow[9] ?? ''),
-        payload.proofUrl !== undefined
-          ? payload.proofUrl.trim()
-          : String(existingRow[10] ?? ''),
-        String(existingRow[11] ?? '') || actor.userId,
+        [
+          id,
+          payload.date,
+          payload.type,
+          payload.category.trim() || 'Umum',
+          payload.description.trim(),
+          payload.partner.trim(),
+          amt,
+          payload.method.trim(),
+          payload.reference.trim(),
+          payload.divisionId !== undefined
+            ? payload.divisionId.trim()
+            : String(existingRow[9] ?? ''),
+          payload.proofUrl !== undefined
+            ? payload.proofUrl.trim()
+            : String(existingRow[10] ?? ''),
+          String(existingRow[11] ?? '') || actor.userId,
+        ],
       ],
-    ],
-    accessToken
-  );
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'UPDATE_TRANSACTION',
-    target: id,
-    detail: `${payload.type} Rp ${amt.toLocaleString('id-ID')}`,
-  });
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'UPDATE_TRANSACTION',
+      target: id,
+      detail: `${payload.type} Rp ${amt.toLocaleString('id-ID')}`,
+    }),
+  ]);
 }
 
 export async function deleteSqsTransaction(
@@ -2397,17 +2442,19 @@ export async function deleteSqsTransaction(
   if (indices.length === 0) {
     throw new Error(`Transaksi ${id} tidak ditemukan.`);
   }
-  await deleteSheetDataRows(
-    spreadsheetId,
-    'Transaksi Keuangan',
-    indices,
-    accessToken
-  );
-  await appendAuditLog(spreadsheetId, accessToken, actor, {
-    action: 'DELETE_TRANSACTION',
-    target: id,
-    detail: 'Transaksi dihapus',
-  });
+  await Promise.all([
+    deleteSheetDataRows(
+      spreadsheetId,
+      'Transaksi Keuangan',
+      indices,
+      accessToken
+    ),
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'DELETE_TRANSACTION',
+      target: id,
+      detail: 'Transaksi dihapus',
+    }),
+  ]);
 }
 
 export async function deleteSqsQuotation(

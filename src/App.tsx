@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {User as FirebaseUser} from 'firebase/auth';
 import {
   Archive,
@@ -746,72 +746,109 @@ export default function App() {
     };
   }, [accessToken, spreadsheetId, appsScriptStatus.connected, sessionUser]);
 
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const pendingRefreshRef = useRef(false);
+
+  const patchAppData = useCallback(
+    (updater: (prev: AppDataPayload) => AppDataPayload) => {
+      setAppData((prev) => (prev ? updater(prev) : prev));
+    },
+    []
+  );
+
   const refreshData = useCallback(async () => {
     if (!accessToken || !spreadsheetId || !sessionUser) return;
-    setDataError(null);
-    if (appsScriptUrl) {
-      void fetchAppsScriptStatus(appsScriptUrl).then((st) => {
-        if (st.connected) setAppsScriptStatus(st);
-      });
+    if (refreshInFlightRef.current) {
+      pendingRefreshRef.current = true;
+      return refreshInFlightRef.current;
     }
-    try {
-      const payload = await fetchSqsAppData(
-        spreadsheetId,
-        accessToken,
-        sessionUser
-      );
-      setOauthNeedsRefresh(false);
-      setAppData(payload);
-      setSessionUser((prev) => {
-        if (!prev) return prev;
-        const nextDivs = parseDivisionIds(
-          payload.user.memberDivisionIds
-        ).filter((d) => d !== (payload.user.divisionId || undefined));
-        const prevDivs = prev.memberDivisionIds ?? [];
-        const sameDivs =
-          prevDivs.length === nextDivs.length &&
-          prevDivs.every((d, idx) => d === nextDivs[idx]);
-        if (
-          prev.role === payload.user.role &&
-          (prev.divisionId || '') === (payload.user.divisionId || '') &&
-          (prev.name || '') === (payload.user.name || '') &&
-          sameDivs
-        ) {
-          return prev;
-        }
-        return {
-          ...prev,
-          name: payload.user.name || prev.name,
-          role: payload.user.role,
-          divisionId: payload.user.divisionId,
-          divisionName: payload.user.divisionName,
-          memberDivisionIds: nextDivs,
-        };
-      });
-    } catch (err) {
-      if (err instanceof GoogleAuthExpiredError) {
-        if (!isRemoteSessionToken(accessToken)) {
-          clearGoogleAccessToken();
-          setOauthNeedsRefresh(true);
-          setDataError(
-            'Akses Google OAuth perlu disegarkan agar bisa menyinkronkan data. Akun Anda tetap login — klik tombol "Segarkan Akses Google" di atas.'
+
+    const run = (async () => {
+      setDataError(null);
+      try {
+        const payload = await fetchSqsAppData(
+          spreadsheetId,
+          accessToken,
+          sessionUser
+        );
+        setOauthNeedsRefresh(false);
+        setAppData(payload);
+        if (payload.scriptVersion) {
+          setAppsScriptStatus((prev) =>
+            prev.connected && prev.scriptVersion === payload.scriptVersion
+              ? prev
+              : {
+                  ...prev,
+                  connected: true,
+                  scriptVersion: payload.scriptVersion,
+                }
           );
+        }
+        setSessionUser((prev) => {
+          if (!prev) return prev;
+          const nextDivs = parseDivisionIds(
+            payload.user.memberDivisionIds
+          ).filter((d) => d !== (payload.user.divisionId || undefined));
+          const prevDivs = prev.memberDivisionIds ?? [];
+          const sameDivs =
+            prevDivs.length === nextDivs.length &&
+            prevDivs.every((d, idx) => d === nextDivs[idx]);
+          if (
+            prev.role === payload.user.role &&
+            (prev.divisionId || '') === (payload.user.divisionId || '') &&
+            (prev.name || '') === (payload.user.name || '') &&
+            sameDivs
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            name: payload.user.name || prev.name,
+            role: payload.user.role,
+            divisionId: payload.user.divisionId,
+            divisionName: payload.user.divisionName,
+            memberDivisionIds: nextDivs,
+          };
+        });
+      } catch (err) {
+        if (err instanceof GoogleAuthExpiredError) {
+          if (!isRemoteSessionToken(accessToken)) {
+            clearGoogleAccessToken();
+            setOauthNeedsRefresh(true);
+            setDataError(
+              'Akses Google OAuth perlu disegarkan agar bisa menyinkronkan data. Akun Anda tetap login — klik tombol "Segarkan Akses Google" di atas.'
+            );
+          } else {
+            setDataError(
+              err instanceof Error
+                ? err.message
+                : 'Sesi backend perlu diperbarui. Pastikan Code.gs sudah menggunakan versi terbaru.'
+            );
+          }
         } else {
           setDataError(
             err instanceof Error
               ? err.message
-              : 'Sesi backend perlu diperbarui. Pastikan Code.gs sudah menggunakan versi terbaru.'
+              : 'Gagal membaca data dari Google Sheets.'
           );
         }
-      } else {
-        setDataError(
-          err instanceof Error
-            ? err.message
-            : 'Gagal membaca data dari Google Sheets.'
-        );
+      } finally {
+        refreshInFlightRef.current = null;
+        if (pendingRefreshRef.current) {
+          pendingRefreshRef.current = false;
+          void refreshData();
+        }
       }
-    }
-  }, [accessToken, spreadsheetId, sessionUser, appsScriptUrl]);
+    })();
+
+    refreshInFlightRef.current = run;
+    return run;
+  }, [accessToken, spreadsheetId, sessionUser]);
+
+  const scheduleBackgroundRefresh = useCallback(() => {
+    void refreshData();
+    return Promise.resolve();
+  }, [refreshData]);
 
   useEffect(() => {
     if (accessToken && spreadsheetId && sessionUser) {
@@ -1346,7 +1383,8 @@ export default function App() {
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
                       appsScriptOutdated={appsScriptOutdated}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onOpenArchiveDoc={setPreviewDoc}
                       onGoToDatabase={() => navigateToTab('database')}
                       onOpenUsers={
@@ -1366,7 +1404,8 @@ export default function App() {
                       spreadsheetId={spreadsheetId}
                       preselectedQtnNo={preselectedQtnNo}
                       onClearPreselectedQtn={() => setPreselectedQtnNo(null)}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onOpenArchiveDoc={setPreviewDoc}
                       onConfirm={handleConfirmRequest}
                     />
@@ -1377,7 +1416,8 @@ export default function App() {
                       data={appData}
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}
@@ -1387,7 +1427,8 @@ export default function App() {
                       data={appData}
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}
@@ -1397,7 +1438,8 @@ export default function App() {
                       data={appData}
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}
@@ -1407,7 +1449,8 @@ export default function App() {
                       data={appData}
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}
@@ -1417,7 +1460,8 @@ export default function App() {
                       data={appData}
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}
@@ -1433,7 +1477,8 @@ export default function App() {
                           ? () => setActiveTab('users')
                           : undefined
                       }
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}
@@ -1443,7 +1488,8 @@ export default function App() {
                       data={appData}
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}
@@ -1453,7 +1499,8 @@ export default function App() {
                       data={appData}
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}
@@ -1463,7 +1510,8 @@ export default function App() {
                       data={appData}
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}
@@ -1479,7 +1527,8 @@ export default function App() {
                           ? () => setActiveTab('users')
                           : undefined
                       }
-                      onRefresh={refreshData}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
                     />
                   )}

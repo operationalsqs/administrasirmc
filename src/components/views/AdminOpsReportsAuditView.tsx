@@ -45,6 +45,7 @@ interface OpsCommonProps {
   accessToken: string;
   spreadsheetId: string;
   onRefresh: () => Promise<void>;
+  onPatchData?: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
 
@@ -83,6 +84,7 @@ export function CorrespondenceView({
   accessToken,
   spreadsheetId,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: OpsCommonProps) {
   const canEdit = ROLE_PERMISSIONS.canManageLetters(data.user.role);
@@ -173,6 +175,21 @@ export function CorrespondenceView({
               divisionId,
             }
           );
+          onPatchData?.((prev) => {
+            const curr = prev.letters ?? [];
+            const matchNo = editingNo ?? saved.no;
+            const exists = curr.some(
+              (item) => item.no === matchNo || item.no === saved.no
+            );
+            return {
+              ...prev,
+              letters: exists
+                ? curr.map((item) =>
+                    item.no === matchNo || item.no === saved.no ? saved : item
+                  )
+                : [saved, ...curr],
+            };
+          });
           await onRefresh();
           setShowForm(false);
           setFeedback({
@@ -200,6 +217,10 @@ export function CorrespondenceView({
       onConfirm: async () => {
         try {
           await deleteSqsLetter(spreadsheetId, accessToken, data.user, l.no);
+          onPatchData?.((prev) => ({
+            ...prev,
+            letters: (prev.letters ?? []).filter((item) => item.no !== l.no),
+          }));
           await onRefresh();
           setFeedback({
             type: 'success',
@@ -562,6 +583,7 @@ export function AgendasView({
   appsScriptOutdated = false,
   onOpenUsers,
   onRefresh,
+  onPatchData,
   onConfirm,
 }: AgendasViewProps) {
   const canEdit = ROLE_PERMISSIONS.canManageAgendas(data.user.role);
@@ -718,7 +740,7 @@ export function AgendasView({
       onConfirm: async () => {
         setSubmitting(true);
         try {
-          await saveSqsAgenda(spreadsheetId, accessToken, data.user, {
+          const saved = await saveSqsAgenda(spreadsheetId, accessToken, data.user, {
             id: editing?.id,
             kind,
             title,
@@ -729,6 +751,16 @@ export function AgendasView({
             topic,
             status,
             minutes,
+          });
+          onPatchData?.((prev) => {
+            const curr = prev.agendas ?? [];
+            const exists = curr.some((item) => item.id === saved.id);
+            return {
+              ...prev,
+              agendas: exists
+                ? curr.map((item) => (item.id === saved.id ? saved : item))
+                : [saved, ...curr],
+            };
           });
           await onRefresh();
           setShowForm(false);
@@ -759,6 +791,10 @@ export function AgendasView({
       onConfirm: async () => {
         try {
           await deleteSqsAgenda(spreadsheetId, accessToken, data.user, a.id);
+          onPatchData?.((prev) => ({
+            ...prev,
+            agendas: (prev.agendas ?? []).filter((item) => item.id !== a.id),
+          }));
           await onRefresh();
           setFeedback({
             type: 'success',

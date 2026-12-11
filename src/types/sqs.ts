@@ -379,6 +379,7 @@ export interface DashboardStats {
 }
 
 export interface AppDataPayload {
+  scriptVersion?: string;
   user: SessionUser;
   mitra: Mitra[];
   services: ServiceItem[];

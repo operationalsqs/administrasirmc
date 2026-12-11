@@ -41,6 +41,7 @@ interface QuotationViewProps {
   spreadsheetId: string;
   appsScriptOutdated?: boolean;
   onRefresh: () => Promise<void>;
+  onPatchData?: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
   onOpenArchiveDoc: (entry: DocumentArchiveEntry) => void;
   onGoToDatabase: () => void;
   onOpenUsers?: () => void;
@@ -83,6 +84,7 @@ export function QuotationView({
   spreadsheetId,
   appsScriptOutdated = false,
   onRefresh,
+  onPatchData,
   onOpenArchiveDoc,
   onGoToDatabase,
   onOpenUsers,
@@ -429,12 +431,13 @@ export function QuotationView({
             notes,
             items: lines,
           };
-          const res = editingQtnNo
+          const prevEditingNo = editingQtnNo;
+          const res = prevEditingNo
             ? await updateSqsQuotation(
                 spreadsheetId,
                 accessToken,
                 data.user,
-                editingQtnNo,
+                prevEditingNo,
                 payload
               )
             : await saveSqsQuotation(
@@ -443,6 +446,105 @@ export function QuotationView({
                 data.user,
                 payload
               );
+
+          const resolvedTaxAmt = res.tax ?? totals.taxAmount;
+          const lineItems = lines.map((it, idx) => {
+            const qty = Math.max(0, Number(it.qty) || 0);
+            const price = Math.max(0, Number(it.price) || 0);
+            const gross = Math.round(qty * price);
+            const cut = calcDiscount(gross, it.discountType, it.discountValue);
+            return {
+              code: it.code || 'CUSTOM',
+              description: it.description,
+              qty,
+              price,
+              discountType: it.discountType,
+              discountValue: it.discountValue,
+              total: gross - cut,
+              order: idx + 1,
+            };
+          });
+          const companyName = partnerObj?.name || chosenPartnerId;
+          const nextSummary: QuotationSummary = {
+            no: res.no,
+            company: companyName,
+            pic: partnerObj?.pic || '',
+            address: partnerObj?.address || '',
+            email: partnerObj?.email || '',
+            date,
+            validUntil,
+            subtotal: res.subtotal,
+            discountType: docDiscountType,
+            discountValue: docDiscountValue,
+            discount: res.discount,
+            taxLabel: resolvedTaxLabel || undefined,
+            taxRate: safeTaxRate || undefined,
+            taxAmount: resolvedTaxAmt || undefined,
+            total: res.total,
+            status: 'Terbit',
+            notes,
+          };
+          const nextArchive: DocumentArchiveEntry = {
+            id: `QTN-${res.no}`,
+            date,
+            type: 'QUOTATION',
+            number: res.no,
+            company: companyName,
+            createdBy: data.user.userId,
+            versionLabel: 'SHEETS-SNAPSHOT',
+            snapshot: {
+              type: 'QUOTATION',
+              no: res.no,
+              company: companyName,
+              pic: partnerObj?.pic || '',
+              address: partnerObj?.address || '',
+              email: partnerObj?.email || '',
+              phone: partnerObj?.phone || '',
+              date,
+              validUntil,
+              subtotal: res.subtotal,
+              discount: res.discount,
+              taxLabel: resolvedTaxLabel || undefined,
+              taxRate: safeTaxRate || undefined,
+              taxAmount: resolvedTaxAmt || undefined,
+              total: res.total,
+              notes,
+              items: lineItems,
+            },
+          };
+          onPatchData?.((prev) => {
+            const matchNo = prevEditingNo ?? res.no;
+            const oldQtn = prev.quotations.find((q) => q.no === matchNo);
+            const qtnExists = Boolean(oldQtn);
+            const arcExists = prev.archive.some(
+              (a) => a.type === 'QUOTATION' && a.number === matchNo
+            );
+            return {
+              ...prev,
+              quotations: qtnExists
+                ? prev.quotations.map((q) => (q.no === matchNo ? nextSummary : q))
+                : [nextSummary, ...prev.quotations],
+              archive: arcExists
+                ? prev.archive.map((a) =>
+                    a.type === 'QUOTATION' && a.number === matchNo ? nextArchive : a
+                  )
+                : [nextArchive, ...prev.archive],
+              invoices:
+                prevEditingNo && res.no !== prevEditingNo
+                  ? prev.invoices.map((inv) =>
+                      inv.qtnNo === prevEditingNo ? {...inv, qtnNo: res.no} : inv
+                    )
+                  : prev.invoices,
+              stats: {
+                ...prev.stats,
+                quotationCount: prev.stats.quotationCount + (qtnExists ? 0 : 1),
+                quotationValue: Math.max(
+                  0,
+                  prev.stats.quotationValue - (oldQtn?.total ?? 0) + res.total
+                ),
+              },
+            };
+          });
           await onRefresh();
           setShowBuilder(false);
           setEditingQtnNo(null);
@@ -515,6 +617,27 @@ export function QuotationView({
             data.user,
             qtnNo
           );
+          onPatchData?.((prev) => {
+            const removed = prev.quotations.find((q) => q.no === qtnNo);
+            return {
+              ...prev,
+              quotations: prev.quotations.filter((q) => q.no !== qtnNo),
+              archive: prev.archive.filter(
+                (a) => !(a.type === 'QUOTATION' && a.number === qtnNo)
+              ),
+              stats: {
+                ...prev.stats,
+                quotationCount: Math.max(
+                  0,
+                  prev.stats.quotationCount - (removed ? 1 : 0)
+                ),
+                quotationValue: Math.max(
+                  0,
+                  prev.stats.quotationValue - (removed?.total ?? 0)
+                ),
+              },
+            };
+          });
           await onRefresh();
           setFeedback({
             type: 'success',

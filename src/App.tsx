@@ -1510,6 +1510,12 @@ export default function App() {
                       data={appData}
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
+                      appsScriptOutdated={appsScriptOutdated}
+                      onOpenUsers={
+                        sessionUser.role === 'Management'
+                          ? () => setActiveTab('users')
+                          : undefined
+                      }
                       onPatchData={patchAppData}
                       onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}

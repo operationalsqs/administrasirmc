@@ -309,12 +309,16 @@ export interface DivisionBudgetRecord {
   notes: string;
 }
 
+export type LetterCategory = 'Internal' | 'Eksternal';
 export type LetterKind = 'Surat Keluar' | 'Surat Masuk' | 'MoU / Kerja Sama' | 'SK / Surat Tugas';
 export type LetterStatus = 'Draft' | 'Terkirim' | 'Disetujui' | 'Arsip';
 
 export interface LetterRecord {
   no: string;
   kind: LetterKind;
+  category?: LetterCategory;
+  templateId?: string;
+  documentPayload?: string;
   subject: string;
   recipient: string;
   date: string;

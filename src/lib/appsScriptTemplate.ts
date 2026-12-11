@@ -43,7 +43,7 @@ var TABLES = {
   'Program Kegiatan': ['ID Program', 'Division ID', 'Nama Program', 'Penanggung Jawab', 'Tanggal Mulai', 'Tanggal Selesai', 'Status', 'Anggaran', 'Capaian (%)', 'Deskripsi'],
   'Pengajuan Dana': ['ID Pengajuan', 'Division ID', 'ID Program', 'Judul Pengajuan', 'Nominal', 'Tanggal Ajuan', 'Diajukan Oleh', 'Status', 'Diproses Oleh', 'Waktu Proses', 'Catatan', 'Bukti Pencairan'],
   'Anggaran Divisi': ['ID Anggaran', 'Division ID', 'Periode', 'Pagu Anggaran', 'Terpakai', 'Catatan'],
-  'Surat Menyurat': ['No Surat', 'Jenis', 'Perihal', 'Tujuan / Mitra', 'Tanggal', 'File / Link', 'Status', 'Dibuat Oleh', 'Division ID'],
+  'Surat Menyurat': ['No Surat', 'Jenis', 'Perihal', 'Tujuan / Mitra', 'Tanggal', 'File / Link', 'Status', 'Dibuat Oleh', 'Division ID', 'Kategori', 'Template ID', 'Data Surat'],
   'Agenda Rapat': ['ID Agenda', 'Judul Rapat', 'Tanggal', 'Waktu / Tempat', 'Peserta / Divisi', 'Status', 'Notulen / Hasil', 'Dibuat Oleh', 'Jenis', 'Pemateri / PIC', 'Tema / Deskripsi'],
   'Division Tasks': ['ID Task', 'Division ID', 'ID Program', 'Judul Tugas', 'Assignee', 'Deadline', 'Prioritas', 'Status', 'Catatan'],
   'Audit Log': ['Waktu', 'User ID', 'Role', 'Division ID', 'Aksi', 'Target', 'Detail']
@@ -58,7 +58,7 @@ var RMC_DIVISIONS = [
   { id: 'DIV-06', code: 'SNH', name: 'Social & Humanity', description: 'Aksi sosial, program kemanusiaan, penggalangan donasi, dan dakwah kemasyarakatan.' }
 ];
 
-var RMC_SCRIPT_VERSION = '2026-12-11-v9';
+var RMC_SCRIPT_VERSION = '2026-12-11-v10';
 var ROLES = ['Management', 'Ketua Divisi', 'Sekretaris', 'Bendahara'];
 var MITRA_WRITE_ROLES = ['Management', 'Sekretaris'];
 var SERVICE_WRITE_ROLES = ['Management', 'Sekretaris'];
@@ -1008,10 +1008,19 @@ function buildAppData_(ss, user) {
   });
 
   var allLetters = letterRows.map(function(r) {
+    var lNo = cellStr_(r[0]).trim();
+    var lKind = cellStr_(r[1] || 'Surat Keluar');
+    var rawCat = cellStr_(r[9]).trim();
+    var tplId = cellStr_(r[10]).trim() || undefined;
+    var docPayload = cellStr_(r[11]).trim() || undefined;
+    var cat = (rawCat === 'Internal' || rawCat === 'Eksternal')
+      ? rawCat
+      : (tplId ? (/^INT-/i.test(tplId) ? 'Internal' : 'Eksternal') : ((lKind === 'SK / Surat Tugas' || /\\/INT\\b|RMC-INT/i.test(lNo)) ? 'Internal' : 'Eksternal'));
     return {
-      no: cellStr_(r[0]).trim(), kind: cellStr_(r[1] || 'Surat Keluar'), subject: cellStr_(r[2]).trim(),
-      recipient: cellStr_(r[3]).trim(), date: cellStr_(r[4]), fileUrl: cellStr_(r[5]).trim(),
-      status: cellStr_(r[6] || 'Draft'), createdBy: cellStr_(r[7]).trim(), divisionId: cellStr_(r[8]).trim()
+      no: lNo, kind: lKind, category: cat, templateId: tplId, documentPayload: docPayload,
+      subject: cellStr_(r[2]).trim(), recipient: cellStr_(r[3]).trim(), date: cellStr_(r[4]),
+      fileUrl: cellStr_(r[5]).trim(), status: cellStr_(r[6] || 'Draft'),
+      createdBy: cellStr_(r[7]).trim(), divisionId: cellStr_(r[8]).trim()
     };
   }).reverse();
 
@@ -1878,12 +1887,24 @@ function saveLetter_(ss, actor, payload) {
     var num = match ? Number(match[1]) : 0;
     return isFinite(num) && num > m ? num : m;
   }, rows.length);
-  var no = String(payload.no || '').trim() || origNo || ('SRT/RMC/' + ('000' + (maxNum + 1)).slice(-3) + '/' + year);
-  var vals = [no, String(payload.kind || 'Surat Keluar'), subject, recipient, date, String(payload.fileUrl || '').trim(), String(payload.status || 'Draft'), actor.userId, String(payload.divisionId || '').trim()];
-  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 9).setValues([vals]);
+  var kind = String(payload.kind || 'Surat Keluar');
+  var templateId = String(payload.templateId || '').trim();
+  var category = (payload.category === 'Internal' || payload.category === 'Eksternal')
+    ? payload.category
+    : (templateId && /^INT-/i.test(templateId) ? 'Internal' : (kind === 'SK / Surat Tugas' ? 'Internal' : 'Eksternal'));
+  var noPrefix = category === 'Internal' ? 'SRT/RMC-INT' : 'SRT/RMC-EKS';
+  var no = String(payload.no || '').trim() || origNo || (noPrefix + '/' + ('000' + (maxNum + 1)).slice(-3) + '/' + year);
+  var documentPayload = String(payload.documentPayload || '').trim();
+  var vals = [no, kind, subject, recipient, date, String(payload.fileUrl || '').trim(), String(payload.status || 'Draft'), actor.userId, String(payload.divisionId || '').trim(), category, templateId, documentPayload];
+  if (idx >= 0) sheet.getRange(idx + 2, 1, 1, 12).setValues([vals]);
   else sheet.appendRow(vals);
-  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_LETTER' : 'CREATE_LETTER', no, subject);
-  return { ok: true, no: no, kind: vals[1], subject: subject, recipient: recipient, date: date, fileUrl: vals[5], status: vals[6], createdBy: actor.userId, divisionId: vals[8] };
+  appendAudit_(ss, actor, idx >= 0 ? 'UPDATE_LETTER' : 'CREATE_LETTER', no, category + ' · ' + subject);
+  return {
+    ok: true, no: no, kind: vals[1], category: category,
+    templateId: templateId || undefined, documentPayload: documentPayload || undefined,
+    subject: subject, recipient: recipient, date: date, fileUrl: vals[5], status: vals[6],
+    createdBy: actor.userId, divisionId: vals[8]
+  };
 }
 
 function deleteLetter_(ss, actor, no) {

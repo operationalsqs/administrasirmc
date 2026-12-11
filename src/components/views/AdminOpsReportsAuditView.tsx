@@ -1,23 +1,38 @@
 import {useMemo, useState, type FormEvent} from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   CalendarClock,
   Check,
   Copy,
   Download,
   ExternalLink,
+  Eye,
   FileSignature,
+  FileText,
   Pencil,
   Plus,
   Printer,
   RefreshCw,
   Search,
   ShieldCheck,
+  Stamp,
   Trash2,
   X,
 } from 'lucide-react';
 import {RMC_APPS_SCRIPT_CODE} from '../../lib/appsScriptTemplate.ts';
 import {formatDateIndo, formatRupiah, todayYmd} from '../../lib/format.ts';
+import {
+  createInitialTemplateFields,
+  getLetterTemplateById,
+  getTemplatesByCategory,
+  LETTER_TEMPLATES,
+  parseLetterDraftPayload,
+  renderOfficialLetter,
+  resolveLetterCategory,
+  serializeLetterDraftPayload,
+  type RenderedOfficialLetter,
+} from '../../lib/letterTemplates.ts';
 import {getDivisionNameById, ROLE_PERMISSIONS} from '../../lib/rbac.ts';
 import {isAppsScriptSessionToken} from '../../lib/rmcApiClient.ts';
 import {
@@ -28,17 +43,20 @@ import {
   saveSqsLetter,
 } from '../../lib/rmcOperationsService.ts';
 import {
+  RMC_COMPANY,
   RMC_DIVISIONS,
   type AgendaKind,
   type AgendaRecord,
   type AgendaStatus,
   type AppDataPayload,
   type AuditLogRecord,
+  type LetterCategory,
   type LetterKind,
   type LetterRecord,
   type LetterStatus,
 } from '../../types/sqs.ts';
 import type {ConfirmRequest} from '../ConfirmDialog.tsx';
+import {LetterPreviewModal, OfficialLetterPaper} from '../LetterPreviewModal.tsx';
 
 interface OpsCommonProps {
   data: AppDataPayload;
@@ -47,6 +65,11 @@ interface OpsCommonProps {
   onRefresh: () => Promise<void>;
   onPatchData?: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
   onConfirm: (req: ConfirmRequest) => void;
+}
+
+interface CorrespondenceViewProps extends OpsCommonProps {
+  appsScriptOutdated?: boolean;
+  onOpenUsers?: () => void;
 }
 
 interface AgendasViewProps extends OpsCommonProps {
@@ -77,62 +100,175 @@ function downloadCsv(filename: string, headers: string[], rows: Array<Array<stri
 }
 
 // =========================================================================
-// 1. SURAT MENYURAT & MOU (Management + Sekretaris)
+// 1. SURAT MENYURAT & TEMPLATE RESMI (Management + Sekretaris)
 // =========================================================================
 export function CorrespondenceView({
   data,
   accessToken,
   spreadsheetId,
+  appsScriptOutdated = false,
+  onOpenUsers,
   onRefresh,
   onPatchData,
   onConfirm,
-}: OpsCommonProps) {
+}: CorrespondenceViewProps) {
   const canEdit = ROLE_PERMISSIONS.canManageLetters(data.user.role);
 
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'Semua' | LetterCategory>('Semua');
   const [kindFilter, setKindFilter] = useState<'Semua' | LetterKind>('Semua');
+
   const [showForm, setShowForm] = useState(false);
+  const [composerMode, setComposerMode] = useState<'template' | 'manual'>('template');
   const [editingNo, setEditingNo] = useState<string | null>(null);
 
   const [no, setNo] = useState('');
+  const [category, setCategory] = useState<LetterCategory>('Internal');
+  const [templateId, setTemplateId] = useState<string>('INT-01');
+  const [templateFields, setTemplateFields] = useState<Record<string, string>>(() =>
+    createInitialTemplateFields(LETTER_TEMPLATES[0], todayYmd())
+  );
+  const [headerAddress, setHeaderAddress] = useState<string>(RMC_COMPANY.ADDRESS);
+  const [headerContact, setHeaderContact] = useState<string>(
+    `${RMC_COMPANY.EMAIL} | ${RMC_COMPANY.PHONE}`
+  );
+  const [includeStamp, setIncludeStamp] = useState(true);
+  const [showKopConfig, setShowKopConfig] = useState(false);
+
   const [kind, setKind] = useState<LetterKind>('Surat Keluar');
   const [subject, setSubject] = useState('');
   const [recipient, setRecipient] = useState('');
+  const [customSubjectOverride, setCustomSubjectOverride] = useState(false);
+  const [customRecipientOverride, setCustomRecipientOverride] = useState(false);
   const [date, setDate] = useState(todayYmd());
   const [fileUrl, setFileUrl] = useState('');
   const [status, setStatus] = useState<LetterStatus>('Draft');
   const [divisionId, setDivisionId] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [copiedCodeGs, setCopiedCodeGs] = useState(false);
+  const [previewLetter, setPreviewLetter] = useState<RenderedOfficialLetter | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
 
   const letters = data.letters ?? [];
+
+  const counts = useMemo(() => {
+    let internal = 0;
+    let eksternal = 0;
+    for (const l of letters) {
+      if (resolveLetterCategory(l) === 'Internal') internal++;
+      else eksternal++;
+    }
+    return {all: letters.length, internal, eksternal};
+  }, [letters]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return letters.filter((l) => {
+      const cat = resolveLetterCategory(l);
+      if (categoryFilter !== 'Semua' && cat !== categoryFilter) return false;
       if (kindFilter !== 'Semua' && l.kind !== kindFilter) return false;
       if (!q) return true;
+      const tpl = getLetterTemplateById(l.templateId);
       return (
         l.no.toLowerCase().includes(q) ||
         l.subject.toLowerCase().includes(q) ||
-        l.recipient.toLowerCase().includes(q)
+        l.recipient.toLowerCase().includes(q) ||
+        (tpl?.name.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [letters, search, kindFilter]);
+  }, [letters, search, categoryFilter, kindFilter]);
 
-  function openNew() {
+  const templatesInSelectedCategory = useMemo(
+    () => getTemplatesByCategory(category),
+    [category]
+  );
+
+  const activeTemplate = useMemo(
+    () => getLetterTemplateById(templateId) ?? templatesInSelectedCategory[0],
+    [templateId, templatesInSelectedCategory]
+  );
+
+  const liveRendered = useMemo(
+    () =>
+      renderOfficialLetter({
+        templateId: activeTemplate.id,
+        no,
+        date,
+        fields: templateFields,
+        headerAddress,
+        headerContact,
+        includeStamp,
+      }),
+    [activeTemplate.id, no, date, templateFields, headerAddress, headerContact, includeStamp]
+  );
+
+  const effectiveSubject =
+    composerMode === 'template'
+      ? (customSubjectOverride ? subject : liveRendered.computedSubject)
+      : subject;
+
+  const effectiveRecipient =
+    composerMode === 'template'
+      ? (customRecipientOverride ? recipient : liveRendered.computedRecipient)
+      : recipient;
+
+  function applyTemplateSelection(nextTplId: string, baseDate = date) {
+    const tpl = getLetterTemplateById(nextTplId);
+    if (!tpl) return;
+    setCategory(tpl.category);
+    setTemplateId(tpl.id);
+    setKind(tpl.defaultKind);
+    setTemplateFields(createInitialTemplateFields(tpl, baseDate));
+    setCustomSubjectOverride(false);
+    setCustomRecipientOverride(false);
+  }
+
+  function handleCategorySwitch(nextCat: LetterCategory) {
+    setCategory(nextCat);
+    if (composerMode === 'template') {
+      const list = getTemplatesByCategory(nextCat);
+      if (list[0] && activeTemplate.category !== nextCat) {
+        applyTemplateSelection(list[0].id);
+      }
+    }
+  }
+
+  function openNew(mode: 'template' | 'manual', presetCategory?: LetterCategory) {
+    const today = todayYmd();
+    const nextCat = presetCategory ?? (categoryFilter === 'Semua' ? 'Internal' : categoryFilter);
+    const defaultTpl = getTemplatesByCategory(nextCat)[0] ?? LETTER_TEMPLATES[0];
     setFeedback(null);
     setEditingNo(null);
     setNo('');
-    setKind('Surat Keluar');
-    setSubject('');
-    setRecipient('');
-    setDate(todayYmd());
+    setDate(today);
     setFileUrl('');
     setStatus('Draft');
     setDivisionId('');
+    setHeaderAddress(RMC_COMPANY.ADDRESS);
+    setHeaderContact(`${RMC_COMPANY.EMAIL} | ${RMC_COMPANY.PHONE}`);
+    setIncludeStamp(true);
+    setShowKopConfig(false);
+    setComposerMode(mode);
+    setCategory(nextCat);
+
+    if (mode === 'template') {
+      setTemplateId(defaultTpl.id);
+      setKind(defaultTpl.defaultKind);
+      setTemplateFields(createInitialTemplateFields(defaultTpl, today));
+      setSubject('');
+      setRecipient('');
+      setCustomSubjectOverride(false);
+      setCustomRecipientOverride(false);
+    } else {
+      setKind(nextCat === 'Internal' ? 'Surat Keluar' : 'Surat Masuk');
+      setSubject('');
+      setRecipient('');
+      setCustomSubjectOverride(true);
+      setCustomRecipientOverride(true);
+    }
     setShowForm(true);
   }
 
@@ -141,20 +277,95 @@ export function CorrespondenceView({
     setEditingNo(l.no);
     setNo(l.no);
     setKind(l.kind);
+    const resolvedCat = resolveLetterCategory(l);
+    setCategory(resolvedCat);
     setSubject(l.subject);
     setRecipient(l.recipient);
     setDate(l.date || todayYmd());
     setFileUrl(l.fileUrl);
     setStatus(l.status);
     setDivisionId(l.divisionId);
+
+    const draft = parseLetterDraftPayload(l.documentPayload);
+    const tpl = getLetterTemplateById(draft?.templateId || l.templateId);
+    if (tpl) {
+      setComposerMode('template');
+      setTemplateId(tpl.id);
+      setTemplateFields({
+        ...createInitialTemplateFields(tpl, l.date || todayYmd()),
+        ...(draft?.fields ?? {}),
+      });
+      setHeaderAddress(draft?.headerAddress || RMC_COMPANY.ADDRESS);
+      setHeaderContact(
+        draft?.headerContact || `${RMC_COMPANY.EMAIL} | ${RMC_COMPANY.PHONE}`
+      );
+      setIncludeStamp(draft?.includeStamp ?? true);
+      setCustomSubjectOverride(true);
+      setCustomRecipientOverride(true);
+    } else {
+      setComposerMode('manual');
+      setCustomSubjectOverride(true);
+      setCustomRecipientOverride(true);
+    }
     setShowForm(true);
+  }
+
+  function openSavedLetterPreview(l: LetterRecord) {
+    const draft = parseLetterDraftPayload(l.documentPayload);
+    const tplId = draft?.templateId || l.templateId;
+    if (!tplId) return;
+    const tpl = getLetterTemplateById(tplId);
+    if (!tpl) return;
+    const rendered = renderOfficialLetter({
+      templateId: tpl.id,
+      no: l.no,
+      date: l.date,
+      fields: {
+        ...createInitialTemplateFields(tpl, l.date),
+        ...(draft?.fields ?? {}),
+      },
+      headerAddress: draft?.headerAddress,
+      headerContact: draft?.headerContact,
+      includeStamp: draft?.includeStamp ?? true,
+    });
+    setPreviewLetter(rendered);
   }
 
   function handleSave(e: FormEvent) {
     e.preventDefault();
+    const finalSubject = effectiveSubject.trim();
+    const finalRecipient = effectiveRecipient.trim();
+    if (!finalSubject || !finalRecipient) {
+      setFeedback({
+        type: 'error',
+        text: 'Perihal dan tujuan/penerima surat wajib terisi sebelum menyimpan.',
+      });
+      return;
+    }
+
+    const docPayload =
+      composerMode === 'template'
+        ? serializeLetterDraftPayload({
+            version: 1,
+            templateId: activeTemplate.id,
+            fields: templateFields,
+            headerAddress: headerAddress.trim() || undefined,
+            headerContact: headerContact.trim() || undefined,
+            includeStamp,
+          })
+        : undefined;
+
+    const missingCount =
+      composerMode === 'template' ? liveRendered.missingFields.length : 0;
+
     onConfirm({
-      title: editingNo ? `Perbarui Surat ${editingNo}` : 'Simpan Surat / MoU',
-      description: `${kind} "${subject.trim()}" untuk ${recipient.trim()} akan disimpan ke Google Sheets. Lanjutkan?`,
+      title: editingNo
+        ? `Perbarui Surat ${editingNo}`
+        : `Simpan Surat ${category}`,
+      description:
+        missingCount > 0
+          ? `Terdapat ${missingCount} bagian manual [ ... ] pada template ${activeTemplate.name} yang masih kosong. Tetap simpan "${finalSubject}" ke Google Sheets?`
+          : `Surat ${category} (${kind}) "${finalSubject}" untuk ${finalRecipient} akan disimpan ke Google Sheets. Lanjutkan?`,
       confirmLabel: 'Simpan Dokumen',
       onConfirm: async () => {
         setSubmitting(true);
@@ -167,8 +378,11 @@ export function CorrespondenceView({
               originalNo: editingNo ?? undefined,
               no,
               kind,
-              subject,
-              recipient,
+              category,
+              templateId: composerMode === 'template' ? activeTemplate.id : undefined,
+              documentPayload: docPayload,
+              subject: finalSubject,
+              recipient: finalRecipient,
               date,
               fileUrl,
               status,
@@ -194,7 +408,7 @@ export function CorrespondenceView({
           setShowForm(false);
           setFeedback({
             type: 'success',
-            text: `Dokumen ${saved.no} (${saved.kind}) berhasil disimpan.`,
+            text: `Surat ${saved.category ?? category} ${saved.no} (${saved.kind}) berhasil disimpan.`,
           });
         } catch (err) {
           setFeedback({
@@ -238,6 +452,65 @@ export function CorrespondenceView({
 
   return (
     <div className="space-y-6">
+      {previewLetter && (
+        <LetterPreviewModal
+          rendered={previewLetter}
+          onClose={() => setPreviewLetter(null)}
+        />
+      )}
+
+      {isAppsScriptSessionToken(accessToken) && appsScriptOutdated && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-950/35 px-4 py-3 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold text-amber-200">
+                Pembaruan Apps Script v10 disarankan:
+              </span>{' '}
+              Agar kategori Internal/Eksternal dan isi template surat ikut
+              tersimpan penuh di Google Sheets, perbarui kode Google Apps Script
+              ke versi terbaru.
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(RMC_APPS_SCRIPT_CODE);
+                  setCopiedCodeGs(true);
+                  setTimeout(() => setCopiedCodeGs(false), 3000);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+            >
+              {copiedCodeGs ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Kode Disalin
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Salin Kode Apps Script
+                </>
+              )}
+            </button>
+            {onOpenUsers && (
+              <button
+                type="button"
+                onClick={onOpenUsers}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+              >
+                Panduan Deploy
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {feedback && (
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
@@ -253,225 +526,716 @@ export function CorrespondenceView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-bold text-white font-display">
-            Surat Menyurat &amp; Dokumen MoU ({letters.length})
+            Surat Menyurat &amp; Template Resmi RMC ({counts.all})
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Administrasi surat masuk, surat keluar, SK, serta dokumen kerja sama
-            (MoU) organisasi.
+          <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
+            {counts.internal} Surat Internal · {counts.eksternal} Surat Eksternal
+            · Terintegrasi 16 template resmi dengan TTD Ketua &amp; Sekretaris.
           </p>
         </div>
 
         {canEdit && (
-          <button
-            type="button"
-            onClick={() => (showForm ? setShowForm(false) : openNew())}
-            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
-          >
+          <div className="flex flex-wrap items-center gap-2">
             {showForm ? (
-              <>
-                <X className="h-4 w-4" />
-                Tutup Form
-              </>
-            ) : (
-              <>
-                <Plus className="h-4 w-4" />
-                Buat / Catat Surat &amp; MoU
-              </>
-            )}
-          </button>
-        )}
-      </div>
-
-      {showForm && canEdit && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
-          <h3 className="text-base font-bold text-white font-display mb-4">
-            {editingNo
-              ? `Edit Dokumen · ${editingNo}`
-              : 'Catat Surat / Dokumen Kerja Sama'}
-          </h3>
-          <form
-            onSubmit={handleSave}
-            className="grid grid-cols-1 md:grid-cols-12 gap-4"
-          >
-            <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Nomor Surat (Kosong = Otomatis)
-              </label>
-              <input
-                type="text"
-                value={no}
-                onChange={(e) => setNo(e.target.value)}
-                placeholder="SRT/RMC/001/2026"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 focus:border-[#009846] focus:outline-none"
-              />
-            </div>
-
-            <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Jenis Dokumen
-              </label>
-              <select
-                value={kind}
-                onChange={(e) => setKind(e.target.value as LetterKind)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
-              >
-                <option value="Surat Keluar">Surat Keluar</option>
-                <option value="Surat Masuk">Surat Masuk</option>
-                <option value="MoU / Kerja Sama">MoU / Kerja Sama</option>
-                <option value="SK / Surat Tugas">SK / Surat Tugas</option>
-              </select>
-            </div>
-
-            <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Tanggal Dokumen
-              </label>
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
-              />
-            </div>
-
-            <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Status
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as LetterStatus)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
-              >
-                <option value="Draft">Draft</option>
-                <option value="Terkirim">Terkirim</option>
-                <option value="Disetujui">Disetujui</option>
-                <option value="Arsip">Arsip</option>
-              </select>
-            </div>
-
-            <div className="md:col-span-6">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Perihal / Judul Surat *
-              </label>
-              <input
-                type="text"
-                required
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder="Contoh: MoU Sponsorship Event Ramadhan 2026"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
-              />
-            </div>
-
-            <div className="md:col-span-6">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Tujuan / Pengirim / Mitra Kerja Sama *
-              </label>
-              <input
-                type="text"
-                required
-                value={recipient}
-                onChange={(e) => setRecipient(e.target.value)}
-                placeholder="Instansi / Komunitas / Penerima"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
-              />
-            </div>
-
-            <div className="md:col-span-6">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Tautan File / Arsip PDF (Google Drive / URL)
-              </label>
-              <input
-                type="text"
-                value={fileUrl}
-                onChange={(e) => setFileUrl(e.target.value)}
-                placeholder="https://drive.google.com/..."
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
-              />
-            </div>
-
-            <div className="md:col-span-6">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Tautkan ke Divisi (Opsional, agar tampil di Arsip Divisi)
-              </label>
-              <select
-                value={divisionId}
-                onChange={(e) => setDivisionId(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
-              >
-                <option value="">— Administrasi Umum Organisasi —</option>
-                {RMC_DIVISIONS.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.id} · {d.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="md:col-span-12 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+              >
+                <X className="h-4 w-4" />
+                Tutup Form
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openNew('manual')}
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#14201a] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-[#009846] cursor-pointer whitespace-nowrap"
+                >
+                  <FileText className="h-4 w-4 text-slate-300" />
+                  Catat Surat Manual / Masuk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNew('template')}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="h-4 w-4" />
+                  Buat Surat dari Template
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Category Filter Tabs + Search + Kind Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-xl">
+          {(
+            [
+              {id: 'Semua', label: `Semua (${counts.all})`},
+              {id: 'Internal', label: `Surat Internal (${counts.internal})`},
+              {id: 'Eksternal', label: `Surat Eksternal (${counts.eksternal})`},
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setCategoryFilter(tab.id)}
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                categoryFilter === tab.id
+                  ? 'bg-[#00823b] text-white font-semibold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nomor, perihal, mitra, template..."
+              className="pl-10 pr-4 py-2 rounded-xl border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
+            />
+          </div>
+
+          <select
+            aria-label="Filter Jenis Surat"
+            value={kindFilter}
+            onChange={(e) => setKindFilter(e.target.value as 'Semua' | LetterKind)}
+            className="rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+          >
+            <option value="Semua">Semua Jenis</option>
+            <option value="Surat Keluar">Surat Keluar</option>
+            <option value="Surat Masuk">Surat Masuk</option>
+            <option value="MoU / Kerja Sama">MoU / Kerja Sama</option>
+            <option value="SK / Surat Tugas">SK / Surat Tugas</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Form & Official Template Builder */}
+      {showForm && canEdit && (
+        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+            <div>
+              <h3 className="text-base font-bold text-white font-display">
+                {editingNo
+                  ? `Edit Surat · ${editingNo}`
+                  : composerMode === 'template'
+                    ? 'Buat Surat Resmi dari Template RMC'
+                    : 'Catat Surat Masuk / Dokumen Manual'}
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {composerMode === 'template'
+                  ? 'Pilih kategori & template, lalu isi seluruh bagian manual [ ... ]. Nama dan TTD Ketua & Sekretaris terpasang otomatis.'
+                  : 'Catat surat masuk atau lampirkan tautan arsip dokumen eksternal.'}
+              </p>
+            </div>
+
+            <div className="inline-flex items-center gap-1 p-1 bg-[#0d1511] border border-white/10 rounded-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setComposerMode('template');
+                  setCustomSubjectOverride(false);
+                  setCustomRecipientOverride(false);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
+                  composerMode === 'template'
+                    ? 'bg-[#00823b] text-white font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Template Resmi (16)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setComposerMode('manual');
+                  setCustomSubjectOverride(true);
+                  setCustomRecipientOverride(true);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
+                  composerMode === 'manual'
+                    ? 'bg-[#00823b] text-white font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Catat Manual / Surat Masuk
+              </button>
+            </div>
+          </div>
+
+          {/* Category + Template Selector */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-medium text-slate-300 mb-1.5">
+                  Kategori Surat *
+                </div>
+                <div className="inline-flex items-center gap-1 p-1 bg-[#0d1511] border border-white/10 rounded-xl">
+                  {(['Internal', 'Eksternal'] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => handleCategorySwitch(cat)}
+                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                        category === cat
+                          ? 'bg-[#00823b] text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {cat === 'Internal'
+                        ? 'Surat Internal (01–08)'
+                        : 'Surat Eksternal (09–16)'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {composerMode === 'template' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIncludeStamp((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                      includeStamp
+                        ? 'border-emerald-500/45 bg-emerald-950/50 text-emerald-300'
+                        : 'border-white/15 bg-[#0d1511] text-slate-400'
+                    }`}
+                  >
+                    <Stamp className="h-3.5 w-3.5" />
+                    Stempel RMC: {includeStamp ? 'Aktif' : 'Nonaktif'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowKopConfig((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0d1511] px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    {showKopConfig ? 'Tutup Kop Surat' : 'Ubah Alamat / Kontak Kop'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewLetter(liveRendered)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Pratinjau &amp; Cetak PDF
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {composerMode === 'template' && (
+              <div>
+                <div className="text-xs font-medium text-slate-300 mb-2">
+                  Pilih Template Surat {category} ({templatesInSelectedCategory.length} Template)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                  {templatesInSelectedCategory.map((tpl) => {
+                    const active = tpl.id === activeTemplate.id;
+                    const signerLabel =
+                      tpl.signerMode === 'both'
+                        ? 'TTD Ketua & Sekretaris'
+                        : tpl.signerMode === 'sekretaris'
+                          ? 'TTD Sekretaris'
+                          : 'TTD Ketua';
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyTemplateSelection(tpl.id)}
+                        className={`text-left rounded-xl border p-3 transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#009846] bg-[#00823b]/15'
+                            : 'border-white/10 bg-[#0d1511] hover:border-white/25'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-300">
+                          <span>
+                            {tpl.category.toUpperCase()} {tpl.numberLabel}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-sans">
+                            {signerLabel}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-xs font-bold text-white leading-snug">
+                          {tpl.name}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-400 line-clamp-2">
+                          {tpl.description}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {composerMode === 'template' && showKopConfig && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl border border-white/10 bg-[#0d1511] p-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Alamat Sekretariat (Kop Surat)
+                  </label>
+                  <input
+                    type="text"
+                    value={headerAddress}
+                    onChange={(e) => setHeaderAddress(e.target.value)}
+                    placeholder="Masukkan alamat sekretariat resmi RMC"
+                    className="w-full rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Email / No. Kontak Resmi (Kop Surat)
+                  </label>
+                  <input
+                    type="text"
+                    value={headerContact}
+                    onChange={(e) => setHeaderContact(e.target.value)}
+                    placeholder="email@domain.com | +62..."
+                    className="w-full rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={handleSave} className="space-y-5">
+            {composerMode === 'template' ? (
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                {/* Left Column: Manual Fields & Metadata */}
+                <div className="xl:col-span-6 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-6">
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Nomor Surat (Kosong = Otomatis)
+                      </label>
+                      <input
+                        type="text"
+                        value={no}
+                        onChange={(e) => setNo(e.target.value)}
+                        placeholder={
+                          category === 'Internal'
+                            ? 'SRT/RMC-INT/001/2026'
+                            : 'SRT/RMC-EKS/001/2026'
+                        }
+                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 focus:border-[#009846] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Tanggal Surat *
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={date}
+                        onChange={(e) => {
+                          const nextDate = e.target.value;
+                          const prevFormatted = formatDateIndo(date);
+                          setDate(nextDate);
+                          if (
+                            activeTemplate.hasIssuanceLine &&
+                            (!templateFields.tanggalPenetapan ||
+                              templateFields.tanggalPenetapan === prevFormatted)
+                          ) {
+                            setTemplateFields((prev) => ({
+                              ...prev,
+                              tanggalPenetapan: formatDateIndo(nextDate),
+                            }));
+                          }
+                        }}
+                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Status
+                      </label>
+                      <select
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value as LetterStatus)}
+                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                      >
+                        <option value="Draft">Draft</option>
+                        <option value="Terkirim">Terkirim</option>
+                        <option value="Disetujui">Disetujui</option>
+                        <option value="Arsip">Arsip</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Manual Template Fields */}
+                  <div className="rounded-xl border border-white/10 bg-[#0d1511] p-4 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+                      <div>
+                        <div className="text-xs font-bold text-white">
+                          Pengisian Manual · {activeTemplate.name}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          Isi bagian yang bertanda [ ... ] pada surat di bawah ini.
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[11px] font-medium tabular-nums ${
+                          liveRendered.missingFields.length === 0
+                            ? 'text-emerald-300'
+                            : 'text-amber-300'
+                        }`}
+                      >
+                        {liveRendered.missingFields.length === 0
+                          ? 'Semua kolom wajib terisi'
+                          : `${liveRendered.missingFields.length} kolom wajib belum diisi`}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {activeTemplate.fields.map((field) => {
+                        const value = templateFields[field.key] ?? '';
+                        const isFull = !field.halfWidth || field.multiline;
+                        return (
+                          <div
+                            key={field.key}
+                            className={isFull ? 'sm:col-span-2' : 'sm:col-span-1'}
+                          >
+                            <label className="block text-xs font-medium text-slate-300 mb-1">
+                              {field.label}
+                              {field.required && (
+                                <span className="text-amber-300 ml-1">*</span>
+                              )}
+                            </label>
+                            {field.multiline ? (
+                              <textarea
+                                rows={2}
+                                value={value}
+                                onChange={(e) =>
+                                  setTemplateFields((prev) => ({
+                                    ...prev,
+                                    [field.key]: e.target.value,
+                                  }))
+                                }
+                                placeholder={field.placeholder}
+                                className="w-full rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                              />
+                            ) : (
+                              <input
+                                type="text"
+                                value={value}
+                                onChange={(e) =>
+                                  setTemplateFields((prev) => ({
+                                    ...prev,
+                                    [field.key]: e.target.value,
+                                  }))
+                                }
+                                placeholder={field.placeholder}
+                                className="w-full rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Registry Metadata for Sheets */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-6">
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Perihal di Register Surat *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={effectiveSubject}
+                        onChange={(e) => {
+                          setCustomSubjectOverride(true);
+                          setSubject(e.target.value);
+                        }}
+                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-6">
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Tujuan / Mitra di Register *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={effectiveRecipient}
+                        onChange={(e) => {
+                          setCustomRecipientOverride(true);
+                          setRecipient(e.target.value);
+                        }}
+                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Jenis Register
+                      </label>
+                      <select
+                        value={kind}
+                        onChange={(e) => setKind(e.target.value as LetterKind)}
+                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                      >
+                        <option value="Surat Keluar">Surat Keluar</option>
+                        <option value="Surat Masuk">Surat Masuk</option>
+                        <option value="MoU / Kerja Sama">MoU / Kerja Sama</option>
+                        <option value="SK / Surat Tugas">SK / Surat Tugas</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Divisi Terkait (Opsional)
+                      </label>
+                      <select
+                        value={divisionId}
+                        onChange={(e) => setDivisionId(e.target.value)}
+                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                      >
+                        <option value="">— Umum Organisasi —</option>
+                        {RMC_DIVISIONS.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.id} · {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Link File Drive (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={fileUrl}
+                        onChange={(e) => setFileUrl(e.target.value)}
+                        placeholder="https://drive.google.com/..."
+                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Live Paper Preview with Signatures */}
+                <div className="xl:col-span-6 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-slate-200">
+                      Pratinjau Langsung ({activeTemplate.code})
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewLetter(liveRendered)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      Perbesar &amp; Cetak PDF
+                    </button>
+                  </div>
+                  <div className="rounded-xl border border-white/15 bg-white overflow-hidden shadow-lg max-h-[760px] overflow-y-auto">
+                    <OfficialLetterPaper
+                      rendered={liveRendered}
+                      includeStamp={includeStamp}
+                      highlightPlaceholders
+                      showTemplateMeta
+                      compact
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Manual Mode (Surat Masuk / Non-Template Record) */
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div className="md:col-span-3">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Nomor Surat (Kosong = Otomatis)
+                  </label>
+                  <input
+                    type="text"
+                    value={no}
+                    onChange={(e) => setNo(e.target.value)}
+                    placeholder={
+                      category === 'Internal'
+                        ? 'SRT/RMC-INT/001/2026'
+                        : 'SRT/RMC-EKS/001/2026'
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 focus:border-[#009846] focus:outline-none"
+                  />
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Jenis Dokumen
+                  </label>
+                  <select
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value as LetterKind)}
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  >
+                    <option value="Surat Keluar">Surat Keluar</option>
+                    <option value="Surat Masuk">Surat Masuk</option>
+                    <option value="MoU / Kerja Sama">MoU / Kerja Sama</option>
+                    <option value="SK / Surat Tugas">SK / Surat Tugas</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Tanggal Dokumen *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  />
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Status
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as LetterStatus)}
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  >
+                    <option value="Draft">Draft</option>
+                    <option value="Terkirim">Terkirim</option>
+                    <option value="Disetujui">Disetujui</option>
+                    <option value="Arsip">Arsip</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-6">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Perihal / Judul Surat *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    placeholder="Contoh: Undangan Kolaborasi Komunitas Muslim"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  />
+                </div>
+
+                <div className="md:col-span-6">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Tujuan / Pengirim / Mitra Kerja Sama *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={recipient}
+                    onChange={(e) => setRecipient(e.target.value)}
+                    placeholder="Instansi / Komunitas / Penerima"
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  />
+                </div>
+
+                <div className="md:col-span-6">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Tautan File / Arsip PDF (Google Drive / URL)
+                  </label>
+                  <input
+                    type="text"
+                    value={fileUrl}
+                    onChange={(e) => setFileUrl(e.target.value)}
+                    placeholder="https://drive.google.com/..."
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  />
+                </div>
+
+                <div className="md:col-span-6">
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Tautkan ke Divisi (Opsional, agar tampil di Arsip Divisi)
+                  </label>
+                  <select
+                    value={divisionId}
+                    onChange={(e) => setDivisionId(e.target.value)}
+                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  >
+                    <option value="">— Administrasi Umum Organisasi —</option>
+                    {RMC_DIVISIONS.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.id} · {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
               >
                 Batal
               </button>
+              {composerMode === 'template' && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewLetter(liveRendered)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Pratinjau &amp; Cetak PDF
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-lg bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
               >
-                {submitting ? 'Menyimpan...' : 'Simpan Dokumen'}
+                {submitting ? 'Menyimpan...' : 'Simpan Surat'}
               </button>
             </div>
           </form>
         </section>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nomor surat, perihal, mitra..."
-            className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
-          {(
-            [
-              'Semua',
-              'Surat Keluar',
-              'Surat Masuk',
-              'MoU / Kerja Sama',
-              'SK / Surat Tugas',
-            ] as const
-          ).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setKindFilter(k)}
-              className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer ${
-                kindFilter === k
-                  ? 'bg-[#00823b] text-white font-semibold'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {k}
-            </button>
-          ))}
-        </div>
-      </div>
-
+      {/* Registered Letters Table */}
       <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">
-            <FileSignature className="h-6 w-6 text-emerald-300 mx-auto mb-2" />
-            Belum ada catatan surat atau dokumen kerja sama.
+          <div className="p-10 text-center text-sm text-slate-400 space-y-3">
+            <FileSignature className="h-6 w-6 text-emerald-300 mx-auto" />
+            <div>
+              {categoryFilter === 'Semua'
+                ? 'Belum ada catatan surat atau dokumen kerja sama.'
+                : `Belum ada surat dalam kategori ${categoryFilter}.`}
+            </div>
+            {canEdit && !showForm && (
+              <button
+                type="button"
+                onClick={() =>
+                  openNew(
+                    'template',
+                    categoryFilter === 'Semua' ? 'Internal' : categoryFilter
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Buat Surat{' '}
+                {categoryFilter === 'Semua' ? 'dari Template' : categoryFilter}
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -479,82 +1243,103 @@ export function CorrespondenceView({
               <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
                 <tr>
                   <th className="px-4 py-3 font-medium">No. Dokumen</th>
-                  <th className="px-4 py-3 font-medium">Jenis</th>
+                  <th className="px-4 py-3 font-medium">Kategori</th>
+                  <th className="px-4 py-3 font-medium">Jenis &amp; Template</th>
                   <th className="px-4 py-3 font-medium">Perihal</th>
                   <th className="px-4 py-3 font-medium">Mitra / Tujuan</th>
                   <th className="px-4 py-3 font-medium">Tanggal</th>
                   <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">File</th>
-                  {canEdit && (
-                    <th className="px-4 py-3 font-medium text-right">Aksi</th>
-                  )}
+                  <th className="px-4 py-3 font-medium text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.08]">
-                {filtered.map((l) => (
-                  <tr key={l.no} className="hover:bg-white/[0.03]">
-                    <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
-                      {l.no}
-                    </td>
-                    <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
-                      {l.kind}
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-white">
-                      {l.subject}
-                      {l.divisionId && (
-                        <span className="ml-2 text-[11px] font-mono text-emerald-300">
-                          [{l.divisionId}]
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-200">{l.recipient}</td>
-                    <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
-                      {formatDateIndo(l.date)}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-emerald-300">
-                      {l.status}
-                    </td>
-                    <td className="px-4 py-3">
-                      {l.fileUrl && isHttpUrl(l.fileUrl) ? (
-                        <a
-                          href={l.fileUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-amber-300 hover:underline"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          Buka
-                        </a>
-                      ) : (
-                        <span className="text-slate-500">
-                          {l.fileUrl || '-'}
-                        </span>
-                      )}
-                    </td>
-                    {canEdit && (
+                {filtered.map((l) => {
+                  const cat = resolveLetterCategory(l);
+                  const draft = parseLetterDraftPayload(l.documentPayload);
+                  const tpl = getLetterTemplateById(draft?.templateId || l.templateId);
+                  return (
+                    <tr key={l.no} className="hover:bg-white/[0.03]">
+                      <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
+                        {l.no}
+                      </td>
+                      <td
+                        className={`px-4 py-3 font-semibold whitespace-nowrap ${
+                          cat === 'Internal' ? 'text-emerald-300' : 'text-amber-300'
+                        }`}
+                      >
+                        {cat}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        <div>{l.kind}</div>
+                        {tpl && (
+                          <div className="text-[11px] text-slate-400">
+                            Template {tpl.numberLabel} · {tpl.name}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-white">
+                        {l.subject}
+                        {l.divisionId && (
+                          <span className="ml-2 text-[11px] font-mono text-emerald-300">
+                            {l.divisionId}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-200">{l.recipient}</td>
+                      <td className="px-4 py-3 text-slate-400 whitespace-nowrap tabular-nums">
+                        {formatDateIndo(l.date)}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-emerald-300 whitespace-nowrap">
+                        {l.status}
+                      </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(l)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(l)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            Hapus
-                          </button>
+                          {tpl && (
+                            <button
+                              type="button"
+                              onClick={() => openSavedLetterPreview(l)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                            >
+                              <Printer className="h-3 w-3" />
+                              Cetak / PDF
+                            </button>
+                          )}
+                          {l.fileUrl && isHttpUrl(l.fileUrl) && (
+                            <a
+                              href={l.fileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              Link
+                            </a>
+                          )}
+                          {canEdit && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEdit(l)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(l)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Hapus
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
-                    )}
-                  </tr>
-                ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

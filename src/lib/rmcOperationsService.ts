@@ -898,13 +898,24 @@ export async function saveSqsLetter(
     ? rows.findIndex((r) => String(r[0] ?? '').trim() === origNo)
     : -1;
 
+  const kind: LetterKind = payload.kind || 'Surat Keluar';
+  const templateId = String(payload.templateId ?? '').trim() || undefined;
+  const category =
+    payload.category === 'Internal' || payload.category === 'Eksternal'
+      ? payload.category
+      : templateId && /^INT-/i.test(templateId)
+        ? 'Internal'
+        : kind === 'SK / Surat Tugas'
+          ? 'Internal'
+          : 'Eksternal';
+  const noPrefix = category === 'Internal' ? 'SRT/RMC-INT' : 'SRT/RMC-EKS';
   const no =
     payload.no.trim() ||
     origNo ||
-    `SRT/RMC/${String(maxNum + 1).padStart(3, '0')}/${year}`;
-  const kind: LetterKind = payload.kind || 'Surat Keluar';
+    `${noPrefix}/${String(maxNum + 1).padStart(3, '0')}/${year}`;
   const status: LetterStatus = payload.status || 'Draft';
   const date = payload.date || todayYmd();
+  const documentPayload = String(payload.documentPayload ?? '').trim() || undefined;
 
   const rowValues = [
     no,
@@ -916,6 +927,9 @@ export async function saveSqsLetter(
     status,
     actor.userId,
     payload.divisionId.trim(),
+    category,
+    templateId ?? '',
+    documentPayload ?? '',
   ];
 
   if (
@@ -931,7 +945,7 @@ export async function saveSqsLetter(
     idx >= 0
       ? updateSheetRange(
           spreadsheetId,
-          `'Surat Menyurat'!A${idx + 2}:I${idx + 2}`,
+          `'Surat Menyurat'!A${idx + 2}:L${idx + 2}`,
           [rowValues],
           accessToken
         )
@@ -944,13 +958,16 @@ export async function saveSqsLetter(
     appendAuditLog(spreadsheetId, accessToken, actor, {
       action: idx >= 0 ? 'UPDATE_LETTER' : 'CREATE_LETTER',
       target: no,
-      detail: `${kind} · ${subject} (${status})`,
+      detail: `${category} · ${kind} · ${subject} (${status})`,
     }),
   ]);
 
   return {
     no,
     kind,
+    category,
+    templateId,
+    documentPayload,
     subject,
     recipient,
     date,

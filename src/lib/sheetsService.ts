@@ -1138,17 +1138,36 @@ export async function fetchSqsAppData(
     notes: String(r[5] ?? '').trim(),
   }));
 
-  const allLetters: LetterRecord[] = letterRows.map((r) => ({
-    no: String(r[0] ?? '').trim(),
-    kind: (String(r[1] ?? 'Surat Keluar').trim() || 'Surat Keluar') as LetterKind,
-    subject: String(r[2] ?? '').trim(),
-    recipient: String(r[3] ?? '').trim(),
-    date: normalizeDateStr(r[4]),
-    fileUrl: String(r[5] ?? '').trim(),
-    status: (String(r[6] ?? 'Draft').trim() || 'Draft') as LetterStatus,
-    createdBy: String(r[7] ?? '').trim(),
-    divisionId: String(r[8] ?? '').trim(),
-  }));
+  const allLetters: LetterRecord[] = letterRows.map((r) => {
+    const no = String(r[0] ?? '').trim();
+    const kind = (String(r[1] ?? 'Surat Keluar').trim() || 'Surat Keluar') as LetterKind;
+    const rawCat = String(r[9] ?? '').trim();
+    const templateId = String(r[10] ?? '').trim() || undefined;
+    const category: 'Internal' | 'Eksternal' =
+      rawCat === 'Internal' || rawCat === 'Eksternal'
+        ? rawCat
+        : templateId
+          ? /^INT-/i.test(templateId)
+            ? 'Internal'
+            : 'Eksternal'
+          : kind === 'SK / Surat Tugas' || /\/INT\b|RMC-INT/i.test(no)
+            ? 'Internal'
+            : 'Eksternal';
+    return {
+      no,
+      kind,
+      category,
+      templateId,
+      documentPayload: String(r[11] ?? '').trim() || undefined,
+      subject: String(r[2] ?? '').trim(),
+      recipient: String(r[3] ?? '').trim(),
+      date: normalizeDateStr(r[4]),
+      fileUrl: String(r[5] ?? '').trim(),
+      status: (String(r[6] ?? 'Draft').trim() || 'Draft') as LetterStatus,
+      createdBy: String(r[7] ?? '').trim(),
+      divisionId: String(r[8] ?? '').trim(),
+    };
+  });
 
   const allAgendas: AgendaRecord[] = agendaRows.map((r) => {
     const id = String(r[0] ?? '').trim();

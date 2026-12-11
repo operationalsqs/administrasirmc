@@ -4,6 +4,8 @@ export const RMC_LOGO_URL = '/assets/aistudio/Logo_Baru_RMC_dbc3102d.png';
 export const RMC_EMBLEM_URL = '/assets/aistudio/IMG_0822_f4efd15c.PNG';
 export const RMC_SIGNATURE_URL =
   '/assets/aistudio/Tanda_tangan_Alfi-PNG_23702339.png';
+export const RMC_SECRETARY_SIGNATURE_URL =
+  '/assets/aistudio/ttd_intan_9327aa62.png';
 
 export function RmcLogo({
   className = 'h-10 w-auto',
@@ -59,10 +61,36 @@ export function DirectorSignature({
   return (
     <img
       src={RMC_SIGNATURE_URL}
-      alt="Tanda Tangan Muhammad Alfi Maulana - Administrasi RMC"
+      alt="Tanda Tangan Muhammad Alfi Maulana - Ketua RMC"
       referrerPolicy="no-referrer"
       onError={() => setImgFailed(true)}
-      className={`object-contain select-none ${className}`}
+      className={`object-contain select-none mix-blend-multiply ${className}`}
+    />
+  );
+}
+
+export function SecretarySignature({
+  className = 'h-20 w-auto max-w-[210px]',
+}: {
+  className?: string;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (imgFailed) {
+    return (
+      <span className="inline-flex h-16 items-center text-xs font-semibold italic text-[#064e2b]">
+        TTD Intan Akmala Beauty
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={RMC_SECRETARY_SIGNATURE_URL}
+      alt="Tanda Tangan Intan Akmala Beauty - Sekretaris RMC"
+      referrerPolicy="no-referrer"
+      onError={() => setImgFailed(true)}
+      className={`object-contain select-none mix-blend-multiply ${className}`}
     />
   );
 }

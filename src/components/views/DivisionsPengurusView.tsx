@@ -2,6 +2,7 @@ import {useMemo, useState, type FormEvent} from 'react';
 import {
   Building2,
   Check,
+  ChevronDown,
   Copy,
   Pencil,
   Plus,
@@ -369,6 +370,7 @@ export function PengurusView({
 
   const [search, setSearch] = useState('');
   const [divFilter, setDivFilter] = useState<string>('Semua');
+  const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<PengurusRecord | null>(null);
 
@@ -1013,34 +1015,100 @@ export function PengurusView({
                     isManagementOrSekretaris ||
                     (isKetuaDivisi && p.divisionId === lockedDivId);
                   const rowPlacements = getPengurusPlacements(p);
+                  const activePlacement =
+                    (divFilter !== 'Semua'
+                      ? rowPlacements.find((pl) => pl.divisionId === divFilter)
+                      : undefined) ?? rowPlacements[0];
+                  const isDropdownOpen = expandedRowId === p.id;
+                  const extraCount = Math.max(0, rowPlacements.length - 1);
+                  const getDivShortLabel = (divId: string) =>
+                    divId === 'UMUM'
+                      ? 'Pengurus Inti / Umum'
+                      : getDivisionNameById(divId);
+
                   return (
                     <tr key={p.id} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-semibold text-white">
+                      <td className="px-4 py-3 font-semibold text-white whitespace-nowrap">
                         {p.name}
                       </td>
                       <td className="px-4 py-3 text-slate-300">
-                        <div className="flex flex-col gap-1.5">
-                          {rowPlacements.map((pl) => (
-                            <div
-                              key={pl.divisionId}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#0d1511] px-2.5 py-1.5 text-xs"
+                        {rowPlacements.length <= 1 && activePlacement ? (
+                          <div className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#0d1511] px-2.5 py-1.5 text-xs">
+                            <span className="font-mono text-[11px] font-semibold text-emerald-300">
+                              {activePlacement.divisionId}
+                            </span>
+                            <span className="text-slate-300">
+                              {getDivShortLabel(activePlacement.divisionId)}
+                            </span>
+                            <span className="text-slate-500">·</span>
+                            <span className="font-semibold text-white">
+                              {activePlacement.position}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="w-full max-w-md">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedRowId(isDropdownOpen ? null : p.id)
+                              }
+                              aria-expanded={isDropdownOpen}
+                              className={`w-full flex items-center justify-between gap-2.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                isDropdownOpen
+                                  ? 'border-[#009846] bg-[#064e2b]/35 text-white'
+                                  : 'border-white/15 bg-[#0d1511] text-slate-200 hover:border-[#009846]/70'
+                              }`}
                             >
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono text-[11px] font-semibold text-emerald-300">
-                                  {pl.divisionId}
+                              <div className="flex items-center gap-1.5 min-w-0 truncate">
+                                <span className="font-mono text-[11px] font-semibold text-emerald-300 shrink-0">
+                                  {activePlacement?.divisionId}
                                 </span>
-                                <span className="text-slate-300">
-                                  {pl.divisionId === 'UMUM'
-                                    ? 'Pengurus Inti / Umum'
-                                    : getDivisionNameById(pl.divisionId)}
+                                <span className="text-slate-300 truncate">
+                                  {activePlacement
+                                    ? getDivShortLabel(activePlacement.divisionId)
+                                    : '-'}
+                                </span>
+                                <span className="text-slate-500 shrink-0">·</span>
+                                <span className="font-semibold text-white shrink-0">
+                                  {activePlacement?.position}
                                 </span>
                               </div>
-                              <span className="font-semibold text-white">
-                                {pl.position}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="rounded-md border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                  +{extraCount} divisi
+                                </span>
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                                    isDropdownOpen ? 'rotate-180 text-emerald-300' : ''
+                                  }`}
+                                />
+                              </div>
+                            </button>
+
+                            {isDropdownOpen && (
+                              <div className="mt-1.5 rounded-xl border border-emerald-500/30 bg-[#0b130f] p-1.5 space-y-1 shadow-lg">
+                                {rowPlacements.map((pl) => (
+                                  <div
+                                    key={pl.divisionId}
+                                    className="flex items-center justify-between gap-3 rounded-lg bg-[#111c16] px-2.5 py-1.5 text-xs"
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="font-mono text-[11px] font-semibold text-emerald-300 shrink-0">
+                                        {pl.divisionId}
+                                      </span>
+                                      <span className="text-slate-300 truncate">
+                                        {getDivShortLabel(pl.divisionId)}
+                                      </span>
+                                    </div>
+                                    <span className="font-semibold text-white shrink-0">
+                                      {pl.position}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-slate-300">
                         {p.contact || '-'}

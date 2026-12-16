@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ClipboardList,
   ExternalLink,
+  FileText,
   FolderKanban,
   Pencil,
   Plus,
@@ -1172,8 +1173,12 @@ export function TasksView({
 }
 
 // =========================================================================
-// 3. ANGGARAN DIVISI & PENGAJUAN DANA (Management, Bendahara, Ketua Divisi)
+// 3. ANGGARAN DIVISI & PENGAJUAN DANA (Management, Sekretaris, Bendahara, Ketua Divisi)
 // =========================================================================
+interface BudgetsViewProps extends OpsCommonProps {
+  onOpenFundRequestLetter?: (req: FundRequestRecord) => void;
+}
+
 export function BudgetsView({
   data,
   accessToken,
@@ -1181,8 +1186,10 @@ export function BudgetsView({
   onRefresh,
   onPatchData,
   onConfirm,
-}: OpsCommonProps) {
+  onOpenFundRequestLetter,
+}: BudgetsViewProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
+  const isSekretaris = data.user.role === 'Sekretaris';
   const canEditPagu = ROLE_PERMISSIONS.canEditDivisionBudget(data.user.role);
   const canSubmitRequest = ROLE_PERMISSIONS.canSubmitFundRequest(data.user.role);
   const canApproveRequest = ROLE_PERMISSIONS.canApproveFundRequest(
@@ -1211,6 +1218,9 @@ export function BudgetsView({
   const [procProof, setProcProof] = useState('');
 
   const [reqFilter, setReqFilter] = useState<'Semua' | FundRequestStatus>('Semua');
+  const [reqDivFilter, setReqDivFilter] = useState('Semua');
+  const [lastSubmittedReq, setLastSubmittedReq] =
+    useState<FundRequestRecord | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -1222,10 +1232,14 @@ export function BudgetsView({
   const programs = data.programs ?? [];
 
   const filteredRequests = useMemo(() => {
-    return requests.filter((r) =>
-      reqFilter === 'Semua' ? true : r.status === reqFilter
-    );
-  }, [requests, reqFilter]);
+    return requests.filter((r) => {
+      if (reqFilter !== 'Semua' && r.status !== reqFilter) return false;
+      if (!isKetuaDivisi && reqDivFilter !== 'Semua' && r.divisionId !== reqDivFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [requests, reqFilter, reqDivFilter, isKetuaDivisi]);
 
   function handleSaveBudget(e: FormEvent) {
     e.preventDefault();
@@ -1311,10 +1325,12 @@ export function BudgetsView({
           setRTitle('');
           setRAmount(0);
           setRNotes('');
+          setLastSubmittedReq(res);
           setFeedback({
             type: 'success',
-            text: `Pengajuan dana ${res.id} berhasil dikirim (Status: Menunggu).`,
+            text: `Pengajuan dana ${res.id} berhasil dikirim (Status: Menunggu). Surat Pengajuan Anggaran PDF telah siap diunduh.`,
           });
+          onOpenFundRequestLetter?.(res);
         } catch (err) {
           setFeedback({
             type: 'error',
@@ -1430,13 +1446,25 @@ export function BudgetsView({
     <div className="space-y-6">
       {feedback && (
         <div
-          className={`rounded-xl border px-5 py-3.5 text-sm ${
+          className={`rounded-xl border px-5 py-3.5 text-sm flex flex-wrap items-center justify-between gap-3 ${
             feedback.type === 'success'
               ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
               : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
           }`}
         >
-          {feedback.text}
+          <span>{feedback.text}</span>
+          {feedback.type === 'success' &&
+            lastSubmittedReq &&
+            onOpenFundRequestLetter && (
+              <button
+                type="button"
+                onClick={() => onOpenFundRequestLetter(lastSubmittedReq)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#064e2b] hover:bg-emerald-100 px-3.5 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Unduh Surat PDF ({lastSubmittedReq.id})
+              </button>
+            )}
         </div>
       )}
 
@@ -1446,12 +1474,16 @@ export function BudgetsView({
           <h2 className="text-base font-bold text-white font-display">
             {isKetuaDivisi
               ? `Anggaran & Pengajuan Dana · ${getDivisionNameById(lockedDivId)}`
-              : 'Anggaran Divisi & Persetujuan Pengajuan Dana'}
+              : isSekretaris
+                ? 'Pengajuan Anggaran Divisi & Surat PDF'
+                : 'Anggaran Divisi & Persetujuan Pengajuan Dana'}
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
             {isKetuaDivisi
-              ? 'Pantau pagu anggaran divisi Anda dan ajukan kebutuhan dana program ke Bendahara / Management.'
-              : 'Pantau realisasi pagu setiap divisi RMC serta verifikasi dan cairkan pengajuan dana.'}
+              ? 'Pantau pagu anggaran divisi Anda, ajukan kebutuhan dana program, dan unduh Surat Pengajuan Anggaran (PDF).'
+              : isSekretaris
+                ? 'Pantau seluruh pengajuan anggaran divisi RMC serta unduh Surat Pengajuan Anggaran resmi (PDF).'
+                : 'Pantau realisasi pagu setiap divisi RMC, verifikasi pengajuan dana, dan unduh Surat Pengajuan Anggaran (PDF).'}
           </p>
         </div>
 
@@ -1836,23 +1868,39 @@ export function BudgetsView({
           <h3 className="text-sm font-semibold text-white">
             Daftar Pengajuan Dana ({filteredRequests.length})
           </h3>
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0d1511] border border-white/10 rounded-full">
-            {(['Semua', 'Menunggu', 'Disetujui', 'Dicairkan', 'Ditolak'] as const).map(
-              (st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setReqFilter(st)}
-                  className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer ${
-                    reqFilter === st
-                      ? 'bg-[#00823b] text-white font-semibold'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {st}
-                </button>
-              )
+          <div className="flex flex-wrap items-center gap-2">
+            {!isKetuaDivisi && (
+              <select
+                value={reqDivFilter}
+                onChange={(e) => setReqDivFilter(e.target.value)}
+                className="rounded-full border border-white/15 bg-[#0d1511] px-3 py-1.5 text-[11px] text-slate-200 focus:border-[#009846] focus:outline-none"
+              >
+                <option value="Semua">Semua Divisi</option>
+                {RMC_DIVISIONS.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.id} · {d.name}
+                  </option>
+                ))}
+              </select>
             )}
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0d1511] border border-white/10 rounded-full">
+              {(['Semua', 'Menunggu', 'Disetujui', 'Dicairkan', 'Ditolak'] as const).map(
+                (st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setReqFilter(st)}
+                    className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer ${
+                      reqFilter === st
+                        ? 'bg-[#00823b] text-white font-semibold'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                )
+              )}
+            </div>
           </div>
         </div>
 
@@ -1872,6 +1920,7 @@ export function BudgetsView({
                   <th className="px-4 py-3 font-medium text-right">Nominal</th>
                   <th className="px-4 py-3 font-medium">Pengaju</th>
                   <th className="px-4 py-3 font-medium">Status &amp; Bukti</th>
+                  <th className="px-4 py-3 font-medium text-right">Surat PDF</th>
                   {canApproveRequest && (
                     <th className="px-4 py-3 font-medium text-right">
                       Persetujuan
@@ -1943,6 +1992,23 @@ export function BudgetsView({
                               Ref: {r.disbursementProof}
                             </div>
                           ))}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {ROLE_PERMISSIONS.canDownloadFundRequestLetter(
+                          data.user,
+                          r.divisionId
+                        ) && onOpenFundRequestLetter ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenFundRequestLetter(r)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-[#00823b] hover:border-[#009846] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            Surat PDF
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">—</span>
+                        )}
                       </td>
                       {canApproveRequest && (
                         <td className="px-4 py-3 text-right whitespace-nowrap">

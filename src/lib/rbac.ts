@@ -51,6 +51,7 @@ const ROLE_TABS: Record<Role, NavTab[]> = {
     'dashboard',
     'quotations',
     'invoices',
+    'budgets',
     'services',
     'database',
     'correspondence',
@@ -301,6 +302,24 @@ export const ROLE_PERMISSIONS = {
     role === 'Management' || role === 'Ketua Divisi',
   canApproveFundRequest: (role: Role) =>
     role === 'Management' || role === 'Bendahara',
+  canDownloadFundRequestLetter: (
+    user: Pick<SessionUser, 'role' | 'divisionId'> | null | undefined,
+    divisionId: string
+  ) => {
+    if (!user) return false;
+    if (
+      user.role === 'Management' ||
+      user.role === 'Sekretaris' ||
+      user.role === 'Bendahara'
+    ) {
+      return true;
+    }
+    return (
+      user.role === 'Ketua Divisi' &&
+      Boolean(user.divisionId) &&
+      user.divisionId === divisionId
+    );
+  },
 
   // Correspondence & Agendas
   canManageLetters: (role: Role) =>
@@ -342,7 +361,9 @@ export function getTabLabelForRole(tab: NavTab, role: Role): string {
     case 'budgets':
       return role === 'Ketua Divisi'
         ? 'Pengajuan Dana'
-        : 'Anggaran & Pengajuan';
+        : role === 'Sekretaris'
+          ? 'Pengajuan Anggaran'
+          : 'Anggaran & Pengajuan';
     case 'correspondence':
       return 'Surat Menyurat';
     case 'agendas':

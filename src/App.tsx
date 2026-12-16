@@ -32,6 +32,7 @@ import {AuthScreen} from './components/AuthScreen.tsx';
 import {RmcLogo} from './components/BrandMark.tsx';
 import {ConfirmDialog, type ConfirmRequest} from './components/ConfirmDialog.tsx';
 import {DocumentModal} from './components/DocumentModal.tsx';
+import {FundRequestLetterModal} from './components/FundRequestLetterModal.tsx';
 import {
   AgendasView,
   AuditLogView,
@@ -84,12 +85,20 @@ import {
   GoogleAuthExpiredError,
   setupSqsSchemaAndSeed,
 } from './lib/sheetsApi.ts';
+import {
+  SHORT_LOGIN_PATH,
+  buildShortLoginUrl,
+  expandAppsScriptParam,
+  getDefaultAppsScriptUrl,
+  isLoginEntryPath,
+} from './lib/shareLink.ts';
 import {fetchSqsAppData, getSqsAuthStatus} from './lib/sheetsService.ts';
 import {
   RMC_COMPANY,
   ROLES,
   type AppDataPayload,
   type DocumentArchiveEntry,
+  type FundRequestRecord,
   type NavTab,
   type Role,
   type SessionUser,
@@ -130,19 +139,20 @@ const ACTIVE_TAB_KEY = 'rmc_active_tab';
 function resolveInitialAppsScriptUrl(): string | null {
   try {
     const params = new URLSearchParams(window.location.search);
-    const scriptParam = params.get('script');
-    if (scriptParam && scriptParam.trim()) {
-      const clean = scriptParam.trim();
-      localStorage.setItem(APPS_SCRIPT_URL_KEY, clean);
-      return clean;
+    const shortScriptParam = params.get('s') || params.get('script');
+    if (shortScriptParam && shortScriptParam.trim()) {
+      const clean = expandAppsScriptParam(shortScriptParam);
+      if (clean) {
+        localStorage.setItem(APPS_SCRIPT_URL_KEY, clean);
+        return clean;
+      }
     }
     const stored = localStorage.getItem(APPS_SCRIPT_URL_KEY);
     if (stored && stored.trim()) return stored.trim();
   } catch {
     // ignore storage/URL errors
   }
-  const envUrl = import.meta.env.VITE_APPS_SCRIPT_URL;
-  return typeof envUrl === 'string' && envUrl.trim() ? envUrl.trim() : null;
+  return getDefaultAppsScriptUrl();
 }
 
 function resolveInitialSpreadsheetId(): string | null {
@@ -166,7 +176,14 @@ function resolveInitialSpreadsheetId(): string | null {
 
 function resolveInitialAccessToken(): string | null {
   try {
-    const stored = localStorage.getItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    const stored = sessionStorage.getItem(ACCESS_TOKEN_KEY);
+    if (isLoginEntryPath(window.location.pathname)) {
+      if (isRemoteSessionToken(stored)) {
+        sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+        return null;
+      }
+    }
     if (stored && stored.trim()) return stored.trim();
   } catch {
     // ignore storage errors
@@ -176,7 +193,13 @@ function resolveInitialAccessToken(): string | null {
 
 function resolveInitialSessionUser(): SessionUser | null {
   try {
-    const raw = localStorage.getItem(SESSION_USER_KEY);
+    localStorage.removeItem(SESSION_USER_KEY);
+    if (isLoginEntryPath(window.location.pathname)) {
+      sessionStorage.removeItem(SESSION_USER_KEY);
+      sessionStorage.removeItem(ACTIVE_TAB_KEY);
+      return null;
+    }
+    const raw = sessionStorage.getItem(SESSION_USER_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SessionUser>;
     if (
@@ -221,6 +244,10 @@ function resolveInitialRequestedTab(): {
   rawTab: string | null;
 } {
   try {
+    localStorage.removeItem(ACTIVE_TAB_KEY);
+    if (isLoginEntryPath(window.location.pathname)) {
+      return {tab: 'dashboard', fromUrl: false, rawTab: null};
+    }
     const params = new URLSearchParams(window.location.search);
     const urlTab = params.get('tab');
     if (urlTab) {
@@ -229,7 +256,7 @@ function resolveInitialRequestedTab(): {
       }
       return {tab: 'dashboard', fromUrl: true, rawTab: urlTab};
     }
-    const stored = localStorage.getItem(ACTIVE_TAB_KEY);
+    const stored = sessionStorage.getItem(ACTIVE_TAB_KEY);
     if (isValidNavTab(stored)) {
       return {tab: stored, fromUrl: false, rawTab: stored};
     }
@@ -266,6 +293,9 @@ export default function App() {
   const [appsScriptUrl, setAppsScriptUrlState] = useState<string | null>(
     resolveInitialAppsScriptUrl
   );
+  const [checkingAppsScript, setCheckingAppsScript] = useState<boolean>(() =>
+    Boolean(resolveInitialAppsScriptUrl())
+  );
   const [appsScriptStatus, setAppsScriptStatus] = useState<AppsScriptStatus>({
     connected: false,
   });
@@ -289,6 +319,8 @@ export default function App() {
   const [previewDoc, setPreviewDoc] = useState<DocumentArchiveEntry | null>(
     null
   );
+  const [previewFundReq, setPreviewFundReq] =
+    useState<FundRequestRecord | null>(null);
 
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -496,93 +528,71 @@ export default function App() {
     return results;
   }, [globalSearch, appData, sessionUser, navigateToTab]);
 
-  // Keep ?sheet=<id>, &script=<url>, and &tab=<activeTab> in URL cleanly
+  // Keep browser address bar clean and short (/aplikasiadministrasirmc on Login, / when logged in)
   useEffect(() => {
     try {
-      const url = new URL(window.location.href);
-      let changed = false;
-      const curSheet = url.searchParams.get('sheet');
-      if (spreadsheetId) {
-        if (curSheet !== spreadsheetId) {
-          url.searchParams.set('sheet', spreadsheetId);
-          changed = true;
-        }
-      } else if (curSheet) {
-        url.searchParams.delete('sheet');
-        changed = true;
-      }
-
-      const curScript = url.searchParams.get('script');
-      if (appsScriptUrl) {
-        if (curScript !== appsScriptUrl) {
-          url.searchParams.set('script', appsScriptUrl);
-          changed = true;
-        }
-      } else if (curScript) {
-        url.searchParams.delete('script');
-        changed = true;
-      }
-
-      if (sessionUser) {
-        const safeTab = canAccessTab(sessionUser, activeTab)
-          ? activeTab
-          : 'dashboard';
-        if (url.searchParams.get('tab') !== safeTab) {
-          url.searchParams.set('tab', safeTab);
-          changed = true;
-        }
-      } else if (url.searchParams.has('tab')) {
-        url.searchParams.delete('tab');
-        changed = true;
-      }
-
-      if (changed) {
-        window.history.replaceState(null, '', url.toString());
+      const isLoggedIn = Boolean(accessToken && spreadsheetId && sessionUser);
+      const targetPath = isLoggedIn ? '/' : SHORT_LOGIN_PATH;
+      if (
+        window.location.pathname !== targetPath ||
+        window.location.search !== ''
+      ) {
+        window.history.replaceState(null, '', targetPath);
       }
     } catch {
       // ignore history errors
     }
-  }, [spreadsheetId, appsScriptUrl, sessionUser, activeTab]);
+  }, [accessToken, spreadsheetId, sessionUser]);
 
   // Verify Google Apps Script Web App connection when appsScriptUrl is set
   useEffect(() => {
     setActiveAppsScriptUrl(appsScriptUrl);
     if (!appsScriptUrl) {
+      setCheckingAppsScript(false);
       setAppsScriptStatus({connected: false});
       return;
     }
     let cancelled = false;
+    setCheckingAppsScript(true);
     (async () => {
-      const status = await fetchAppsScriptStatus(appsScriptUrl);
-      if (cancelled) return;
-      setAppsScriptStatus(status);
-      if (status.connected) {
-        if (status.spreadsheetId && !spreadsheetId) {
-          setSpreadsheetId(status.spreadsheetId);
-        }
-        if (status.spreadsheetTitle) {
-          setSpreadsheetTitle(status.spreadsheetTitle);
-          try {
-            if (status.spreadsheetId) {
+      try {
+        const status = await fetchAppsScriptStatus(appsScriptUrl);
+        if (cancelled) return;
+        setAppsScriptStatus(status);
+        if (status.connected) {
+          if (status.spreadsheetId) {
+            setSpreadsheetId((prev) => prev || status.spreadsheetId || null);
+            try {
               localStorage.setItem(SHEET_ID_KEY, status.spreadsheetId);
+            } catch {
+              // ignore
             }
-            localStorage.setItem(SHEET_TITLE_KEY, status.spreadsheetTitle);
-          } catch {
-            // ignore
           }
+          if (status.spreadsheetTitle) {
+            setSpreadsheetTitle(status.spreadsheetTitle);
+            try {
+              localStorage.setItem(SHEET_TITLE_KEY, status.spreadsheetTitle);
+            } catch {
+              // ignore
+            }
+          }
+          if (typeof status.needsSetup === 'boolean') {
+            setNeedsSetup(status.needsSetup);
+          }
+          setSheetError(null);
+        } else if (status.error) {
+          setSheetError(status.error);
         }
-        if (typeof status.needsSetup === 'boolean') {
-          setNeedsSetup(status.needsSetup);
+      } finally {
+        if (!cancelled) {
+          setCheckingAppsScript(false);
         }
-        setSheetError(null);
-      } else if (status.error) {
-        setSheetError(status.error);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [appsScriptUrl, spreadsheetId]);
+  }, [appsScriptUrl]);
 
   // Check if server-side cross-device login (/api/rmc) is active
   useEffect(() => {
@@ -620,13 +630,14 @@ export default function App() {
     };
   }, [spreadsheetId, appsScriptStatus.connected]);
 
-  // Persist accessToken, sessionUser, and activeTab so browser refresh keeps login active
+  // Persist login session only in sessionStorage so opening the app/link fresh always lands on Login
   useEffect(() => {
     try {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
       if (accessToken) {
-        localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+        sessionStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
       } else {
-        localStorage.removeItem(ACCESS_TOKEN_KEY);
+        sessionStorage.removeItem(ACCESS_TOKEN_KEY);
       }
     } catch {
       // ignore storage errors
@@ -635,10 +646,11 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.removeItem(SESSION_USER_KEY);
       if (sessionUser) {
-        localStorage.setItem(SESSION_USER_KEY, JSON.stringify(sessionUser));
+        sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(sessionUser));
       } else {
-        localStorage.removeItem(SESSION_USER_KEY);
+        sessionStorage.removeItem(SESSION_USER_KEY);
       }
     } catch {
       // ignore storage errors
@@ -647,7 +659,8 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(ACTIVE_TAB_KEY, activeTab);
+      localStorage.removeItem(ACTIVE_TAB_KEY);
+      sessionStorage.setItem(ACTIVE_TAB_KEY, activeTab);
     } catch {
       // ignore storage errors
     }
@@ -900,6 +913,8 @@ export default function App() {
       localStorage.removeItem(SHEET_TITLE_KEY);
       localStorage.removeItem(SESSION_USER_KEY);
       localStorage.removeItem(ACTIVE_TAB_KEY);
+      sessionStorage.removeItem(SESSION_USER_KEY);
+      sessionStorage.removeItem(ACTIVE_TAB_KEY);
     } catch {
       // ignore
     }
@@ -917,6 +932,9 @@ export default function App() {
       localStorage.removeItem(ACCESS_TOKEN_KEY);
       localStorage.removeItem(SESSION_USER_KEY);
       localStorage.removeItem(ACTIVE_TAB_KEY);
+      sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+      sessionStorage.removeItem(SESSION_USER_KEY);
+      sessionStorage.removeItem(ACTIVE_TAB_KEY);
     } catch {
       // ignore
     }
@@ -937,8 +955,11 @@ export default function App() {
     try {
       localStorage.removeItem(SESSION_USER_KEY);
       localStorage.removeItem(ACTIVE_TAB_KEY);
+      sessionStorage.removeItem(SESSION_USER_KEY);
+      sessionStorage.removeItem(ACTIVE_TAB_KEY);
       if (wasRemote) {
         localStorage.removeItem(ACCESS_TOKEN_KEY);
+        sessionStorage.removeItem(ACCESS_TOKEN_KEY);
       }
     } catch {
       // ignore
@@ -987,13 +1008,11 @@ export default function App() {
   }
 
   async function handleCopyAutoLoginLink() {
-    if (!spreadsheetId) return;
-    const params = new URLSearchParams();
-    params.set('sheet', spreadsheetId);
-    if (appsScriptUrl) {
-      params.set('script', appsScriptUrl);
-    }
-    const url = `${window.location.origin}/?${params.toString()}`;
+    const url = buildShortLoginUrl({
+      spreadsheetId,
+      appsScriptUrl,
+      serverMode: serverStatus.serverMode,
+    });
     try {
       await navigator.clipboard.writeText(url);
       setCopiedSheetLink(true);
@@ -1027,6 +1046,7 @@ export default function App() {
           serviceAccountEmail={serverStatus.serviceAccountEmail}
           appsScriptUrl={appsScriptUrl}
           appsScriptConnected={appsScriptStatus.connected}
+          appsScriptChecking={checkingAppsScript}
           onClearSheetError={() => setSheetError(null)}
           onGoogleConnected={(user, token) => {
             setGoogleUser(user);
@@ -1078,6 +1098,14 @@ export default function App() {
 
         {previewDoc && (
           <DocumentModal entry={previewDoc} onClose={() => setPreviewDoc(null)} />
+        )}
+
+        {previewFundReq && appData && (
+          <FundRequestLetterModal
+            request={previewFundReq}
+            data={appData}
+            onClose={() => setPreviewFundReq(null)}
+          />
         )}
 
         {mobileMenuOpen && (
@@ -1181,8 +1209,8 @@ export default function App() {
                   onClick={() => void handleCopyAutoLoginLink()}
                   title={
                     copiedSheetLink
-                      ? 'Link Auto-Login Tersalin!'
-                      : 'Salin Link Auto-Login'
+                      ? 'Link Login Tersalin!'
+                      : 'Salin Link Login (/aplikasiadministrasirmc)'
                   }
                   className={`h-9 w-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
                     copiedSheetLink
@@ -1430,6 +1458,7 @@ export default function App() {
                       onPatchData={patchAppData}
                       onRefresh={scheduleBackgroundRefresh}
                       onConfirm={handleConfirmRequest}
+                      onOpenFundRequestLetter={setPreviewFundReq}
                     />
                   )}
                 {effectiveTab === 'programs' &&
@@ -1543,6 +1572,7 @@ export default function App() {
                     <ArchiveView
                       data={appData}
                       onOpenArchiveDoc={setPreviewDoc}
+                      onOpenFundRequestLetter={setPreviewFundReq}
                     />
                   )}
                 {effectiveTab === 'reports' &&

@@ -1295,8 +1295,8 @@ export async function fetchSqsAppData(
         memberSet.size > 0
           ? [...allPrograms.filter((p) => memberSet.has(p.divisionId))].reverse()
           : [],
-      fundRequests: [],
-      divisionBudgets: [],
+      fundRequests: [...allFundRequests].reverse(),
+      divisionBudgets: allBudgets,
       letters: [...allLetters].reverse(),
       agendas: [...allAgendas].reverse(),
       tasks:

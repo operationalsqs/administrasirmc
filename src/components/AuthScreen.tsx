@@ -27,6 +27,7 @@ import {
   extractSpreadsheetId,
   setupSqsSchemaAndSeed,
 } from '../lib/sheetsApi.ts';
+import {buildShortLoginUrl} from '../lib/shareLink.ts';
 import {
   getSqsAuthStatus,
   loginSqsUser,
@@ -47,6 +48,7 @@ interface AuthScreenProps {
   serviceAccountEmail?: string;
   appsScriptUrl?: string | null;
   appsScriptConnected?: boolean;
+  appsScriptChecking?: boolean;
   onClearSheetError?: () => void;
   onGoogleConnected: (user: FirebaseUser, token: string) => void;
   onGoogleDisconnect: () => Promise<void>;
@@ -69,6 +71,7 @@ export function AuthScreen({
   serviceAccountEmail,
   appsScriptUrl,
   appsScriptConnected = false,
+  appsScriptChecking = false,
   onClearSheetError,
   onGoogleConnected,
   onGoogleDisconnect,
@@ -92,13 +95,11 @@ export function AuthScreen({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   async function handleCopyShareLink() {
-    if (!spreadsheetId) return;
-    const params = new URLSearchParams();
-    params.set('sheet', spreadsheetId);
-    if (appsScriptUrl) {
-      params.set('script', appsScriptUrl);
-    }
-    const url = `${window.location.origin}/?${params.toString()}`;
+    const url = buildShortLoginUrl({
+      spreadsheetId,
+      appsScriptUrl,
+      serverMode,
+    });
     try {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
@@ -456,7 +457,17 @@ export function AuthScreen({
               </div>
             )}
 
-            {spreadsheetId ? (
+            {appsScriptChecking && !spreadsheetId ? (
+              <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-10 text-center space-y-3">
+                <RefreshCw className="h-7 w-7 text-emerald-400 animate-spin mx-auto" />
+                <div className="text-sm font-semibold text-white">
+                  Menyiapkan Halaman Login RMC...
+                </div>
+                <p className="text-xs text-slate-400">
+                  Menghubungkan ke database Google Sheets resmi RMC.
+                </p>
+              </div>
+            ) : spreadsheetId ? (
               <div>
                 <div className="text-center mb-6">
                   <h1 className="text-2xl sm:text-[26px] font-bold font-display tracking-tight text-white leading-snug">

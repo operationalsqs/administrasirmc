@@ -15,6 +15,7 @@ import {RMC_APPS_SCRIPT_CODE} from '../../lib/appsScriptTemplate.ts';
 import {getDivisionNameById} from '../../lib/rbac.ts';
 import {fetchAppsScriptStatus} from '../../lib/rmcApiClient.ts';
 import {listSqsAuditLogs} from '../../lib/rmcOperationsService.ts';
+import {buildShortLoginUrl} from '../../lib/shareLink.ts';
 import {
   createSqsUser,
   listSqsUsers,
@@ -447,12 +448,11 @@ export function UsersView({
   }
 
   async function handleCopyShareUrl() {
-    const params = new URLSearchParams();
-    params.set('sheet', spreadsheetId);
-    if (appsScriptUrl) {
-      params.set('script', appsScriptUrl);
-    }
-    const url = `${window.location.origin}/?${params.toString()}`;
+    const url = buildShortLoginUrl({
+      spreadsheetId,
+      appsScriptUrl,
+      serverMode,
+    });
     try {
       await navigator.clipboard.writeText(url);
       setCopiedShareUrl(true);

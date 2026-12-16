@@ -58,7 +58,7 @@ var RMC_DIVISIONS = [
   { id: 'DIV-06', code: 'SNH', name: 'Social & Humanity', description: 'Aksi sosial, program kemanusiaan, penggalangan donasi, dan dakwah kemasyarakatan.' }
 ];
 
-var RMC_SCRIPT_VERSION = '2026-12-11-v10';
+var RMC_SCRIPT_VERSION = '2026-12-15-v11';
 var ROLES = ['Management', 'Ketua Divisi', 'Sekretaris', 'Bendahara'];
 var MITRA_WRITE_ROLES = ['Management', 'Sekretaris'];
 var SERVICE_WRITE_ROLES = ['Management', 'Sekretaris'];
@@ -1096,7 +1096,7 @@ function buildAppData_(ss, user) {
       ok: true, scriptVersion: RMC_SCRIPT_VERSION, user: user, mitra: mitra, services: services, quotations: quotations, invoices: invoices,
       transactions: [], archive: allArchive, divisions: divisions, pengurus: allPengurus,
       programs: memberOnlyDivs.length > 0 ? allPrograms.filter(function(p) { return hasInList(memberOnlyDivs, p.divisionId); }) : [],
-      fundRequests: [], divisionBudgets: [], letters: allLetters, agendas: allAgendas,
+      fundRequests: allFundRequests, divisionBudgets: allBudgets, letters: allLetters, agendas: allAgendas,
       tasks: memberOnlyDivs.length > 0 ? allTasks.filter(function(t) { return hasInList(memberOnlyDivs, t.divisionId); }) : [],
       auditLogs: [],
       stats: {

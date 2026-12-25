@@ -1,5 +1,7 @@
 import crypto from 'crypto';
+import fs from 'fs';
 import type {IncomingMessage, ServerResponse} from 'http';
+import path from 'path';
 import {
   extractSpreadsheetId,
   getSheetRows,
@@ -15,6 +17,7 @@ import {
   listSqsAuditLogs,
   processSqsFundRequest,
   saveSqsAgenda,
+  saveSqsAttendanceBatch,
   saveSqsDivision,
   saveSqsDivisionBudget,
   saveSqsDivisionTask,
@@ -85,6 +88,334 @@ export interface ApiResponseLike {
 }
 
 let cachedGoogleToken: {token: string; expiresAt: number; cacheKey: string} | null = null;
+
+export interface PortalConfig {
+  appsScriptUrl: string | null;
+  spreadsheetId: string | null;
+  spreadsheetTitle: string | null;
+  customShortLink: string | null;
+  shortLinkCache?: Record<string, string>;
+}
+
+const PORTAL_CONFIG_FILE = path.resolve(
+  process.cwd(),
+  'data',
+  'rmc-portal-config.json'
+);
+let memoryPortalConfig: PortalConfig | null = null;
+
+function isValidAppsScriptExecUrl(raw: unknown): raw is string {
+  return (
+    typeof raw === 'string' &&
+    /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/i.test(
+      raw.trim()
+    )
+  );
+}
+
+function sanitizeCustomShortUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 180) return null;
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  try {
+    const u = new URL(candidate);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    if (!u.hostname || !u.hostname.includes('.')) return null;
+    const out = u.toString();
+    return out.endsWith('/') && u.pathname === '/' && !u.search && !u.hash
+      ? out.slice(0, -1)
+      : out;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeShortLinkCache(
+  raw: unknown
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = sanitizeCustomShortUrl(k);
+    const cleanVal = sanitizeCustomShortUrl(v);
+    if (cleanKey && cleanVal && cleanVal.length <= 60) {
+      out[cleanKey] = cleanVal;
+    }
+  }
+  return out;
+}
+
+function getEnvDefaultPortalConfig(): PortalConfig {
+  const rawScript = (
+    process.env.VITE_APPS_SCRIPT_URL ||
+    process.env.APPS_SCRIPT_URL ||
+    ''
+  ).trim();
+  const rawSheet = (
+    process.env.VITE_DEFAULT_SPREADSHEET_ID ||
+    process.env.DEFAULT_SPREADSHEET_ID ||
+    ''
+  ).trim();
+  const sheetId = rawSheet ? extractSpreadsheetId(rawSheet) : null;
+  return {
+    appsScriptUrl: isValidAppsScriptExecUrl(rawScript) ? rawScript : null,
+    spreadsheetId: sheetId && /^[a-zA-Z0-9-_]{10,120}$/.test(sheetId) ? sheetId : null,
+    spreadsheetTitle: null,
+    customShortLink: sanitizeCustomShortUrl(process.env.RMC_SHORT_LINK),
+    shortLinkCache: {},
+  };
+}
+
+function readPortalConfig(): PortalConfig {
+  const envDefaults = getEnvDefaultPortalConfig();
+  if (!memoryPortalConfig) {
+    try {
+      if (fs.existsSync(PORTAL_CONFIG_FILE)) {
+        const parsed = JSON.parse(
+          fs.readFileSync(PORTAL_CONFIG_FILE, 'utf8')
+        ) as Partial<PortalConfig>;
+        memoryPortalConfig = {
+          appsScriptUrl: isValidAppsScriptExecUrl(parsed.appsScriptUrl)
+            ? parsed.appsScriptUrl.trim()
+            : null,
+          spreadsheetId:
+            typeof parsed.spreadsheetId === 'string' &&
+            /^[a-zA-Z0-9-_]{10,120}$/.test(parsed.spreadsheetId.trim())
+              ? parsed.spreadsheetId.trim()
+              : null,
+          spreadsheetTitle:
+            typeof parsed.spreadsheetTitle === 'string' &&
+            parsed.spreadsheetTitle.trim()
+              ? parsed.spreadsheetTitle.trim().slice(0, 140)
+              : null,
+          customShortLink: sanitizeCustomShortUrl(parsed.customShortLink),
+          shortLinkCache: sanitizeShortLinkCache(parsed.shortLinkCache),
+        };
+      }
+    } catch {
+      // ignore read errors on read-only/ephemeral FS
+    }
+  }
+  return {
+    appsScriptUrl: memoryPortalConfig?.appsScriptUrl || envDefaults.appsScriptUrl,
+    spreadsheetId: memoryPortalConfig?.spreadsheetId || envDefaults.spreadsheetId,
+    spreadsheetTitle:
+      memoryPortalConfig?.spreadsheetTitle || envDefaults.spreadsheetTitle,
+    customShortLink:
+      memoryPortalConfig?.customShortLink || envDefaults.customShortLink,
+    shortLinkCache: {...(memoryPortalConfig?.shortLinkCache ?? {})},
+  };
+}
+
+function writePortalConfig(patch: Record<string, unknown>): PortalConfig {
+  const current = readPortalConfig();
+  const next: PortalConfig = {...current};
+
+  if ('appsScriptUrl' in patch) {
+    if (patch.appsScriptUrl === null || patch.appsScriptUrl === '') {
+      next.appsScriptUrl = null;
+    } else if (isValidAppsScriptExecUrl(patch.appsScriptUrl)) {
+      next.appsScriptUrl = patch.appsScriptUrl.trim();
+    }
+  }
+  if ('spreadsheetId' in patch) {
+    if (patch.spreadsheetId === null || patch.spreadsheetId === '') {
+      next.spreadsheetId = null;
+    } else if (typeof patch.spreadsheetId === 'string') {
+      const extracted = extractSpreadsheetId(patch.spreadsheetId);
+      if (/^[a-zA-Z0-9-_]{10,120}$/.test(extracted)) {
+        next.spreadsheetId = extracted;
+      }
+    }
+  }
+  if ('spreadsheetTitle' in patch) {
+    if (patch.spreadsheetTitle === null || patch.spreadsheetTitle === '') {
+      next.spreadsheetTitle = null;
+    } else if (typeof patch.spreadsheetTitle === 'string') {
+      next.spreadsheetTitle = patch.spreadsheetTitle.trim().slice(0, 140) || null;
+    }
+  }
+  if ('customShortLink' in patch) {
+    if (patch.customShortLink === null || patch.customShortLink === '') {
+      next.customShortLink = null;
+    } else {
+      const clean = sanitizeCustomShortUrl(patch.customShortLink);
+      if (clean) {
+        next.customShortLink = clean;
+      }
+    }
+  }
+  if ('shortLinkCache' in patch && patch.shortLinkCache && typeof patch.shortLinkCache === 'object') {
+    next.shortLinkCache = {
+      ...(current.shortLinkCache ?? {}),
+      ...sanitizeShortLinkCache(patch.shortLinkCache),
+    };
+  }
+
+  memoryPortalConfig = next;
+  try {
+    fs.mkdirSync(path.dirname(PORTAL_CONFIG_FILE), {recursive: true});
+    fs.writeFileSync(PORTAL_CONFIG_FILE, JSON.stringify(next, null, 2), 'utf8');
+  } catch {
+    // ignore write errors on serverless/read-only FS; memory cache still works
+  }
+  return readPortalConfig();
+}
+
+const ALLOWED_SHORTEN_PATHS = new Set([
+  '/',
+  '/administrasirmc',
+  '/rmc',
+  '/aplikasiadministrasirmc',
+  '/login',
+  '/masuk',
+]);
+
+function normalizeShortenTargetUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 300) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      !host.includes('.') ||
+      host === 'localhost' ||
+      host === '0.0.0.0' ||
+      host === '[::1]' ||
+      host.includes(':') ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return null;
+    }
+    const normPath =
+      parsed.pathname.length > 1 && parsed.pathname.endsWith('/')
+        ? parsed.pathname.slice(0, -1).toLowerCase()
+        : parsed.pathname.toLowerCase();
+    if (!ALLOWED_SHORTEN_PATHS.has(normPath)) {
+      return null;
+    }
+    return `${parsed.origin}${normPath === '/' ? '/administrasirmc' : normPath}`;
+  } catch {
+    return null;
+  }
+}
+
+function isBrandedRmcShortUrl(url: string): boolean {
+  return /administrasi[-_]?rmc|admin[-_]?rmc/i.test(url);
+}
+
+async function tryIsGdAlias(
+  targetUrl: string,
+  alias: string
+): Promise<{shortUrl: string | null; taken: boolean; rawError?: string}> {
+  try {
+    const res = await fetch(
+      `https://is.gd/create.php?format=simple&url=${encodeURIComponent(targetUrl)}&shorturl=${encodeURIComponent(alias)}`,
+      {signal: AbortSignal.timeout(4500)}
+    );
+    const text = (await res.text()).trim();
+    if (res.ok && /^https:\/\/is\.gd\/[a-zA-Z0-9_-]+$/i.test(text)) {
+      return {shortUrl: text, taken: false};
+    }
+    return {
+      shortUrl: null,
+      taken: /already exists/i.test(text),
+      rawError: text,
+    };
+  } catch {
+    return {shortUrl: null, taken: false};
+  }
+}
+
+async function shortenUrlExternally(
+  targetUrl: string,
+  customAlias?: string
+): Promise<{shortUrl: string | null; error?: string}> {
+  const cleanAlias = customAlias?.trim() || '';
+  if (cleanAlias) {
+    if (!/^[a-zA-Z0-9_-]{4,30}$/.test(cleanAlias)) {
+      return {
+        shortUrl: null,
+        error:
+          'Nama link custom harus 4–30 karakter (huruf, angka, tanda - atau _ tanpa spasi).',
+      };
+    }
+    const attempt = await tryIsGdAlias(targetUrl, cleanAlias);
+    if (attempt.shortUrl) {
+      return {shortUrl: attempt.shortUrl};
+    }
+    return {
+      shortUrl: null,
+      error: attempt.taken
+        ? `Nama "${cleanAlias}" sudah dipakai. Coba nama lain (misal: ${cleanAlias}-rmc atau ${cleanAlias}26).`
+        : attempt.rawError ||
+          'Layanan pemendek link sedang tidak merespons. Coba lagi sebentar.',
+    };
+  }
+
+  // Prefer branded human-readable aliases matching the app name ("administrasirmc")
+  const uniqueSuffix = crypto
+    .createHash('sha256')
+    .update(targetUrl)
+    .digest('hex')
+    .slice(0, 4);
+  const brandedCandidates = [
+    'administrasirmc',
+    'administrasi-rmc',
+    `administrasirmc-${uniqueSuffix}`,
+  ];
+
+  for (const alias of brandedCandidates) {
+    const attempt = await tryIsGdAlias(targetUrl, alias);
+    if (attempt.shortUrl) {
+      return {shortUrl: attempt.shortUrl};
+    }
+    if (!attempt.taken) {
+      // Network/rate-limit error on is.gd: move directly to fallback providers
+      break;
+    }
+  }
+
+  const providers = [
+    `https://is.gd/create.php?format=simple&url=${encodeURIComponent(targetUrl)}`,
+    `https://tinyurl.com/api-create.php?url=${encodeURIComponent(targetUrl)}`,
+    `https://da.gd/s?url=${encodeURIComponent(targetUrl)}`,
+  ];
+
+  for (const endpoint of providers) {
+    try {
+      const res = await fetch(endpoint, {signal: AbortSignal.timeout(4500)});
+      const text = (await res.text()).trim();
+      if (res.ok && /^https?:\/\/[^\s]{6,45}$/i.test(text)) {
+        return {shortUrl: text};
+      }
+    } catch {
+      // try next provider
+    }
+  }
+
+  return {
+    shortUrl: null,
+    error: 'Gagal memendekkan link secara otomatis saat ini.',
+  };
+}
 
 function parseServiceAccount(): ServiceAccountCreds | null {
   const rawJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
@@ -196,6 +527,19 @@ function verifySessionToken(
     throw new Error('Data sesi tidak lengkap.');
   }
   return parsed;
+}
+
+export function tryVerifyRmcServerSessionToken(
+  token: string
+): ServerSessionClaims | null {
+  if (!token.startsWith('rmc_sess.')) return null;
+  const creds = parseServiceAccount();
+  if (!creds) return null;
+  try {
+    return verifySessionToken(token, creds);
+  } catch {
+    return null;
+  }
 }
 
 async function getServiceAccountAccessToken(
@@ -310,8 +654,9 @@ export async function handleRmcApiRequest(
   const creds = parseServiceAccount();
 
   if (req.method === 'GET') {
+    const portalConfig = readPortalConfig();
     if (!creds) {
-      sendJson(res, 200, {serverMode: false});
+      sendJson(res, 200, {serverMode: false, portalConfig});
       return;
     }
 
@@ -326,6 +671,7 @@ export async function handleRmcApiRequest(
         serverMode: true,
         serviceAccountEmail: creds.client_email,
         configuredSpreadsheetId: null,
+        portalConfig,
       });
       return;
     }
@@ -347,6 +693,7 @@ export async function handleRmcApiRequest(
         spreadsheetTitle: meta.properties.title,
         needsSetup: status.needsSetup,
         sheetError: null,
+        portalConfig,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -360,6 +707,7 @@ export async function handleRmcApiRequest(
         sheetError: isPerm
           ? `Google Sheet belum dibagikan ke email server (${creds.client_email}) sebagai Editor.`
           : msg || 'Gagal membaca Google Sheet dari server.',
+        portalConfig,
       });
     }
     return;
@@ -367,14 +715,6 @@ export async function handleRmcApiRequest(
 
   if (req.method !== 'POST') {
     sendJson(res, 405, {error: 'Method not allowed'});
-    return;
-  }
-
-  if (!creds) {
-    sendJson(res, 503, {
-      error:
-        'Mode login langsung lintas device belum diaktifkan (GOOGLE_SERVICE_ACCOUNT_JSON belum dikonfigurasi).',
-    });
     return;
   }
 
@@ -387,6 +727,78 @@ export async function handleRmcApiRequest(
   }
 
   const action = String(body.action ?? '').trim();
+
+  if (action === 'savePortalConfig') {
+    const updated = writePortalConfig(
+      (body.payload && typeof body.payload === 'object'
+        ? (body.payload as Record<string, unknown>)
+        : body)
+    );
+    sendJson(res, 200, {ok: true, portalConfig: updated});
+    return;
+  }
+
+  if (action === 'shortenLink') {
+    const targetUrl = normalizeShortenTargetUrl(body.targetUrl);
+    if (!targetUrl) {
+      sendJson(res, 400, {
+        ok: false,
+        error: 'URL target tidak valid untuk dipendekkan.',
+      });
+      return;
+    }
+    const customAlias =
+      typeof body.customAlias === 'string' ? body.customAlias.trim() : '';
+    const forceRefresh = Boolean(body.forceRefresh);
+    const current = readPortalConfig();
+
+    const cachedUrl = current.shortLinkCache?.[targetUrl];
+    if (
+      !customAlias &&
+      !forceRefresh &&
+      cachedUrl &&
+      isBrandedRmcShortUrl(cachedUrl)
+    ) {
+      sendJson(res, 200, {
+        ok: true,
+        shortUrl: cachedUrl,
+        cached: true,
+        portalConfig: current,
+      });
+      return;
+    }
+
+    const result = await shortenUrlExternally(targetUrl, customAlias || undefined);
+    if (!result.shortUrl) {
+      sendJson(res, 200, {
+        ok: false,
+        shortUrl: null,
+        error: result.error || 'Gagal memendekkan link.',
+      });
+      return;
+    }
+
+    const updated = writePortalConfig({
+      shortLinkCache: {[targetUrl]: result.shortUrl},
+      ...(customAlias ? {customShortLink: result.shortUrl} : {}),
+    });
+    sendJson(res, 200, {
+      ok: true,
+      shortUrl: result.shortUrl,
+      cached: false,
+      portalConfig: updated,
+    });
+    return;
+  }
+
+  if (!creds) {
+    sendJson(res, 503, {
+      error:
+        'Mode login langsung lintas device belum diaktifkan (GOOGLE_SERVICE_ACCOUNT_JSON belum dikonfigurasi).',
+    });
+    return;
+  }
+
   const configuredId = getConfiguredSpreadsheetId();
 
   try {
@@ -875,6 +1287,16 @@ export async function handleRmcApiRequest(
           String(body.id ?? '')
         );
         sendJson(res, 200, {ok: true});
+        return;
+      }
+      case 'saveAttendanceBatch': {
+        const records = await saveSqsAttendanceBatch(
+          sheetId,
+          googleToken,
+          actor,
+          body.payload as Parameters<typeof saveSqsAttendanceBatch>[3]
+        );
+        sendJson(res, 200, {records});
         return;
       }
       case 'listAuditLogs': {

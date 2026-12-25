@@ -19,6 +19,7 @@ import {
   connectSheetViaRmcServer,
   loginViaAppsScript,
   loginViaRmcServer,
+  requestShortLoginUrl,
   setupAdminViaAppsScript,
   setupAdminViaRmcServer,
 } from '../lib/rmcApiClient.ts';
@@ -27,7 +28,13 @@ import {
   extractSpreadsheetId,
   setupSqsSchemaAndSeed,
 } from '../lib/sheetsApi.ts';
-import {buildShortLoginUrl} from '../lib/shareLink.ts';
+import {
+  buildShortLoginUrl,
+  copyTextToClipboard,
+  getTargetLoginUrl,
+  isLocalOrigin,
+  isUrlAlreadyShort,
+} from '../lib/shareLink.ts';
 import {
   getSqsAuthStatus,
   loginSqsUser,
@@ -49,6 +56,9 @@ interface AuthScreenProps {
   appsScriptUrl?: string | null;
   appsScriptConnected?: boolean;
   appsScriptChecking?: boolean;
+  customShortLink?: string | null;
+  autoShortLink?: string | null;
+  onAutoShortLinkResolved?: (shortUrl: string) => void;
   onClearSheetError?: () => void;
   onGoogleConnected: (user: FirebaseUser, token: string) => void;
   onGoogleDisconnect: () => Promise<void>;
@@ -72,6 +82,9 @@ export function AuthScreen({
   appsScriptUrl,
   appsScriptConnected = false,
   appsScriptChecking = false,
+  customShortLink,
+  autoShortLink,
+  onAutoShortLinkResolved,
   onClearSheetError,
   onGoogleConnected,
   onGoogleDisconnect,
@@ -95,17 +108,31 @@ export function AuthScreen({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   async function handleCopyShareLink() {
+    let resolvedAuto = autoShortLink ?? null;
+    const targetUrl = getTargetLoginUrl();
+    if (
+      !customShortLink &&
+      !resolvedAuto &&
+      !isLocalOrigin() &&
+      !isUrlAlreadyShort(targetUrl)
+    ) {
+      const res = await requestShortLoginUrl(targetUrl);
+      if (res.shortUrl) {
+        resolvedAuto = res.shortUrl;
+        onAutoShortLinkResolved?.(res.shortUrl);
+      }
+    }
     const url = buildShortLoginUrl({
       spreadsheetId,
       appsScriptUrl,
       serverMode,
+      customShortLink,
+      autoShortLink: resolvedAuto,
     });
-    try {
-      await navigator.clipboard.writeText(url);
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2500);
-    } catch {
-      // ignore clipboard errors
     }
   }
 

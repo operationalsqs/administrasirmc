@@ -1,0 +1,1213 @@
+import {useEffect, useMemo, useState} from 'react';
+import {
+  Calendar,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
+  Copy,
+  FileDown,
+  Loader2,
+  MessageSquareText,
+  Save,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+import {formatDateIndo} from '../../lib/format.ts';
+import {
+  getDivisionNameById,
+  getPengurusPlacements,
+  ROLE_PERMISSIONS,
+} from '../../lib/rbac.ts';
+import {saveSqsAttendanceBatch} from '../../lib/rmcOperationsService.ts';
+import {copyTextToClipboard} from '../../lib/shareLink.ts';
+import {
+  ATTENDANCE_STATUSES,
+  RMC_DIVISIONS,
+  type AppDataPayload,
+  type AttendanceRecord,
+  type AttendanceStatus,
+  type SessionUser,
+} from '../../types/sqs.ts';
+import {
+  formatMonthIndo,
+  type AttendanceMonthlyPdfTarget,
+} from '../AttendanceRecapPdfModal.tsx';
+
+interface AttendanceViewProps {
+  data: AppDataPayload;
+  user: SessionUser;
+  spreadsheetId: string;
+  accessToken: string;
+  onRefresh: () => Promise<void>;
+  onPatchData: (updater: (prev: AppDataPayload) => AppDataPayload) => void;
+  onNotify: (msg: string) => void;
+  onOpenAttendancePdf: (target: AttendanceMonthlyPdfTarget) => void;
+}
+
+type AttendanceSubTab = 'input' | 'weekly' | 'monthly';
+
+interface DraftEntry {
+  status: AttendanceStatus;
+  notes: string;
+}
+
+const STATUS_STYLES: Record<
+  AttendanceStatus,
+  {active: string; card: string; short: string}
+> = {
+  Hadir: {
+    active: 'bg-[#00823b] text-white border-[#009846] shadow-xs',
+    card: 'border-emerald-500/30 bg-emerald-950/40 text-emerald-200',
+    short: 'H',
+  },
+  Izin: {
+    active: 'bg-sky-600 text-white border-sky-500 shadow-xs',
+    card: 'border-sky-500/30 bg-sky-950/40 text-sky-200',
+    short: 'I',
+  },
+  Sakit: {
+    active: 'bg-amber-600 text-white border-amber-500 shadow-xs',
+    card: 'border-amber-500/30 bg-amber-950/40 text-amber-200',
+    short: 'S',
+  },
+  Alfa: {
+    active: 'bg-rose-600 text-white border-rose-500 shadow-xs',
+    card: 'border-rose-500/30 bg-rose-950/40 text-rose-200',
+    short: 'A',
+  },
+  Libur: {
+    active: 'bg-slate-600 text-white border-slate-500 shadow-xs',
+    card: 'border-white/15 bg-white/[0.04] text-slate-300',
+    short: 'L',
+  },
+};
+
+function todayYmd(): string {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function getMondayAndSunday(anchorYmd: string): {start: string; end: string} {
+  const parts = anchorYmd.split('-').map(Number);
+  const d =
+    parts.length === 3 && parts.every(Number.isFinite)
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date();
+  const day = d.getDay();
+  const diffToMon = day === 0 ? -6 : 1 - day;
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diffToMon);
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  const fmt = (dt: Date) =>
+    `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  return {start: fmt(mon), end: fmt(sun)};
+}
+
+function shiftDateYmd(ymd: string, deltaDays: number): string {
+  const parts = ymd.split('-').map(Number);
+  const d =
+    parts.length === 3 && parts.every(Number.isFinite)
+      ? new Date(parts[0], parts[1] - 1, parts[2] + deltaDays)
+      : new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function AttendanceView({
+  data,
+  user,
+  spreadsheetId,
+  accessToken,
+  onPatchData,
+  onNotify,
+  onOpenAttendancePdf,
+}: AttendanceViewProps) {
+  const canFill = ROLE_PERMISSIONS.canFillAttendance(user.role);
+  const canViewAll = ROLE_PERMISSIONS.canViewAllAttendanceRecap(user.role);
+
+  const availableDivisions = useMemo(() => {
+    const base =
+      data.divisions && data.divisions.length > 0
+        ? data.divisions.map((d) => ({id: d.id, name: d.name, code: d.code}))
+        : RMC_DIVISIONS.map((d) => ({id: d.id, name: d.name, code: d.code}));
+    if (canViewAll) return base;
+    const ownId = (user.divisionId ?? '').trim();
+    return base.filter((d) => d.id === ownId);
+  }, [data.divisions, canViewAll, user.divisionId]);
+
+  const [selectedDivId, setSelectedDivId] = useState<string>(
+    canFill
+      ? (user.divisionId ?? '').trim() || availableDivisions[0]?.id || 'DIV-01'
+      : availableDivisions[0]?.id || 'DIV-01'
+  );
+
+  useEffect(() => {
+    if (canFill && user.divisionId) {
+      setSelectedDivId(user.divisionId);
+    } else if (
+      availableDivisions.length > 0 &&
+      !availableDivisions.some((d) => d.id === selectedDivId)
+    ) {
+      setSelectedDivId(availableDivisions[0].id);
+    }
+  }, [canFill, user.divisionId, availableDivisions, selectedDivId]);
+
+  const [activeTab, setActiveTab] = useState<AttendanceSubTab>(
+    canFill ? 'input' : 'weekly'
+  );
+  const [selectedDate, setSelectedDate] = useState<string>(todayYmd());
+  const [weekAnchor, setWeekAnchor] = useState<string>(todayYmd());
+  const [selectedMonth, setSelectedMonth] = useState<string>(
+    todayYmd().slice(0, 7)
+  );
+
+  const [draftMap, setDraftMap] = useState<Record<string, DraftEntry>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedWa, setCopiedWa] = useState(false);
+
+  const activeDivName = useMemo(
+    () => getDivisionNameById(selectedDivId, data.divisions),
+    [selectedDivId, data.divisions]
+  );
+
+  const divisionPengurus = useMemo(() => {
+    return (data.pengurus ?? [])
+      .filter((p) => {
+        if (p.status !== 'Aktif') return false;
+        return getPengurusPlacements(p).some(
+          (pl) => pl.divisionId === selectedDivId
+        );
+      })
+      .map((p) => {
+        const match = getPengurusPlacements(p).find(
+          (pl) => pl.divisionId === selectedDivId
+        );
+        return {
+          id: p.id,
+          name: p.name,
+          position: match?.position || p.position || 'Anggota',
+          isSecondary: p.divisionId !== selectedDivId,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'id', {sensitivity: 'base'}));
+  }, [data.pengurus, selectedDivId]);
+
+  const allAttendance = useMemo(() => data.attendance ?? [], [data.attendance]);
+
+  const existingForDate = useMemo(() => {
+    const map = new Map<string, AttendanceRecord>();
+    allAttendance.forEach((rec) => {
+      if (rec.divisionId === selectedDivId && rec.date === selectedDate) {
+        map.set(rec.pengurusId, rec);
+      }
+    });
+    return map;
+  }, [allAttendance, selectedDivId, selectedDate]);
+
+  useEffect(() => {
+    const next: Record<string, DraftEntry> = {};
+    divisionPengurus.forEach((p) => {
+      const ex = existingForDate.get(p.id);
+      next[p.id] = {
+        status: ex?.status ?? 'Hadir',
+        notes: ex?.note ?? '',
+      };
+    });
+    setDraftMap(next);
+    setError(null);
+  }, [divisionPengurus, existingForDate, selectedDate, selectedDivId]);
+
+  function handleSetAllStatus(status: AttendanceStatus) {
+    setDraftMap((prev) => {
+      const next: Record<string, DraftEntry> = {};
+      divisionPengurus.forEach((p) => {
+        next[p.id] = {
+          status,
+          notes: prev[p.id]?.notes ?? '',
+        };
+      });
+      return next;
+    });
+  }
+
+  async function handleSaveAttendance() {
+    if (!canFill) return;
+    if (divisionPengurus.length === 0) {
+      setError('Belum ada pengurus aktif di divisi ini.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const entries = divisionPengurus.map((p) => ({
+        pengurusId: p.id,
+        pengurusName: p.name,
+        status: draftMap[p.id]?.status ?? 'Hadir',
+        note: draftMap[p.id]?.notes?.trim() ?? '',
+      }));
+
+      const saved = await saveSqsAttendanceBatch(
+        spreadsheetId,
+        accessToken,
+        user,
+        {
+          date: selectedDate,
+          divisionId: selectedDivId,
+          entries,
+        }
+      );
+
+      onPatchData((prev) => {
+        const savedKeys = new Set(
+          saved.map((r) => `${r.date}|${r.divisionId}|${r.pengurusId}`)
+        );
+        const kept = (prev.attendance ?? []).filter(
+          (r) => !savedKeys.has(`${r.date}|${r.divisionId}|${r.pengurusId}`)
+        );
+        return {
+          ...prev,
+          attendance: [...saved, ...kept],
+        };
+      });
+
+      onNotify(
+        `Presensi ${selectedDivId} tanggal ${formatDateIndo(selectedDate)} (${saved.length} pengurus) berhasil disimpan.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Gagal menyimpan data presensi.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const weekRange = useMemo(
+    () => getMondayAndSunday(weekAnchor),
+    [weekAnchor]
+  );
+
+  const weeklyRecords = useMemo(
+    () =>
+      allAttendance.filter(
+        (r) =>
+          r.divisionId === selectedDivId &&
+          r.date >= weekRange.start &&
+          r.date <= weekRange.end
+      ),
+    [allAttendance, selectedDivId, weekRange]
+  );
+
+  const weeklySummary = useMemo(() => {
+    const datesSet = new Set<string>();
+    const byPengurus = new Map<
+      string,
+      {
+        pengurusId: string;
+        name: string;
+        position: string;
+        counts: Record<AttendanceStatus, number>;
+        notes: string[];
+      }
+    >();
+
+    divisionPengurus.forEach((p) => {
+      byPengurus.set(p.id, {
+        pengurusId: p.id,
+        name: p.name,
+        position: p.position,
+        counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+        notes: [],
+      });
+    });
+
+    weeklyRecords.forEach((rec) => {
+      datesSet.add(rec.date);
+      let row = byPengurus.get(rec.pengurusId);
+      if (!row) {
+        row = {
+          pengurusId: rec.pengurusId,
+          name: rec.pengurusName || rec.pengurusId,
+          position: 'Pengurus',
+          counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+          notes: [],
+        };
+        byPengurus.set(rec.pengurusId, row);
+      }
+      row.counts[rec.status] = (row.counts[rec.status] || 0) + 1;
+      if (rec.note.trim()) {
+        const dShort = `${rec.date.slice(8, 10)}/${rec.date.slice(5, 7)}`;
+        row.notes.push(`${dShort} (${rec.status}): ${rec.note.trim()}`);
+      }
+    });
+
+    const rows = Array.from(byPengurus.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, 'id', {sensitivity: 'base'})
+    );
+
+    const totals: Record<AttendanceStatus, number> = {
+      Hadir: 0,
+      Izin: 0,
+      Sakit: 0,
+      Alfa: 0,
+      Libur: 0,
+    };
+    rows.forEach((r) => {
+      ATTENDANCE_STATUSES.forEach((st) => {
+        totals[st] += r.counts[st];
+      });
+    });
+
+    return {
+      rows,
+      totals,
+      recordedDates: Array.from(datesSet).sort(),
+    };
+  }, [divisionPengurus, weeklyRecords]);
+
+  const whatsappRecapText = useMemo(() => {
+    const header = [
+      `*REKAP PRESENSI MINGGUAN PENGURUS RMC*`,
+      `Divisi: *${selectedDivId} — ${activeDivName}*`,
+      `Periode: ${formatDateIndo(weekRange.start)} s/d ${formatDateIndo(weekRange.end)}`,
+      `Hari Tercatat: ${weeklySummary.recordedDates.length} hari`,
+      ``,
+      `*Ringkasan Total:*`,
+      `• Hadir: ${weeklySummary.totals.Hadir}`,
+      `• Izin: ${weeklySummary.totals.Izin}`,
+      `• Sakit: ${weeklySummary.totals.Sakit}`,
+      `• Alfa: ${weeklySummary.totals.Alfa}`,
+      `• Libur: ${weeklySummary.totals.Libur}`,
+      ``,
+      `*Rincian Per Pengurus:*`,
+    ];
+
+    const memberLines =
+      weeklySummary.rows.length === 0
+        ? ['(Belum ada data pengurus terdaftar di divisi ini)']
+        : weeklySummary.rows.map((r, i) => {
+            const detail = `H:${r.counts.Hadir} | I:${r.counts.Izin} | S:${r.counts.Sakit} | A:${r.counts.Alfa} | L:${r.counts.Libur}`;
+            const noteStr =
+              r.notes.length > 0 ? `\n   _Ket: ${r.notes.join('; ')}_` : '';
+            return `${i + 1}. *${r.name}* (${r.position})\n   ${detail}${noteStr}`;
+          });
+
+    return [
+      ...header,
+      ...memberLines,
+      ``,
+      `_Dicetak melalui Sistem Administrasi RMC_`,
+    ].join('\n');
+  }, [selectedDivId, activeDivName, weekRange, weeklySummary]);
+
+  async function handleCopyWaRecap() {
+    const ok = await copyTextToClipboard(whatsappRecapText);
+    if (ok) {
+      setCopiedWa(true);
+      onNotify('Rekap mingguan format WhatsApp berhasil disalin!');
+      setTimeout(() => setCopiedWa(false), 2500);
+    } else {
+      onNotify(
+        'Gagal menyalin otomatis. Silakan salin manual dari kotak pratinjau.'
+      );
+    }
+  }
+
+  const monthlyRecords = useMemo(
+    () =>
+      allAttendance.filter(
+        (r) =>
+          r.divisionId === selectedDivId && r.date.startsWith(selectedMonth)
+      ),
+    [allAttendance, selectedDivId, selectedMonth]
+  );
+
+  const monthlySummary = useMemo(() => {
+    const datesSet = new Set<string>();
+    const byPengurus = new Map<
+      string,
+      {
+        pengurusId: string;
+        name: string;
+        position: string;
+        counts: Record<AttendanceStatus, number>;
+        notes: string[];
+      }
+    >();
+
+    divisionPengurus.forEach((p) => {
+      byPengurus.set(p.id, {
+        pengurusId: p.id,
+        name: p.name,
+        position: p.position,
+        counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+        notes: [],
+      });
+    });
+
+    monthlyRecords.forEach((rec) => {
+      datesSet.add(rec.date);
+      let row = byPengurus.get(rec.pengurusId);
+      if (!row) {
+        row = {
+          pengurusId: rec.pengurusId,
+          name: rec.pengurusName || rec.pengurusId,
+          position: 'Pengurus',
+          counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+          notes: [],
+        };
+        byPengurus.set(rec.pengurusId, row);
+      }
+      row.counts[rec.status] = (row.counts[rec.status] || 0) + 1;
+      if (rec.note.trim()) {
+        const dShort = `${rec.date.slice(8, 10)}/${rec.date.slice(5, 7)}`;
+        row.notes.push(`${dShort} (${rec.status}): ${rec.note.trim()}`);
+      }
+    });
+
+    const rows = Array.from(byPengurus.values())
+      .map((r) => {
+        const eff =
+          r.counts.Hadir + r.counts.Izin + r.counts.Sakit + r.counts.Alfa;
+        return {
+          ...r,
+          effectiveDays: eff,
+          pct: eff > 0 ? Math.round((r.counts.Hadir / eff) * 100) : null,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'id', {sensitivity: 'base'}));
+
+    const totals: Record<AttendanceStatus, number> = {
+      Hadir: 0,
+      Izin: 0,
+      Sakit: 0,
+      Alfa: 0,
+      Libur: 0,
+    };
+    rows.forEach((r) => {
+      ATTENDANCE_STATUSES.forEach((st) => {
+        totals[st] += r.counts[st];
+      });
+    });
+    const effTotal = totals.Hadir + totals.Izin + totals.Sakit + totals.Alfa;
+    return {
+      rows,
+      totals,
+      recordedDates: Array.from(datesSet).sort(),
+      rate: effTotal > 0 ? Math.round((totals.Hadir / effTotal) * 100) : null,
+    };
+  }, [divisionPengurus, monthlyRecords]);
+
+  const divisionOverview = useMemo(() => {
+    if (!canViewAll) return [];
+    return availableDivisions.map((div) => {
+      const periodRecs =
+        activeTab === 'monthly'
+          ? allAttendance.filter(
+              (r) => r.divisionId === div.id && r.date.startsWith(selectedMonth)
+            )
+          : allAttendance.filter(
+              (r) =>
+                r.divisionId === div.id &&
+                r.date >= weekRange.start &&
+                r.date <= weekRange.end
+            );
+      const hadir = periodRecs.filter((r) => r.status === 'Hadir').length;
+      const eff = periodRecs.filter((r) => r.status !== 'Libur').length;
+      const rate = eff > 0 ? Math.round((hadir / eff) * 100) : null;
+      const datesCount = new Set(periodRecs.map((r) => r.date)).size;
+      return {
+        ...div,
+        totalEntries: periodRecs.length,
+        hadir,
+        rate,
+        datesCount,
+      };
+    });
+  }, [
+    canViewAll,
+    availableDivisions,
+    allAttendance,
+    activeTab,
+    selectedMonth,
+    weekRange,
+  ]);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <ClipboardCheck className="h-5 w-5 text-emerald-400" />
+            <h1 className="text-xl sm:text-2xl font-bold text-white font-display tracking-tight">
+              {canFill
+                ? 'Presensi & Kehadiran Pengurus'
+                : 'Rekap Presensi Per Divisi'}
+            </h1>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+            {canFill
+              ? `Pengisian kehadiran harian pengurus ${selectedDivId} — ${activeDivName}, rekap mingguan WhatsApp, dan laporan bulanan PDF.`
+              : 'Mode pantau khusus Management & Sekretaris — melihat rekapan presensi per divisi secara mingguan (WA) maupun bulanan (PDF).'}
+          </p>
+        </div>
+
+        {canViewAll ? (
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="attendance-div-select"
+              className="text-xs font-medium text-slate-400 whitespace-nowrap"
+            >
+              Pilih Divisi:
+            </label>
+            <select
+              id="attendance-div-select"
+              value={selectedDivId}
+              onChange={(e) => setSelectedDivId(e.target.value)}
+              className="rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs font-semibold text-white focus:border-[#009846] focus:outline-none"
+            >
+              {availableDivisions.map((div) => (
+                <option key={div.id} value={div.id}>
+                  {div.id} — {div.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/50 px-3.5 py-2 text-xs font-semibold text-emerald-200">
+            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+            <span>
+              {selectedDivId} · {activeDivName}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Division Overview Strip for Management & Sekretaris */}
+      {canViewAll && divisionOverview.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {divisionOverview.map((div) => {
+            const isSelected = div.id === selectedDivId;
+            return (
+              <button
+                key={div.id}
+                type="button"
+                onClick={() => setSelectedDivId(div.id)}
+                className={`text-left rounded-2xl border p-3.5 transition-all cursor-pointer ${
+                  isSelected
+                    ? 'border-[#009846] bg-[#16271e] text-white shadow-sm'
+                    : 'border-white/10 bg-[#14201a] text-slate-300 hover:border-emerald-500/40 hover:bg-[#182820]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-mono font-bold text-emerald-400">
+                    {div.id}
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-white">
+                    {div.rate !== null ? `${div.rate}%` : '—'}
+                  </span>
+                </div>
+                <div className="text-xs font-semibold text-white mt-1 line-clamp-1">
+                  {div.name}
+                </div>
+                <div className="text-[10.5px] text-slate-400 mt-1">
+                  {div.datesCount} hari tercatat
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Sub-navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+        {canFill && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('input')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === 'input'
+                ? 'bg-[#00823b] text-white shadow-xs'
+                : 'bg-[#14201a] border border-white/10 text-slate-300 hover:text-white hover:bg-white/[0.06]'
+            }`}
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            Isi Presensi Harian
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setActiveTab('weekly')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'weekly'
+              ? 'bg-[#00823b] text-white shadow-xs'
+              : 'bg-[#14201a] border border-white/10 text-slate-300 hover:text-white hover:bg-white/[0.06]'
+          }`}
+        >
+          <MessageSquareText className="h-4 w-4" />
+          Rekap Mingguan (WA)
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('monthly')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'monthly'
+              ? 'bg-[#00823b] text-white shadow-xs'
+              : 'bg-[#14201a] border border-white/10 text-slate-300 hover:text-white hover:bg-white/[0.06]'
+          }`}
+        >
+          <FileDown className="h-4 w-4" />
+          Rekap Bulanan (PDF)
+        </button>
+      </div>
+
+      {/* TAB 1: ISI PRESENSI (Khusus Ketua Divisi) */}
+      {canFill && activeTab === 'input' && (
+        <div className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-white/10 bg-[#101a15] flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-emerald-400" />
+                <label
+                  htmlFor="attendance-date-input"
+                  className="text-xs font-semibold text-slate-300"
+                >
+                  Tanggal Presensi:
+                </label>
+                <input
+                  id="attendance-date-input"
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value || todayYmd())}
+                  className="rounded-xl border border-white/15 bg-[#0d1511] px-3 py-1.5 text-xs font-medium text-white focus:border-[#009846] focus:outline-none"
+                />
+              </div>
+
+              {existingForDate.size > 0 ? (
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-950/70 border border-emerald-500/35 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Sudah diisi ({existingForDate.size} pengurus) · Bisa diperbarui
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-950/50 border border-amber-500/30 px-2.5 py-1 text-[11px] font-medium text-amber-200">
+                  Belum ada catatan pada tanggal ini
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleSetAllStatus('Hadir')}
+                className="rounded-lg border border-emerald-500/40 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/60 transition-colors cursor-pointer"
+              >
+                Semua Hadir
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetAllStatus('Libur')}
+                className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                Semua Libur
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="mx-5 mt-4 rounded-xl border border-rose-500/35 bg-rose-950/60 px-4 py-2.5 text-xs font-medium text-rose-200">
+              {error}
+            </div>
+          )}
+
+          {divisionPengurus.length === 0 ? (
+            <div className="p-10 text-center text-slate-400">
+              <Users className="h-9 w-9 mx-auto text-slate-500 mb-2" />
+              <p className="text-sm font-semibold text-white">
+                Belum ada pengurus aktif di {selectedDivId} — {activeDivName}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                Tambahkan anggota terlebih dahulu di menu Database Pengurus agar
+                nama pengurus otomatis muncul di daftar presensi.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="divide-y divide-white/[0.06]">
+                {divisionPengurus.map((peng, idx) => {
+                  const entry = draftMap[peng.id] ?? {
+                    status: 'Hadir' as AttendanceStatus,
+                    notes: '',
+                  };
+                  return (
+                    <div
+                      key={peng.id}
+                      className="p-4 sm:px-5 hover:bg-white/[0.02] transition-colors flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-4"
+                    >
+                      {/* Pengurus Identity */}
+                      <div className="flex items-start gap-3 lg:w-[260px] shrink-0">
+                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.06] text-[11px] font-mono font-semibold text-slate-300">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-white truncate">
+                            {peng.name}
+                          </div>
+                          <div className="text-xs text-slate-400 flex items-center gap-1.5 flex-wrap">
+                            <span>{peng.position}</span>
+                            {peng.isSecondary && (
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                                Rangkap
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 5 Status Buttons */}
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {ATTENDANCE_STATUSES.map((st) => {
+                          const isSelected = entry.status === st;
+                          return (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={() =>
+                                setDraftMap((prev) => ({
+                                  ...prev,
+                                  [peng.id]: {
+                                    status: st,
+                                    notes: prev[peng.id]?.notes ?? '',
+                                  },
+                                }))
+                              }
+                              className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                                isSelected
+                                  ? STATUS_STYLES[st].active
+                                  : 'border-white/10 bg-[#0d1511] text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                              }`}
+                            >
+                              {st}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Keterangan Input */}
+                      <div className="flex-1 min-w-0">
+                        <input
+                          type="text"
+                          value={entry.notes}
+                          onChange={(e) =>
+                            setDraftMap((prev) => ({
+                              ...prev,
+                              [peng.id]: {
+                                status: prev[peng.id]?.status ?? 'Hadir',
+                                notes: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder="Keterangan (opsional, misal: izin kuliah / sakit / tepat waktu)"
+                          maxLength={300}
+                          className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="p-4 sm:px-5 bg-[#101a15] border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-slate-400">
+                  Menampilkan{' '}
+                  <strong className="text-white">
+                    {divisionPengurus.length} pengurus aktif
+                  </strong>{' '}
+                  (urut abjad A–Z) untuk tanggal{' '}
+                  <strong className="text-white">
+                    {formatDateIndo(selectedDate)}
+                  </strong>
+                  .
+                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveAttendance()}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[#00823b] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Menyimpan Presensi...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" />
+                      Simpan Presensi ({divisionPengurus.length} Pengurus)
+                    </>
+                  )}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: REKAP MINGGUAN (FORMAT WA) */}
+      {activeTab === 'weekly' && (
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-400">
+                Periode Rekap Mingguan (Senin – Minggu)
+              </div>
+              <div className="text-base font-bold text-white mt-0.5 font-display">
+                {formatDateIndo(weekRange.start)} s/d{' '}
+                {formatDateIndo(weekRange.end)}
+              </div>
+              <div className="text-xs text-slate-400 mt-0.5">
+                {selectedDivId} — {activeDivName} ·{' '}
+                {weeklySummary.recordedDates.length} hari presensi tercatat
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setWeekAnchor((d) => shiftDateYmd(d, -7))}
+                className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Minggu Lalu
+              </button>
+              <input
+                type="date"
+                value={weekAnchor}
+                onChange={(e) => setWeekAnchor(e.target.value || todayYmd())}
+                aria-label="Pilih tanggal dalam minggu"
+                className="rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-1.5 text-xs font-medium text-white focus:border-[#009846] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setWeekAnchor((d) => shiftDateYmd(d, 7))}
+                className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+              >
+                Minggu Depan
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyWaRecap()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer"
+              >
+                {copiedWa ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Tersalin ke Clipboard
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Salin Rekap WA
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Weekly KPI Summary */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {ATTENDANCE_STATUSES.map((st) => (
+              <div
+                key={st}
+                className={`rounded-2xl border p-3.5 ${STATUS_STYLES[st].card}`}
+              >
+                <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                  {st}
+                </div>
+                <div className="text-2xl font-bold font-mono mt-1 text-white">
+                  {weeklySummary.totals[st]}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Table */}
+            <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+              <div className="px-4 py-3 border-b border-white/10 bg-[#101a15] flex items-center justify-between">
+                <h2 className="text-sm font-bold text-white">
+                  Tabel Rekap Mingguan ({weeklySummary.rows.length} Pengurus)
+                </h2>
+                <span className="text-[11px] text-slate-400">Urut Abjad A–Z</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 bg-[#0d1511]/60 text-slate-400">
+                      <th className="px-3 py-2.5 font-semibold w-9 text-center">
+                        No
+                      </th>
+                      <th className="px-3 py-2.5 font-semibold">Nama</th>
+                      <th className="px-2 py-2.5 font-semibold text-center">H</th>
+                      <th className="px-2 py-2.5 font-semibold text-center">I</th>
+                      <th className="px-2 py-2.5 font-semibold text-center">S</th>
+                      <th className="px-2 py-2.5 font-semibold text-center">A</th>
+                      <th className="px-2 py-2.5 font-semibold text-center">L</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06]">
+                    {weeklySummary.rows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="px-4 py-8 text-center text-slate-400"
+                        >
+                          Belum ada data pengurus pada divisi ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      weeklySummary.rows.map((r, idx) => (
+                        <tr key={r.pengurusId} className="hover:bg-white/[0.02]">
+                          <td className="px-3 py-2.5 text-center font-mono text-slate-500">
+                            {idx + 1}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="font-semibold text-white">
+                              {r.name}
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              {r.position}
+                            </div>
+                            {r.notes.length > 0 && (
+                              <div className="text-[11px] text-emerald-300/80 mt-1 italic">
+                                Ket: {r.notes.join('; ')}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-2 py-2.5 text-center font-mono font-semibold text-emerald-300">
+                            {r.counts.Hadir}
+                          </td>
+                          <td className="px-2 py-2.5 text-center font-mono text-sky-300">
+                            {r.counts.Izin}
+                          </td>
+                          <td className="px-2 py-2.5 text-center font-mono text-amber-300">
+                            {r.counts.Sakit}
+                          </td>
+                          <td className="px-2 py-2.5 text-center font-mono font-semibold text-rose-300">
+                            {r.counts.Alfa}
+                          </td>
+                          <td className="px-2 py-2.5 text-center font-mono text-slate-400">
+                            {r.counts.Libur}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Live WA Preview */}
+            <div className="lg:col-span-5 rounded-2xl border border-emerald-500/25 bg-[#14201a] overflow-hidden flex flex-col">
+              <div className="px-4 py-3 border-b border-white/10 bg-emerald-950/50 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <MessageSquareText className="h-4 w-4 text-emerald-400" />
+                  <h2 className="text-sm font-bold text-emerald-200">
+                    Pratinjau Format WhatsApp
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyWaRecap()}
+                  className="inline-flex items-center gap-1 rounded-full bg-white text-[#064e2b] hover:bg-emerald-100 px-3 py-1 text-[11px] font-bold cursor-pointer"
+                >
+                  {copiedWa ? (
+                    <>
+                      <Check className="h-3 w-3" />
+                      Tersalin
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      Salin WA
+                    </>
+                  )}
+                </button>
+              </div>
+              <pre className="p-4 text-xs leading-relaxed text-slate-200 whitespace-pre-wrap font-sans bg-[#0d1511] flex-1 overflow-y-auto max-h-[460px]">
+                {whatsappRecapText}
+              </pre>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: REKAP BULANAN (PDF) */}
+      {activeTab === 'monthly' && (
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-400">
+                Periode Rekap Bulanan
+              </div>
+              <div className="text-base font-bold text-white mt-0.5 font-display">
+                {formatMonthIndo(selectedMonth)} · {selectedDivId} —{' '}
+                {activeDivName}
+              </div>
+              <div className="text-xs text-slate-400 mt-0.5">
+                {monthlySummary.recordedDates.length} hari tercatat ·{' '}
+                {monthlySummary.rate !== null
+                  ? `Tingkat kehadiran efektif ${monthlySummary.rate}%`
+                  : 'Belum ada catatan presensi di bulan ini'}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(e) =>
+                  setSelectedMonth(e.target.value || todayYmd().slice(0, 7))
+                }
+                aria-label="Pilih bulan rekap"
+                className="rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-medium text-white focus:border-[#009846] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenAttendancePdf({
+                    divisionId: selectedDivId,
+                    month: selectedMonth,
+                  })
+                }
+                className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer"
+              >
+                <FileDown className="h-4 w-4" />
+                Unduh / Cetak PDF Bulanan
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+            {ATTENDANCE_STATUSES.map((st) => (
+              <div
+                key={st}
+                className={`rounded-2xl border p-3.5 ${STATUS_STYLES[st].card}`}
+              >
+                <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                  {st}
+                </div>
+                <div className="text-2xl font-bold font-mono mt-1 text-white">
+                  {monthlySummary.totals[st]}
+                </div>
+              </div>
+            ))}
+            <div className="rounded-2xl border border-emerald-500/40 bg-[#16271e] p-3.5 text-emerald-300">
+              <div className="text-[11px] font-semibold uppercase tracking-wide">
+                Kehadiran
+              </div>
+              <div className="text-2xl font-bold font-mono mt-1 text-white">
+                {monthlySummary.rate !== null ? `${monthlySummary.rate}%` : '—'}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+            <div className="px-4 py-3 border-b border-white/10 bg-[#101a15] flex items-center justify-between">
+              <h2 className="text-sm font-bold text-white">
+                Rincian Kehadiran Bulan {formatMonthIndo(selectedMonth)}
+              </h2>
+              <span className="text-[11px] text-slate-400">
+                H=Hadir · I=Izin · S=Sakit · A=Alfa · L=Libur
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 bg-[#0d1511]/60 text-slate-400">
+                    <th className="px-3 py-2.5 font-semibold w-10 text-center">
+                      No
+                    </th>
+                    <th className="px-3 py-2.5 font-semibold">Nama Pengurus</th>
+                    <th className="px-3 py-2.5 font-semibold">Jabatan</th>
+                    <th className="px-2.5 py-2.5 font-semibold text-center">
+                      Hadir
+                    </th>
+                    <th className="px-2.5 py-2.5 font-semibold text-center">
+                      Izin
+                    </th>
+                    <th className="px-2.5 py-2.5 font-semibold text-center">
+                      Sakit
+                    </th>
+                    <th className="px-2.5 py-2.5 font-semibold text-center">
+                      Alfa
+                    </th>
+                    <th className="px-2.5 py-2.5 font-semibold text-center">
+                      Libur
+                    </th>
+                    <th className="px-3 py-2.5 font-semibold text-center">
+                      % Hadir
+                    </th>
+                    <th className="px-3 py-2.5 font-semibold">Catatan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {monthlySummary.rows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={10}
+                        className="px-4 py-8 text-center text-slate-400"
+                      >
+                        Belum ada data pengurus pada divisi ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    monthlySummary.rows.map((r, idx) => (
+                      <tr key={r.pengurusId} className="hover:bg-white/[0.02]">
+                        <td className="px-3 py-2.5 text-center font-mono text-slate-500">
+                          {idx + 1}
+                        </td>
+                        <td className="px-3 py-2.5 font-semibold text-white">
+                          {r.name}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-300">
+                          {r.position}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-emerald-300">
+                          {r.counts.Hadir}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-center font-mono text-sky-300">
+                          {r.counts.Izin}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-center font-mono text-amber-300">
+                          {r.counts.Sakit}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-rose-300">
+                          {r.counts.Alfa}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-center font-mono text-slate-400">
+                          {r.counts.Libur}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-300">
+                          {r.pct !== null ? `${r.pct}%` : '—'}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-300 max-w-[260px]">
+                          {r.notes.length > 0 ? r.notes.join('; ') : '—'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

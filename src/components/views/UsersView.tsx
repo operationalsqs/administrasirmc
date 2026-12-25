@@ -13,9 +13,19 @@ import {
 } from 'lucide-react';
 import {RMC_APPS_SCRIPT_CODE} from '../../lib/appsScriptTemplate.ts';
 import {getDivisionNameById} from '../../lib/rbac.ts';
-import {fetchAppsScriptStatus} from '../../lib/rmcApiClient.ts';
+import {
+  fetchAppsScriptStatus,
+  requestShortLoginUrl,
+} from '../../lib/rmcApiClient.ts';
 import {listSqsAuditLogs} from '../../lib/rmcOperationsService.ts';
-import {buildShortLoginUrl} from '../../lib/shareLink.ts';
+import {
+  buildShortLoginUrl,
+  copyTextToClipboard,
+  getTargetLoginUrl,
+  isLocalOrigin,
+  isUrlAlreadyShort,
+  normalizeCustomShortLink,
+} from '../../lib/shareLink.ts';
 import {
   createSqsUser,
   listSqsUsers,
@@ -44,8 +54,12 @@ interface UsersViewProps {
   appsScriptUrl?: string | null;
   appsScriptConnected?: boolean;
   appsScriptOutdated?: boolean;
+  customShortLink?: string | null;
+  autoShortLink?: string | null;
+  onAutoShortLinkResolved?: (shortUrl: string) => void;
   onSaveAppsScriptUrl?: (url: string) => void;
   onClearAppsScriptUrl?: () => void;
+  onSaveCustomShortLink?: (url: string) => void;
   onConfirm: (req: ConfirmRequest) => void;
 }
 
@@ -57,8 +71,12 @@ export function UsersView({
   appsScriptUrl,
   appsScriptConnected = false,
   appsScriptOutdated = false,
+  customShortLink,
+  autoShortLink,
+  onAutoShortLinkResolved,
   onSaveAppsScriptUrl,
   onClearAppsScriptUrl,
+  onSaveCustomShortLink,
   onConfirm,
 }: UsersViewProps) {
   const [users, setUsers] = useState<UserSummary[]>([]);
@@ -96,6 +114,10 @@ export function UsersView({
   const [showCode, setShowCode] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedShareUrl, setCopiedShareUrl] = useState(false);
+  const [shorteningUrl, setShorteningUrl] = useState(false);
+  const [customAliasInput, setCustomAliasInput] = useState('');
+  const [creatingAlias, setCreatingAlias] = useState(false);
+  const [shortLinkInput, setShortLinkInput] = useState(customShortLink ?? '');
 
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -447,19 +469,110 @@ export function UsersView({
     }
   }
 
+  const shortShareUrl = buildShortLoginUrl({
+    spreadsheetId,
+    appsScriptUrl,
+    serverMode,
+    customShortLink,
+    autoShortLink,
+  });
+
   async function handleCopyShareUrl() {
-    const url = buildShortLoginUrl({
+    let resolvedAuto = autoShortLink ?? null;
+    const targetUrl = getTargetLoginUrl();
+    if (
+      !customShortLink &&
+      !resolvedAuto &&
+      !isLocalOrigin() &&
+      !isUrlAlreadyShort(targetUrl)
+    ) {
+      setShorteningUrl(true);
+      try {
+        const res = await requestShortLoginUrl(targetUrl);
+        if (res.shortUrl) {
+          resolvedAuto = res.shortUrl;
+          onAutoShortLinkResolved?.(res.shortUrl);
+        }
+      } finally {
+        setShorteningUrl(false);
+      }
+    }
+    const finalUrl = buildShortLoginUrl({
       spreadsheetId,
       appsScriptUrl,
       serverMode,
+      customShortLink,
+      autoShortLink: resolvedAuto,
     });
-    try {
-      await navigator.clipboard.writeText(url);
+    const ok = await copyTextToClipboard(finalUrl);
+    if (ok) {
       setCopiedShareUrl(true);
       setTimeout(() => setCopiedShareUrl(false), 2500);
-    } catch {
-      // ignore clipboard errors
     }
+  }
+
+  async function handleCreateAliasShortLink(e: FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    const alias = customAliasInput.trim();
+    if (!alias) return;
+    const targetUrl = getTargetLoginUrl();
+    if (isLocalOrigin()) {
+      setFeedback({
+        type: 'error',
+        text: 'Link pendek otomatis hanya bisa dibuat saat aplikasi diakses melalui alamat web online (bukan localhost).',
+      });
+      return;
+    }
+    setCreatingAlias(true);
+    try {
+      const res = await requestShortLoginUrl(targetUrl, alias);
+      if (!res.shortUrl) {
+        setFeedback({
+          type: 'error',
+          text:
+            res.error ||
+            'Gagal membuat link pendek custom. Coba gunakan nama alias lain.',
+        });
+        return;
+      }
+      setShortLinkInput(res.shortUrl);
+      onSaveCustomShortLink?.(res.shortUrl);
+      setCustomAliasInput('');
+      setFeedback({
+        type: 'success',
+        text: `Link pendek custom berhasil dibuat & disimpan: ${res.shortUrl}`,
+      });
+    } finally {
+      setCreatingAlias(false);
+    }
+  }
+
+  function handleSaveShortLink(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = shortLinkInput.trim();
+    if (!trimmed) {
+      onSaveCustomShortLink?.('');
+      setFeedback({
+        type: 'success',
+        text: 'Link pendek dikembalikan ke pemendek otomatis.',
+      });
+      return;
+    }
+    const normalized = normalizeCustomShortLink(trimmed);
+    if (!normalized) {
+      setFeedback({
+        type: 'error',
+        text: 'Format link pendek tidak valid. Contoh: https://is.gd/aplikasiadministrasirmc atau https://s.id/rmc-admin',
+      });
+      return;
+    }
+    setShortLinkInput(normalized);
+    onSaveCustomShortLink?.(normalized);
+    setFeedback({
+      type: 'success',
+      text: `Link pendek custom disimpan: ${normalized}`,
+    });
   }
 
   const crossDeviceReady = appsScriptConnected || serverMode;
@@ -1276,34 +1389,86 @@ export function UsersView({
           )}
         </form>
 
-        {appsScriptConnected && appsScriptUrl && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="text-emerald-200">
-              <strong className="text-white">Siap Dibagikan:</strong> Klik tombol
-              di kanan untuk menyalin link login website yang langsung terhubung ke{' '}
-              <code className="text-emerald-300">Code.gs</code>, atau isi{' '}
-              <code className="text-emerald-300">VITE_APPS_SCRIPT_URL</code> di
-              Vercel agar link utama langsung otomatis aktif.
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-4 space-y-3 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-semibold text-white">
+                Link Login Pendek (Langsung ke Halaman Login)
+              </div>
+              <div className="mt-1 font-mono text-emerald-300 break-all">
+                {shortShareUrl}
+              </div>
             </div>
             <button
               type="button"
+              disabled={shorteningUrl}
               onClick={() => void handleCopyShareUrl()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white text-[#064e2b] hover:bg-emerald-100 px-4 py-2 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white text-[#064e2b] hover:bg-emerald-100 disabled:opacity-60 px-4 py-2 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
             >
-              {copiedShareUrl ? (
+              {shorteningUrl ? (
+                <>Memendekkan Link...</>
+              ) : copiedShareUrl ? (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  Link Login Tersalin
+                  Link Pendek Tersalin
                 </>
               ) : (
                 <>
                   <Link2 className="h-3.5 w-3.5" />
-                  Salin Link Login Tim
+                  Salin Link Pendek
                 </>
               )}
             </button>
           </div>
-        )}
+
+          {onSaveCustomShortLink && (
+            <div className="pt-2.5 border-t border-emerald-500/20 space-y-2.5">
+              <form
+                onSubmit={(e) => void handleCreateAliasShortLink(e)}
+                className="flex flex-col sm:flex-row gap-2"
+              >
+                <div className="flex-1 flex items-center rounded-xl border border-white/15 bg-[#0d1511] px-3 py-1.5 focus-within:border-[#009846]">
+                  <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                    https://is.gd/
+                  </span>
+                  <input
+                    type="text"
+                    value={customAliasInput}
+                    onChange={(e) => setCustomAliasInput(e.target.value)}
+                    placeholder="administrasirmc"
+                    className="flex-1 bg-transparent px-1 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={creatingAlias || !customAliasInput.trim()}
+                  className="rounded-full bg-[#00823b] hover:bg-[#009846] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                >
+                  {creatingAlias ? 'Membuat...' : 'Buat Link Custom'}
+                </button>
+              </form>
+
+              <form
+                onSubmit={handleSaveShortLink}
+                className="flex flex-col sm:flex-row gap-2"
+              >
+                <input
+                  type="text"
+                  value={shortLinkInput}
+                  onChange={(e) => setShortLinkInput(e.target.value)}
+                  placeholder="Atau tempel link pendek sendiri (misal: s.id/rmc-admin)"
+                  className="flex-1 rounded-xl border border-white/15 bg-[#0d1511] px-3.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="rounded-full border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2 text-xs font-semibold text-emerald-200 cursor-pointer whitespace-nowrap"
+                >
+                  Simpan Link Custom
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

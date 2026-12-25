@@ -45,6 +45,14 @@ export function isRemoteSessionToken(token: string | null | undefined): boolean 
   return isServerSessionToken(token) || isAppsScriptSessionToken(token);
 }
 
+export interface PortalConfig {
+  appsScriptUrl?: string | null;
+  spreadsheetId?: string | null;
+  spreadsheetTitle?: string | null;
+  customShortLink?: string | null;
+  shortLinkCache?: Record<string, string>;
+}
+
 export interface RmcServerStatus {
   serverMode: boolean;
   serviceAccountEmail?: string;
@@ -52,9 +60,10 @@ export interface RmcServerStatus {
   spreadsheetTitle?: string | null;
   needsSetup?: boolean;
   sheetError?: string | null;
+  portalConfig?: PortalConfig;
 }
 
-export const EXPECTED_APPS_SCRIPT_VERSION = '2026-12-15-v11';
+export const EXPECTED_APPS_SCRIPT_VERSION = '2026-12-25-v12';
 
 export interface AppsScriptStatus {
   connected: boolean;
@@ -87,6 +96,60 @@ export async function fetchRmcServerStatus(
     return (await res.json()) as RmcServerStatus;
   } catch {
     return {serverMode: false};
+  }
+}
+
+export async function savePortalConfigToServer(
+  payload: PortalConfig
+): Promise<PortalConfig | null> {
+  try {
+    const res = await fetch('/api/rmc', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({action: 'savePortalConfig', payload}),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {portalConfig?: PortalConfig};
+    return json.portalConfig ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function requestShortLoginUrl(
+  targetUrl: string,
+  customAlias?: string
+): Promise<{shortUrl: string | null; error?: string}> {
+  try {
+    const res = await fetch('/api/rmc', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        action: 'shortenLink',
+        targetUrl,
+        ...(customAlias?.trim() ? {customAlias: customAlias.trim()} : {}),
+      }),
+    });
+    const json = (await res.json()) as {
+      ok?: boolean;
+      shortUrl?: string | null;
+      error?: string;
+    };
+    if (json.shortUrl && /^https?:\/\//i.test(json.shortUrl)) {
+      return {shortUrl: json.shortUrl};
+    }
+    return {shortUrl: null, error: json.error};
+  } catch {
+    return {
+      shortUrl: null,
+      error: 'Gagal menghubungi server untuk memendekkan link.',
+    };
   }
 }
 

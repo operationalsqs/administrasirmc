@@ -223,6 +223,17 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Status',
     'Catatan',
   ],
+  'Presensi Pengurus': [
+    'ID Presensi',
+    'Tanggal',
+    'Division ID',
+    'ID Pengurus',
+    'Nama Pengurus',
+    'Status',
+    'Keterangan',
+    'Dicatat Oleh',
+    'Diperbarui Pada',
+  ],
   'Audit Log': [
     'Waktu',
     'User ID',

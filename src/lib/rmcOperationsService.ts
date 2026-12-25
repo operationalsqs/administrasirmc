@@ -1,8 +1,11 @@
 import {
+  ATTENDANCE_STATUSES,
   RMC_DIVISIONS,
   type AgendaKind,
   type AgendaRecord,
   type AgendaStatus,
+  type AttendanceRecord,
+  type AttendanceStatus,
   type AuditLogRecord,
   type DivisionBudgetRecord,
   type DivisionRecord,
@@ -1313,3 +1316,172 @@ export async function listSqsAuditLogs(
   }
   return all.slice(0, 300);
 }
+
+// 9. PRESENSI / KEHADIRAN PENGURUS (Khusus Ketua Divisi untuk mengisi)
+export interface SaveAttendanceEntryInput {
+  pengurusId: string;
+  pengurusName: string;
+  status: AttendanceStatus;
+  note?: string;
+}
+
+export interface SaveAttendanceBatchPayload {
+  date: string;
+  divisionId: string;
+  entries: SaveAttendanceEntryInput[];
+}
+
+export async function saveSqsAttendanceBatch(
+  spreadsheetId: string,
+  accessToken: string,
+  actor: SessionUser,
+  payload: SaveAttendanceBatchPayload
+): Promise<AttendanceRecord[]> {
+  if (isRemoteSessionToken(accessToken)) {
+    const res = await callRemote<{records: AttendanceRecord[]}>(
+      'saveAttendanceBatch',
+      accessToken,
+      {spreadsheetId, payload}
+    );
+    return res.records ?? [];
+  }
+
+  if (actor.role !== 'Ketua Divisi') {
+    throw new Error(
+      'Akses ditolak. Hanya Ketua Divisi yang dapat mengisi atau mengubah presensi pengurus.'
+    );
+  }
+
+  const actorDivId = String(actor.divisionId ?? '').trim();
+  const requestedDivId = String(payload.divisionId ?? '').trim() || actorDivId;
+  if (!actorDivId || requestedDivId !== actorDivId) {
+    throw new Error(
+      'Akses ditolak. Ketua Divisi hanya dapat mengisi presensi untuk divisinya sendiri.'
+    );
+  }
+
+  const cleanDate = String(payload.date ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error('Format tanggal presensi tidak valid (gunakan YYYY-MM-DD).');
+  }
+
+  const rawEntries = Array.isArray(payload.entries) ? payload.entries : [];
+  if (rawEntries.length === 0) {
+    throw new Error('Daftar pengurus untuk presensi tidak boleh kosong.');
+  }
+  if (rawEntries.length > 200) {
+    throw new Error('Jumlah entri presensi melebihi batas maksimum.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const recordedBy = actor.name || actor.userId;
+
+  const existingRows = await getSheetRows(
+    spreadsheetId,
+    'Presensi Pengurus',
+    accessToken
+  );
+
+  // Map existing rows by composite key: date|divisionId|pengurusId
+  const existingRowIdxByKey = new Map<string, {idx: number; id: string}>();
+  existingRows.forEach((r, idx) => {
+    const rId = String(r[0] ?? '').trim();
+    const rDate = String(r[1] ?? '').trim().slice(0, 10);
+    const rDiv = String(r[2] ?? '').trim();
+    const rPengId = String(r[3] ?? '').trim();
+    if (rDate && rDiv && rPengId) {
+      existingRowIdxByKey.set(`${rDate}|${rDiv}|${rPengId}`, {
+        idx,
+        id: rId,
+      });
+    }
+  });
+
+  const savedRecords: AttendanceRecord[] = [];
+  const rowsToAppend: (string | number)[][] = [];
+  const updateTasks: Promise<unknown>[] = [];
+
+  for (const entry of rawEntries) {
+    const pengurusId = String(entry.pengurusId ?? '').trim().slice(0, 40);
+    const pengurusName = String(entry.pengurusName ?? '').trim().slice(0, 120);
+    if (!pengurusId || !pengurusName) continue;
+
+    const rawStatus = String(entry.status ?? '').trim();
+    const status: AttendanceStatus = ATTENDANCE_STATUSES.includes(
+      rawStatus as AttendanceStatus
+    )
+      ? (rawStatus as AttendanceStatus)
+      : 'Hadir';
+    const note = String(entry.note ?? '').trim().slice(0, 300);
+
+    const key = `${cleanDate}|${actorDivId}|${pengurusId}`;
+    const existing = existingRowIdxByKey.get(key);
+    const recordId =
+      existing?.id || `PRS-${cleanDate.replace(/-/g, '')}-${actorDivId}-${pengurusId}`;
+
+    const rowValues = [
+      recordId,
+      cleanDate,
+      actorDivId,
+      pengurusId,
+      pengurusName,
+      status,
+      note,
+      recordedBy,
+      nowIso,
+    ];
+
+    if (existing) {
+      updateTasks.push(
+        updateSheetRange(
+          spreadsheetId,
+          `'Presensi Pengurus'!A${existing.idx + 2}:I${existing.idx + 2}`,
+          [rowValues],
+          accessToken
+        )
+      );
+    } else {
+      rowsToAppend.push(rowValues);
+    }
+
+    savedRecords.push({
+      id: recordId,
+      date: cleanDate,
+      divisionId: actorDivId,
+      pengurusId,
+      pengurusName,
+      status,
+      note,
+      recordedBy,
+      updatedAt: nowIso,
+    });
+  }
+
+  if (savedRecords.length === 0) {
+    throw new Error('Tidak ada data pengurus valid untuk disimpan.');
+  }
+
+  if (rowsToAppend.length > 0) {
+    updateTasks.push(
+      appendSheetRows(
+        spreadsheetId,
+        'Presensi Pengurus',
+        rowsToAppend,
+        accessToken
+      )
+    );
+  }
+
+  const hadirCount = savedRecords.filter((r) => r.status === 'Hadir').length;
+  updateTasks.push(
+    appendAuditLog(spreadsheetId, accessToken, actor, {
+      action: 'SAVE_ATTENDANCE',
+      target: `${actorDivId} · ${cleanDate}`,
+      detail: `${savedRecords.length} pengurus dicatat (Hadir: ${hadirCount})`,
+    })
+  );
+
+  await Promise.all(updateTasks);
+  return savedRecords;
+}
+

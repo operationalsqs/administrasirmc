@@ -8,6 +8,7 @@ import {
   CalendarClock,
   Check,
   CheckSquare,
+  ClipboardCheck,
   Coins,
   Copy,
   Database,
@@ -23,11 +24,16 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   UserCheck,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
+import {
+  AttendanceRecapPdfModal,
+  type AttendanceMonthlyPdfTarget,
+} from './components/AttendanceRecapPdfModal.tsx';
 import {AuthScreen} from './components/AuthScreen.tsx';
 import {RmcLogo} from './components/BrandMark.tsx';
 import {ConfirmDialog, type ConfirmRequest} from './components/ConfirmDialog.tsx';
@@ -39,7 +45,9 @@ import {
   CorrespondenceView,
   ReportsView,
 } from './components/views/AdminOpsReportsAuditView.tsx';
+import {AiAssistantView} from './components/views/AiAssistantView.tsx';
 import {ArchiveView} from './components/views/ArchiveView.tsx';
+import {AttendanceView} from './components/views/AttendanceView.tsx';
 import {DashboardView} from './components/views/DashboardView.tsx';
 import {DatabaseView} from './components/views/DatabaseView.tsx';
 import {
@@ -74,6 +82,8 @@ import {
   fetchAppsScriptStatus,
   fetchRmcServerStatus,
   isRemoteSessionToken,
+  requestShortLoginUrl,
+  savePortalConfigToServer,
   setActiveAppsScriptUrl,
   type AppsScriptStatus,
   type RmcServerStatus,
@@ -88,9 +98,17 @@ import {
 import {
   SHORT_LOGIN_PATH,
   buildShortLoginUrl,
+  copyTextToClipboard,
   expandAppsScriptParam,
+  getCachedAutoShortLink,
   getDefaultAppsScriptUrl,
+  getStoredCustomShortLink,
+  getTargetLoginUrl,
+  isLocalOrigin,
   isLoginEntryPath,
+  isUrlAlreadyShort,
+  saveCachedAutoShortLink,
+  saveStoredCustomShortLink,
 } from './lib/shareLink.ts';
 import {fetchSqsAppData, getSqsAuthStatus} from './lib/sheetsService.ts';
 import {
@@ -111,6 +129,8 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   {id: 'dashboard', icon: LayoutDashboard},
+  {id: 'ai', icon: Sparkles},
+  {id: 'attendance', icon: ClipboardCheck},
   {id: 'quotations', icon: FileSpreadsheet},
   {id: 'invoices', icon: Receipt},
   {id: 'finance', icon: Wallet},
@@ -293,6 +313,12 @@ export default function App() {
   const [appsScriptUrl, setAppsScriptUrlState] = useState<string | null>(
     resolveInitialAppsScriptUrl
   );
+  const [customShortLink, setCustomShortLinkState] = useState<string | null>(
+    getStoredCustomShortLink
+  );
+  const [autoShortLink, setAutoShortLink] = useState<string | null>(() =>
+    getCachedAutoShortLink(getTargetLoginUrl())
+  );
   const [checkingAppsScript, setCheckingAppsScript] = useState<boolean>(() =>
     Boolean(resolveInitialAppsScriptUrl())
   );
@@ -313,6 +339,7 @@ export default function App() {
   const [initialTabState] = useState(resolveInitialRequestedTab);
   const [activeTab, setActiveTab] = useState<NavTab>(initialTabState.tab);
   const [rbacDeniedNotice, setRbacDeniedNotice] = useState<string | null>(null);
+  const [toastNotice, setToastNotice] = useState<string | null>(null);
   const [preselectedQtnNo, setPreselectedQtnNo] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
@@ -321,9 +348,21 @@ export default function App() {
   );
   const [previewFundReq, setPreviewFundReq] =
     useState<FundRequestRecord | null>(null);
+  const [previewAttendancePdf, setPreviewAttendancePdf] =
+    useState<AttendanceMonthlyPdfTarget | null>(null);
 
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToastNotice(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastNotice) return;
+    const timer = setTimeout(() => setToastNotice(null), 3500);
+    return () => clearTimeout(timer);
+  }, [toastNotice]);
 
   // Guard navigation helper: enforces RBAC on every tab transition
   const navigateToTab = useCallback(
@@ -594,15 +633,54 @@ export default function App() {
     };
   }, [appsScriptUrl]);
 
-  // Check if server-side cross-device login (/api/rmc) is active
+  // Fetch server status & shared portalConfig so clean /rmc links auto-connect across devices
   useEffect(() => {
-    if (appsScriptStatus.connected) return;
     let cancelled = false;
     (async () => {
       const status = await fetchRmcServerStatus(spreadsheetId);
       if (cancelled) return;
       setServerStatus(status);
-      if (status.serverMode) {
+
+      const pc = status.portalConfig;
+      if (pc) {
+        if (!appsScriptUrl && pc.appsScriptUrl) {
+          setAppsScriptUrlState(pc.appsScriptUrl);
+          setActiveAppsScriptUrl(pc.appsScriptUrl);
+          try {
+            localStorage.setItem(APPS_SCRIPT_URL_KEY, pc.appsScriptUrl);
+          } catch {
+            // ignore
+          }
+        }
+        if (!spreadsheetId && pc.spreadsheetId) {
+          setSpreadsheetId(pc.spreadsheetId);
+          try {
+            localStorage.setItem(SHEET_ID_KEY, pc.spreadsheetId);
+          } catch {
+            // ignore
+          }
+        }
+        if (!spreadsheetTitle && pc.spreadsheetTitle) {
+          setSpreadsheetTitle(pc.spreadsheetTitle);
+          try {
+            localStorage.setItem(SHEET_TITLE_KEY, pc.spreadsheetTitle);
+          } catch {
+            // ignore
+          }
+        }
+        if (!customShortLink && pc.customShortLink) {
+          const saved = saveStoredCustomShortLink(pc.customShortLink);
+          setCustomShortLinkState(saved);
+        }
+        const targetUrl = getTargetLoginUrl();
+        const serverShort = pc.shortLinkCache?.[targetUrl];
+        if (serverShort) {
+          saveCachedAutoShortLink(targetUrl, serverShort);
+          setAutoShortLink(serverShort);
+        }
+      }
+
+      if (status.serverMode && !appsScriptStatus.connected) {
         if (!spreadsheetId && status.configuredSpreadsheetId) {
           setSpreadsheetId(status.configuredSpreadsheetId);
         }
@@ -628,7 +706,25 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [spreadsheetId, appsScriptStatus.connected]);
+  }, [spreadsheetId, spreadsheetTitle, appsScriptUrl, customShortLink, appsScriptStatus.connected]);
+
+  // Pre-shorten long hosting URL automatically in background so Copy Link is always short & instant
+  useEffect(() => {
+    if (customShortLink || autoShortLink) return;
+    const targetUrl = getTargetLoginUrl();
+    if (isLocalOrigin() || isUrlAlreadyShort(targetUrl)) return;
+    let cancelled = false;
+    (async () => {
+      const res = await requestShortLoginUrl(targetUrl);
+      if (!cancelled && res.shortUrl) {
+        saveCachedAutoShortLink(targetUrl, res.shortUrl);
+        setAutoShortLink(res.shortUrl);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [customShortLink, autoShortLink]);
 
   // Persist login session only in sessionStorage so opening the app/link fresh always lands on Login
   useEffect(() => {
@@ -899,6 +995,10 @@ export default function App() {
     } catch {
       // ignore
     }
+    void savePortalConfigToServer({
+      spreadsheetId: id,
+      spreadsheetTitle: title,
+    });
   }
 
   function handleResetSpreadsheet() {
@@ -994,6 +1094,11 @@ export default function App() {
     } catch {
       // ignore
     }
+    void savePortalConfigToServer({
+      appsScriptUrl: clean,
+      spreadsheetId,
+      spreadsheetTitle,
+    });
   }
 
   function handleClearAppsScriptUrl() {
@@ -1005,20 +1110,54 @@ export default function App() {
     } catch {
       // ignore
     }
+    void savePortalConfigToServer({appsScriptUrl: null});
   }
 
+  function handleSaveCustomShortLink(raw: string) {
+    const saved = saveStoredCustomShortLink(raw.trim() || null);
+    setCustomShortLinkState(saved);
+    void savePortalConfigToServer({customShortLink: saved});
+  }
+
+  const handleAutoShortLinkResolved = useCallback((shortUrl: string) => {
+    const targetUrl = getTargetLoginUrl();
+    saveCachedAutoShortLink(targetUrl, shortUrl);
+    setAutoShortLink(shortUrl);
+  }, []);
+
   async function handleCopyAutoLoginLink() {
+    void savePortalConfigToServer({
+      appsScriptUrl,
+      spreadsheetId,
+      spreadsheetTitle,
+      customShortLink,
+    });
+    let resolvedAuto = autoShortLink;
+    const targetUrl = getTargetLoginUrl();
+    if (
+      !customShortLink &&
+      !resolvedAuto &&
+      !isLocalOrigin() &&
+      !isUrlAlreadyShort(targetUrl)
+    ) {
+      const res = await requestShortLoginUrl(targetUrl);
+      if (res.shortUrl) {
+        resolvedAuto = res.shortUrl;
+        handleAutoShortLinkResolved(res.shortUrl);
+      }
+    }
     const url = buildShortLoginUrl({
       spreadsheetId,
       appsScriptUrl,
       serverMode: serverStatus.serverMode,
+      customShortLink,
+      autoShortLink: resolvedAuto,
     });
-    try {
-      await navigator.clipboard.writeText(url);
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
       setCopiedSheetLink(true);
+      showToast(`Link login singkat tersalin: ${url}`);
       setTimeout(() => setCopiedSheetLink(false), 2500);
-    } catch {
-      // ignore clipboard errors
     }
   }
 
@@ -1047,6 +1186,9 @@ export default function App() {
           appsScriptUrl={appsScriptUrl}
           appsScriptConnected={appsScriptStatus.connected}
           appsScriptChecking={checkingAppsScript}
+          customShortLink={customShortLink}
+          autoShortLink={autoShortLink}
+          onAutoShortLinkResolved={handleAutoShortLinkResolved}
           onClearSheetError={() => setSheetError(null)}
           onGoogleConnected={(user, token) => {
             setGoogleUser(user);
@@ -1105,6 +1247,14 @@ export default function App() {
             request={previewFundReq}
             data={appData}
             onClose={() => setPreviewFundReq(null)}
+          />
+        )}
+
+        {previewAttendancePdf && appData && (
+          <AttendanceRecapPdfModal
+            target={previewAttendancePdf}
+            data={appData}
+            onClose={() => setPreviewAttendancePdf(null)}
           />
         )}
 
@@ -1209,8 +1359,8 @@ export default function App() {
                   onClick={() => void handleCopyAutoLoginLink()}
                   title={
                     copiedSheetLink
-                      ? 'Link Login Tersalin!'
-                      : 'Salin Link Login (/aplikasiadministrasirmc)'
+                      ? 'Link Pendek Tersalin!'
+                      : 'Salin Link Pendek (administrasirmc)'
                   }
                   className={`h-9 w-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
                     copiedSheetLink
@@ -1334,6 +1484,23 @@ export default function App() {
           </header>
 
           <main className="flex-1 px-5 lg:px-7 py-6 max-w-[1440px] w-full mx-auto">
+            {toastNotice && (
+              <div className="mb-5 rounded-2xl border border-emerald-500/35 bg-emerald-950/70 px-5 py-3 text-xs text-emerald-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span className="break-all">{toastNotice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setToastNotice(null)}
+                  className="text-emerald-200 hover:text-white cursor-pointer"
+                  aria-label="Tutup notifikasi"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
             {rbacDeniedNotice && (
               <div className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-950/60 px-5 py-3.5 text-xs text-rose-200 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
@@ -1404,6 +1571,28 @@ export default function App() {
                     onOpenArchiveDoc={setPreviewDoc}
                   />
                 )}
+                {effectiveTab === 'ai' &&
+                  canAccessTab(sessionUser, 'ai') && (
+                    <AiAssistantView
+                      user={sessionUser}
+                      data={appData}
+                      accessToken={accessToken}
+                      onNotify={showToast}
+                    />
+                  )}
+                {effectiveTab === 'attendance' &&
+                  canAccessTab(sessionUser, 'attendance') && (
+                    <AttendanceView
+                      data={appData}
+                      user={sessionUser}
+                      spreadsheetId={spreadsheetId}
+                      accessToken={accessToken}
+                      onRefresh={scheduleBackgroundRefresh}
+                      onPatchData={patchAppData}
+                      onNotify={showToast}
+                      onOpenAttendancePdf={setPreviewAttendancePdf}
+                    />
+                  )}
                 {effectiveTab === 'quotations' &&
                   canAccessTab(sessionUser, 'quotations') && (
                     <QuotationView
@@ -1598,8 +1787,12 @@ export default function App() {
                       appsScriptUrl={appsScriptUrl}
                       appsScriptConnected={appsScriptStatus.connected}
                       appsScriptOutdated={appsScriptOutdated}
+                      customShortLink={customShortLink}
+                      autoShortLink={autoShortLink}
+                      onAutoShortLinkResolved={handleAutoShortLinkResolved}
                       onSaveAppsScriptUrl={handleSaveAppsScriptUrl}
                       onClearAppsScriptUrl={handleClearAppsScriptUrl}
+                      onSaveCustomShortLink={handleSaveCustomShortLink}
                       onConfirm={handleConfirmRequest}
                     />
                   )}

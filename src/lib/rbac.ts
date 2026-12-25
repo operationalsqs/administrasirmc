@@ -9,12 +9,14 @@ import {
 
 export const ALL_NAV_TABS: NavTab[] = [
   'dashboard',
+  'ai',
   'quotations',
   'invoices',
   'finance',
   'budgets',
   'programs',
   'tasks',
+  'attendance',
   'divisions',
   'pengurus',
   'services',
@@ -30,12 +32,14 @@ export const ALL_NAV_TABS: NavTab[] = [
 const ROLE_TABS: Record<Role, NavTab[]> = {
   Management: [
     'dashboard',
+    'ai',
     'quotations',
     'invoices',
     'finance',
     'budgets',
     'programs',
     'tasks',
+    'attendance',
     'divisions',
     'pengurus',
     'services',
@@ -49,9 +53,11 @@ const ROLE_TABS: Record<Role, NavTab[]> = {
   ],
   Sekretaris: [
     'dashboard',
+    'ai',
     'quotations',
     'invoices',
     'budgets',
+    'attendance',
     'services',
     'database',
     'correspondence',
@@ -62,6 +68,7 @@ const ROLE_TABS: Record<Role, NavTab[]> = {
   ],
   Bendahara: [
     'dashboard',
+    'ai',
     'invoices',
     'finance',
     'budgets',
@@ -71,11 +78,13 @@ const ROLE_TABS: Record<Role, NavTab[]> = {
   ],
   'Ketua Divisi': [
     'dashboard',
+    'ai',
     'programs',
     'budgets',
     'finance',
     'pengurus',
     'tasks',
+    'attendance',
     'archive',
     'reports',
   ],
@@ -327,6 +336,11 @@ export const ROLE_PERMISSIONS = {
   canManageAgendas: (role: Role) =>
     role === 'Management' || role === 'Sekretaris',
 
+  // Attendance (Presensi Pengurus)
+  canFillAttendance: (role: Role) => role === 'Ketua Divisi',
+  canViewAllAttendanceRecap: (role: Role) =>
+    role === 'Management' || role === 'Sekretaris',
+
   // Account Management & Audit Log
   canManageUsers: (role: Role) => role === 'Management',
   canViewAuditLog: (role: Role) => role === 'Management',
@@ -370,6 +384,10 @@ export function getTabLabelForRole(tab: NavTab, role: Role): string {
       return 'Agenda & Rapat';
     case 'tasks':
       return 'Task Management';
+    case 'attendance':
+      return role === 'Ketua Divisi' ? 'Presensi Divisi' : 'Rekap Presensi';
+    case 'ai':
+      return 'Asisten AI';
     case 'reports':
       if (role === 'Management') return 'Laporan Organisasi';
       if (role === 'Sekretaris') return 'Laporan Administrasi';

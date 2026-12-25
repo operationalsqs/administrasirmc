@@ -1,10 +1,13 @@
 import {
+  ATTENDANCE_STATUSES,
   RMC_DIVISIONS,
   ROLES,
   type AgendaKind,
   type AgendaRecord,
   type AgendaStatus,
   type AppDataPayload,
+  type AttendanceRecord,
+  type AttendanceStatus,
   type AuditLogRecord,
   type CooperationStatus,
   type DiscountType,
@@ -707,6 +710,7 @@ export async function fetchSqsAppData(
   }
   if (role === 'Management' || role === 'Sekretaris' || role === 'Ketua Divisi') {
     neededTables.add('Surat Menyurat');
+    neededTables.add('Presensi Pengurus');
   }
   if (role === 'Management' || role === 'Bendahara' || role === 'Ketua Divisi') {
     neededTables.add('Transaksi Keuangan');
@@ -757,6 +761,7 @@ export async function fetchSqsAppData(
   const letterRows = byTable('Surat Menyurat').filter((r) => String(r[0] ?? '').trim());
   const agendaRows = byTable('Agenda Rapat').filter((r) => String(r[0] ?? '').trim());
   const taskRows = byTable('Division Tasks').filter((r) => String(r[0] ?? '').trim());
+  const attendanceRows = byTable('Presensi Pengurus').filter((r) => String(r[0] ?? '').trim());
   const auditRows = byTable('Audit Log').filter((r) => String(r[0] ?? '').trim());
 
   const validCoopStatuses: CooperationStatus[] = [
@@ -1205,6 +1210,26 @@ export async function fetchSqsAppData(
     notes: String(r[8] ?? '').trim(),
   }));
 
+  const allAttendance: AttendanceRecord[] = attendanceRows.map((r) => {
+    const rawStatus = String(r[5] ?? '').trim();
+    const status: AttendanceStatus = ATTENDANCE_STATUSES.includes(
+      rawStatus as AttendanceStatus
+    )
+      ? (rawStatus as AttendanceStatus)
+      : 'Hadir';
+    return {
+      id: String(r[0] ?? '').trim(),
+      date: normalizeDateStr(r[1]),
+      divisionId: String(r[2] ?? '').trim(),
+      pengurusId: String(r[3] ?? '').trim(),
+      pengurusName: String(r[4] ?? '').trim(),
+      status,
+      note: String(r[6] ?? '').trim(),
+      recordedBy: String(r[7] ?? '').trim(),
+      updatedAt: String(r[8] ?? '').trim(),
+    };
+  });
+
   const allAuditLogs: AuditLogRecord[] = auditRows.map((r) => ({
     timestamp: String(r[0] ?? '').trim(),
     userId: String(r[1] ?? '').trim(),
@@ -1264,6 +1289,9 @@ export async function fetchSqsAppData(
       tasks: [
         ...allTasks.filter((t) => viewableSet.has(t.divisionId)),
       ].reverse(),
+      attendance: [
+        ...allAttendance.filter((a) => a.divisionId === divId),
+      ].reverse(),
       auditLogs: [],
       stats: {
         quotationCount: 0,
@@ -1303,6 +1331,7 @@ export async function fetchSqsAppData(
         memberSet.size > 0
           ? [...allTasks.filter((t) => memberSet.has(t.divisionId))].reverse()
           : [],
+      attendance: [...allAttendance].reverse(),
       auditLogs: [],
       stats: {
         quotationCount: quotations.length,
@@ -1355,6 +1384,7 @@ export async function fetchSqsAppData(
         memberSet.size > 0
           ? [...allTasks.filter((t) => memberSet.has(t.divisionId))].reverse()
           : [],
+      attendance: [],
       auditLogs: [],
       stats: {
         quotationCount: 0,
@@ -1394,6 +1424,7 @@ export async function fetchSqsAppData(
     letters: [...allLetters].reverse(),
     agendas: [...allAgendas].reverse(),
     tasks: [...allTasks].reverse(),
+    attendance: [...allAttendance].reverse(),
     auditLogs: [...allAuditLogs].reverse().slice(0, 300),
     stats: {
       quotationCount: quotations.length,

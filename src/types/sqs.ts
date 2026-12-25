@@ -20,6 +20,8 @@ export type NavTab =
   | 'correspondence'
   | 'agendas'
   | 'tasks'
+  | 'attendance'
+  | 'ai'
   | 'reports'
   | 'audit'
   | 'users';
@@ -360,6 +362,28 @@ export interface DivisionTaskRecord {
   notes: string;
 }
 
+export type AttendanceStatus = 'Hadir' | 'Alfa' | 'Izin' | 'Sakit' | 'Libur';
+
+export const ATTENDANCE_STATUSES: AttendanceStatus[] = [
+  'Hadir',
+  'Alfa',
+  'Izin',
+  'Sakit',
+  'Libur',
+];
+
+export interface AttendanceRecord {
+  id: string;
+  date: string;
+  divisionId: string;
+  pengurusId: string;
+  pengurusName: string;
+  status: AttendanceStatus;
+  note: string;
+  recordedBy: string;
+  updatedAt: string;
+}
+
 export interface AuditLogRecord {
   timestamp: string;
   userId: string;
@@ -400,5 +424,6 @@ export interface AppDataPayload {
   letters?: LetterRecord[];
   agendas?: AgendaRecord[];
   tasks?: DivisionTaskRecord[];
+  attendance?: AttendanceRecord[];
   auditLogs?: AuditLogRecord[];
 }

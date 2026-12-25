@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'path';
 import {createServer as createViteServer} from 'vite';
 import {handleRmcApiRequest} from './server/rmcApi.ts';
+import {handleRmcAiRequest} from './server/aiApi.ts';
 
 const PORT = 3000;
 
@@ -11,6 +12,10 @@ async function startServer() {
 
   app.all('/api/rmc', (req, res) => {
     void handleRmcApiRequest(req, res);
+  });
+
+  app.all('/api/ai', (req, res) => {
+    void handleRmcAiRequest(req, res);
   });
 
   if (process.env.NODE_ENV === 'production') {

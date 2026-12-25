@@ -1,9 +1,11 @@
-import {DEFAULT_SPREADSHEET_ID} from './sheetsApi.ts';
-
-export const SHORT_LOGIN_PATH = '/aplikasiadministrasirmc';
+export const SHORT_LOGIN_PATH = '/administrasirmc';
+export const CUSTOM_SHORT_LINK_KEY = 'rmc_custom_short_link';
+export const AUTO_SHORT_LINK_CACHE_KEY = 'rmc_auto_short_links';
 
 const LOGIN_ENTRY_PATHS = new Set([
   SHORT_LOGIN_PATH,
+  '/rmc',
+  '/aplikasiadministrasirmc',
   '/login',
   '/masuk',
 ]);
@@ -39,44 +41,159 @@ export function getDefaultAppsScriptUrl(): string | null {
   return typeof envUrl === 'string' && envUrl.trim() ? envUrl.trim() : null;
 }
 
+export function getTargetLoginUrl(): string {
+  return `${window.location.origin}${SHORT_LOGIN_PATH}`;
+}
+
+export function isLocalOrigin(origin = window.location.origin): boolean {
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return (
+      host === 'localhost' ||
+      host.startsWith('127.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('10.') ||
+      !host.includes('.')
+    );
+  } catch {
+    return true;
+  }
+}
+
+export function isUrlAlreadyShort(url: string): boolean {
+  return url.length <= 36;
+}
+
+export function normalizeCustomShortLink(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+      return null;
+    }
+    const clean = parsed.toString();
+    return clean.endsWith('/') && parsed.pathname === '/' && !parsed.search && !parsed.hash
+      ? clean.slice(0, -1)
+      : clean;
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredCustomShortLink(): string | null {
+  try {
+    const stored = localStorage.getItem(CUSTOM_SHORT_LINK_KEY);
+    return stored ? normalizeCustomShortLink(stored) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredCustomShortLink(raw: string | null): string | null {
+  const normalized = raw ? normalizeCustomShortLink(raw) : null;
+  try {
+    if (normalized) {
+      localStorage.setItem(CUSTOM_SHORT_LINK_KEY, normalized);
+    } else {
+      localStorage.removeItem(CUSTOM_SHORT_LINK_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return normalized;
+}
+
+export function getCachedAutoShortLink(targetUrl: string): string | null {
+  try {
+    const raw = localStorage.getItem(AUTO_SHORT_LINK_CACHE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, string>;
+    const found = map?.[targetUrl];
+    return found ? normalizeCustomShortLink(found) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedAutoShortLink(
+  targetUrl: string,
+  shortUrl: string
+): void {
+  const clean = normalizeCustomShortLink(shortUrl);
+  if (!clean) return;
+  try {
+    const raw = localStorage.getItem(AUTO_SHORT_LINK_CACHE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    map[targetUrl] = clean;
+    localStorage.setItem(AUTO_SHORT_LINK_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below for iframe / post-async clipboard restrictions
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.pointerEvents = 'none';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export interface ShortLoginUrlOptions {
   spreadsheetId?: string | null;
   appsScriptUrl?: string | null;
   serverMode?: boolean;
+  customShortLink?: string | null;
+  autoShortLink?: string | null;
 }
 
 /**
- * Builds a clean, short shareable URL pointing directly to the RMC Login page
- * (`/aplikasiadministrasirmc`). Avoids redundant query parameters whenever
- * environment defaults or server mode already supply the connection.
+ * Returns the shortest ready-to-copy URL pointing to the RMC Login page:
+ * 1) Custom short link if configured (e.g. https://is.gd/rmc-admin)
+ * 2) Auto-shortened URL for long hosting origins (e.g. https://is.gd/xxxxxx)
+ * 3) Clean `${window.location.origin}/rmc` fallback
  */
 export function buildShortLoginUrl({
-  spreadsheetId,
-  appsScriptUrl,
-  serverMode = false,
-}: ShortLoginUrlOptions): string {
-  const base = `${window.location.origin}${SHORT_LOGIN_PATH}`;
-  const cleanScript = appsScriptUrl?.trim() || null;
-  const defaultScript = getDefaultAppsScriptUrl();
-
-  if (cleanScript) {
-    if (defaultScript && cleanScript === defaultScript) {
-      return base;
-    }
-    const deploymentId = extractAppsScriptDeploymentId(cleanScript);
-    if (deploymentId) {
-      return `${base}?s=${encodeURIComponent(deploymentId)}`;
-    }
-    return `${base}?script=${encodeURIComponent(cleanScript)}`;
+  customShortLink,
+  autoShortLink,
+}: ShortLoginUrlOptions = {}): string {
+  const custom =
+    (customShortLink ? normalizeCustomShortLink(customShortLink) : null) ??
+    getStoredCustomShortLink();
+  if (custom) {
+    return custom;
   }
-
-  if (serverMode) {
-    return base;
+  const targetUrl = getTargetLoginUrl();
+  const auto =
+    (autoShortLink ? normalizeCustomShortLink(autoShortLink) : null) ??
+    getCachedAutoShortLink(targetUrl);
+  if (auto) {
+    return auto;
   }
-
-  if (spreadsheetId && spreadsheetId !== DEFAULT_SPREADSHEET_ID) {
-    return `${base}?sheet=${encodeURIComponent(spreadsheetId)}`;
-  }
-
-  return base;
+  return targetUrl;
 }

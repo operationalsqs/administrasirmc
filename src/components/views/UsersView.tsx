@@ -18,11 +18,14 @@ import {
   requestShortLoginUrl,
 } from '../../lib/rmcApiClient.ts';
 import {listSqsAuditLogs} from '../../lib/rmcOperationsService.ts';
+import {notifySpreadsheetMutated} from '../../lib/realtimeSync.ts';
 import {
   buildShortLoginUrl,
   copyTextToClipboard,
   getTargetLoginUrl,
   isLocalOrigin,
+  isPrivatePreviewOrigin,
+  isUnshareableOrigin,
   isUrlAlreadyShort,
   normalizeCustomShortLink,
 } from '../../lib/shareLink.ts';
@@ -49,6 +52,7 @@ interface UsersViewProps {
   accessToken: string;
   spreadsheetId: string;
   currentUser: SessionUser;
+  syncTick?: number;
   serverMode?: boolean;
   serviceAccountEmail?: string;
   appsScriptUrl?: string | null;
@@ -67,6 +71,7 @@ export function UsersView({
   accessToken,
   spreadsheetId,
   currentUser,
+  syncTick = 0,
   serverMode = false,
   appsScriptUrl,
   appsScriptConnected = false,
@@ -150,6 +155,12 @@ export function UsersView({
     void loadUsers();
   }, [loadUsers]);
 
+  useEffect(() => {
+    if (syncTick > 0) {
+      void loadUsers(true);
+    }
+  }, [syncTick, loadUsers]);
+
   function toggleMemberDivision(current: string[], divId: string): string[] {
     return current.includes(divId)
       ? current.filter((d) => d !== divId)
@@ -206,6 +217,10 @@ export function UsersView({
             ...prev.filter((u) => u.userId.toLowerCase() !== cleanId.toLowerCase()),
           ]);
           void loadUsers(true);
+          notifySpreadsheetMutated(spreadsheetId, {
+            action: 'createUser',
+            actorName: currentUser.name,
+          });
           setShowForm(false);
           setUserId('');
           setName('');
@@ -289,6 +304,10 @@ export function UsersView({
             )
           );
           void loadUsers(true);
+          notifySpreadsheetMutated(spreadsheetId, {
+            action: 'updateUser',
+            actorName: currentUser.name,
+          });
           setEditingUser(null);
           setFeedback({
             type: 'success',
@@ -414,6 +433,10 @@ export function UsersView({
             )
           );
           void loadUsers(true);
+          notifySpreadsheetMutated(spreadsheetId, {
+            action: 'setUserStatus',
+            actorName: currentUser.name,
+          });
           setFeedback({
             type: 'success',
             text: `Status akun ${target.userId} diubah menjadi ${nextStatus}.`,
@@ -477,13 +500,22 @@ export function UsersView({
     autoShortLink,
   });
 
+  const isPrivatePreview = isPrivatePreviewOrigin();
+
   async function handleCopyShareUrl() {
-    let resolvedAuto = autoShortLink ?? null;
     const targetUrl = getTargetLoginUrl();
+    if (!customShortLink && isPrivatePreviewOrigin(targetUrl)) {
+      setFeedback({
+        type: 'error',
+        text: 'Link preview editor AI Studio (ais-dev) bersifat privat dan akan error 403 jika dibuka orang lain. Publish/Deploy aplikasi terlebih dahulu, lalu buka link publiknya untuk menyalin link pendek yang aktif.',
+      });
+      return;
+    }
+    let resolvedAuto = autoShortLink ?? null;
     if (
       !customShortLink &&
       !resolvedAuto &&
-      !isLocalOrigin() &&
+      !isUnshareableOrigin(targetUrl) &&
       !isUrlAlreadyShort(targetUrl)
     ) {
       setShorteningUrl(true);
@@ -517,6 +549,13 @@ export function UsersView({
     const alias = customAliasInput.trim();
     if (!alias) return;
     const targetUrl = getTargetLoginUrl();
+    if (isPrivatePreviewOrigin(targetUrl)) {
+      setFeedback({
+        type: 'error',
+        text: 'Tidak bisa membuat link pendek dari mode preview privat AI Studio (ais-dev) karena link akan 403 Forbidden. Publish/Deploy aplikasi dulu, lalu buka alamat publiknya untuk membuat link pendek.',
+      });
+      return;
+    }
     if (isLocalOrigin()) {
       setFeedback({
         type: 'error',
@@ -1390,6 +1429,15 @@ export function UsersView({
         </form>
 
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-4 space-y-3 text-xs">
+          {isPrivatePreview && !customShortLink && (
+            <div className="rounded-lg border border-amber-500/35 bg-amber-950/50 px-3 py-2 text-xs text-amber-200 leading-relaxed">
+              Aplikasi sedang dibuka di <strong>preview editor privat (ais-dev)</strong> yang akan menampilkan{' '}
+              <strong>error 403</strong> jika dibuka orang lain. <strong>Publish / Deploy</strong> aplikasi terlebih dahulu,
+              lalu buka alamat publiknya agar link pendek <span className="font-mono">https://is.gd/administrasi-rmc</span>{' '}
+              otomatis aktif dan bisa diakses semua pengurus.
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="font-semibold text-white">
@@ -1435,7 +1483,7 @@ export function UsersView({
                     type="text"
                     value={customAliasInput}
                     onChange={(e) => setCustomAliasInput(e.target.value)}
-                    placeholder="administrasirmc"
+                    placeholder="administrasi-rmc"
                     className="flex-1 bg-transparent px-1 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none"
                   />
                 </div>

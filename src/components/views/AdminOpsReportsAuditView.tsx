@@ -1,4 +1,4 @@
-import {useMemo, useState, type FormEvent} from 'react';
+import {useEffect, useMemo, useState, type FormEvent} from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -2426,6 +2426,10 @@ export function AuditLogView({
   const [userFilter, setUserFilter] = useState('Semua');
   const [liveLogs, setLiveLogs] = useState<AuditLogRecord[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    setLiveLogs(null);
+  }, [data.auditLogs]);
 
   const logs = liveLogs ?? data.auditLogs ?? [];
   const uniqueUsers = useMemo(

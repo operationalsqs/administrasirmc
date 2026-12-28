@@ -1,5 +1,14 @@
 import {GoogleAuthExpiredError} from './sheetsApi.ts';
+import {CLIENT_TAB_ID, notifySpreadsheetMutated} from './realtimeSync.ts';
 import type {SessionUser} from '../types/sqs.ts';
+
+const READ_ONLY_APPS_SCRIPT_ACTIONS = new Set([
+  'status',
+  'login',
+  'appData',
+  'listUsers',
+  'listAuditLogs',
+]);
 
 export const SERVER_SESSION_PREFIX = 'rmc_sess.';
 export const APPS_SCRIPT_SESSION_PREFIX = 'rmc_gs.';
@@ -296,6 +305,10 @@ export async function callAppsScriptAction<T = unknown>(
     throw new Error(msg);
   }
 
+  if (!READ_ONLY_APPS_SCRIPT_ACTIONS.has(action)) {
+    notifySpreadsheetMutated(null, {action});
+  }
+
   return json as T;
 }
 
@@ -347,7 +360,7 @@ export async function callRmcServerAction<T = unknown>(
   const res = await fetch('/api/rmc', {
     method: 'POST',
     headers,
-    body: JSON.stringify({action, ...payload}),
+    body: JSON.stringify({action, clientId: CLIENT_TAB_ID, ...payload}),
   });
 
   const text = await res.text();

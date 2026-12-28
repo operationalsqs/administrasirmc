@@ -89,6 +89,11 @@ import {
   type RmcServerStatus,
 } from './lib/rmcApiClient.ts';
 import {
+  notifySpreadsheetMutated,
+  setActiveRealtimeContext,
+  subscribeToSpreadsheetChanges,
+} from './lib/realtimeSync.ts';
+import {
   DEFAULT_SPREADSHEET_ID,
   extractSpreadsheetId,
   getSpreadsheetMeta,
@@ -104,8 +109,9 @@ import {
   getDefaultAppsScriptUrl,
   getStoredCustomShortLink,
   getTargetLoginUrl,
-  isLocalOrigin,
+  isPrivatePreviewOrigin,
   isLoginEntryPath,
+  isUnshareableOrigin,
   isUrlAlreadyShort,
   saveCachedAutoShortLink,
   saveStoredCustomShortLink,
@@ -335,6 +341,7 @@ export default function App() {
   const [refreshingGoogle, setRefreshingGoogle] = useState(false);
 
   const [appData, setAppData] = useState<AppDataPayload | null>(null);
+  const [syncTick, setSyncTick] = useState(0);
   const [dataError, setDataError] = useState<string | null>(null);
   const [initialTabState] = useState(resolveInitialRequestedTab);
   const [activeTab, setActiveTab] = useState<NavTab>(initialTabState.tab);
@@ -360,7 +367,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toastNotice) return;
-    const timer = setTimeout(() => setToastNotice(null), 3500);
+    const timer = setTimeout(() => setToastNotice(null), 5000);
     return () => clearTimeout(timer);
   }, [toastNotice]);
 
@@ -673,7 +680,9 @@ export default function App() {
           setCustomShortLinkState(saved);
         }
         const targetUrl = getTargetLoginUrl();
-        const serverShort = pc.shortLinkCache?.[targetUrl];
+        const serverShort = !isUnshareableOrigin(targetUrl)
+          ? pc.shortLinkCache?.[targetUrl]
+          : undefined;
         if (serverShort) {
           saveCachedAutoShortLink(targetUrl, serverShort);
           setAutoShortLink(serverShort);
@@ -708,11 +717,11 @@ export default function App() {
     };
   }, [spreadsheetId, spreadsheetTitle, appsScriptUrl, customShortLink, appsScriptStatus.connected]);
 
-  // Pre-shorten long hosting URL automatically in background so Copy Link is always short & instant
+  // Pre-shorten long public hosting URL automatically in background so Copy Link is always short & instant
   useEffect(() => {
     if (customShortLink || autoShortLink) return;
     const targetUrl = getTargetLoginUrl();
-    if (isLocalOrigin() || isUrlAlreadyShort(targetUrl)) return;
+    if (isUnshareableOrigin(targetUrl) || isUrlAlreadyShort(targetUrl)) return;
     let cancelled = false;
     (async () => {
       const res = await requestShortLoginUrl(targetUrl);
@@ -857,113 +866,170 @@ export default function App() {
 
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const pendingRefreshRef = useRef(false);
+  const lastPayloadFingerprintRef = useRef<string>('');
 
   const patchAppData = useCallback(
     (updater: (prev: AppDataPayload) => AppDataPayload) => {
-      setAppData((prev) => (prev ? updater(prev) : prev));
+      setAppData((prev) => {
+        if (!prev) return prev;
+        const next = updater(prev);
+        try {
+          lastPayloadFingerprintRef.current = JSON.stringify(next);
+        } catch {
+          // ignore
+        }
+        return next;
+      });
     },
     []
   );
 
-  const refreshData = useCallback(async () => {
-    if (!accessToken || !spreadsheetId || !sessionUser) return;
-    if (refreshInFlightRef.current) {
-      pendingRefreshRef.current = true;
-      return refreshInFlightRef.current;
-    }
-
-    const run = (async () => {
-      setDataError(null);
-      try {
-        const payload = await fetchSqsAppData(
-          spreadsheetId,
-          accessToken,
-          sessionUser
-        );
-        setOauthNeedsRefresh(false);
-        setAppData(payload);
-        if (payload.scriptVersion) {
-          setAppsScriptStatus((prev) =>
-            prev.connected && prev.scriptVersion === payload.scriptVersion
-              ? prev
-              : {
-                  ...prev,
-                  connected: true,
-                  scriptVersion: payload.scriptVersion,
-                }
-          );
+  const refreshData = useCallback(
+    async (options?: {silent?: boolean}) => {
+      if (!accessToken || !spreadsheetId || !sessionUser) return;
+      const silent = Boolean(options?.silent);
+      if (refreshInFlightRef.current) {
+        if (!silent) {
+          pendingRefreshRef.current = true;
         }
-        setSessionUser((prev) => {
-          if (!prev) return prev;
-          const nextDivs = parseDivisionIds(
-            payload.user.memberDivisionIds
-          ).filter((d) => d !== (payload.user.divisionId || undefined));
-          const prevDivs = prev.memberDivisionIds ?? [];
-          const sameDivs =
-            prevDivs.length === nextDivs.length &&
-            prevDivs.every((d, idx) => d === nextDivs[idx]);
-          if (
-            prev.role === payload.user.role &&
-            (prev.divisionId || '') === (payload.user.divisionId || '') &&
-            (prev.name || '') === (payload.user.name || '') &&
-            sameDivs
-          ) {
-            return prev;
+        return refreshInFlightRef.current;
+      }
+
+      const run = (async () => {
+        if (!silent) {
+          setDataError(null);
+        }
+        try {
+          const payload = await fetchSqsAppData(
+            spreadsheetId,
+            accessToken,
+            sessionUser
+          );
+          setOauthNeedsRefresh(false);
+          setDataError(null);
+
+          let changed = true;
+          try {
+            const nextFingerprint = JSON.stringify(payload);
+            if (nextFingerprint === lastPayloadFingerprintRef.current) {
+              changed = false;
+            } else {
+              lastPayloadFingerprintRef.current = nextFingerprint;
+            }
+          } catch {
+            changed = true;
           }
-          return {
-            ...prev,
-            name: payload.user.name || prev.name,
-            role: payload.user.role,
-            divisionId: payload.user.divisionId,
-            divisionName: payload.user.divisionName,
-            memberDivisionIds: nextDivs,
-          };
-        });
-      } catch (err) {
-        if (err instanceof GoogleAuthExpiredError) {
-          if (!isRemoteSessionToken(accessToken)) {
-            clearGoogleAccessToken();
-            setOauthNeedsRefresh(true);
-            setDataError(
-              'Akses Google OAuth perlu disegarkan agar bisa menyinkronkan data. Akun Anda tetap login — klik tombol "Segarkan Akses Google" di atas.'
+
+          if (changed) {
+            setAppData(payload);
+            setSyncTick((n) => n + 1);
+          }
+
+          if (payload.scriptVersion) {
+            setAppsScriptStatus((prev) =>
+              prev.connected && prev.scriptVersion === payload.scriptVersion
+                ? prev
+                : {
+                    ...prev,
+                    connected: true,
+                    scriptVersion: payload.scriptVersion,
+                  }
             );
-          } else {
+          }
+          setSessionUser((prev) => {
+            if (!prev) return prev;
+            const nextDivs = parseDivisionIds(
+              payload.user.memberDivisionIds
+            ).filter((d) => d !== (payload.user.divisionId || undefined));
+            const prevDivs = prev.memberDivisionIds ?? [];
+            const sameDivs =
+              prevDivs.length === nextDivs.length &&
+              prevDivs.every((d, idx) => d === nextDivs[idx]);
+            if (
+              prev.role === payload.user.role &&
+              (prev.divisionId || '') === (payload.user.divisionId || '') &&
+              (prev.name || '') === (payload.user.name || '') &&
+              sameDivs
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              name: payload.user.name || prev.name,
+              role: payload.user.role,
+              divisionId: payload.user.divisionId,
+              divisionName: payload.user.divisionName,
+              memberDivisionIds: nextDivs,
+            };
+          });
+        } catch (err) {
+          if (err instanceof GoogleAuthExpiredError) {
+            if (!isRemoteSessionToken(accessToken)) {
+              clearGoogleAccessToken();
+              setOauthNeedsRefresh(true);
+              setDataError(
+                'Akses Google OAuth perlu disegarkan agar bisa menyinkronkan data. Akun Anda tetap login — klik tombol "Segarkan Akses Google" di atas.'
+              );
+            } else if (!silent) {
+              setDataError(
+                err instanceof Error
+                  ? err.message
+                  : 'Sesi backend perlu diperbarui. Pastikan Code.gs sudah menggunakan versi terbaru.'
+              );
+            }
+          } else if (!silent) {
             setDataError(
               err instanceof Error
                 ? err.message
-                : 'Sesi backend perlu diperbarui. Pastikan Code.gs sudah menggunakan versi terbaru.'
+                : 'Gagal membaca data dari Google Sheets.'
             );
           }
-        } else {
-          setDataError(
-            err instanceof Error
-              ? err.message
-              : 'Gagal membaca data dari Google Sheets.'
-          );
+        } finally {
+          refreshInFlightRef.current = null;
+          if (pendingRefreshRef.current) {
+            pendingRefreshRef.current = false;
+            void refreshData({silent: true});
+          }
         }
-      } finally {
-        refreshInFlightRef.current = null;
-        if (pendingRefreshRef.current) {
-          pendingRefreshRef.current = false;
-          void refreshData();
-        }
-      }
-    })();
+      })();
 
-    refreshInFlightRef.current = run;
-    return run;
-  }, [accessToken, spreadsheetId, sessionUser]);
+      refreshInFlightRef.current = run;
+      return run;
+    },
+    [accessToken, spreadsheetId, sessionUser]
+  );
 
   const scheduleBackgroundRefresh = useCallback(() => {
-    void refreshData();
+    notifySpreadsheetMutated(spreadsheetId, {
+      actorName: sessionUser?.name,
+    });
+    void refreshData({silent: true});
     return Promise.resolve();
-  }, [refreshData]);
+  }, [refreshData, spreadsheetId, sessionUser?.name]);
+
+  useEffect(() => {
+    setActiveRealtimeContext(spreadsheetId, sessionUser?.name ?? null);
+  }, [spreadsheetId, sessionUser?.name]);
 
   useEffect(() => {
     if (accessToken && spreadsheetId && sessionUser) {
+      lastPayloadFingerprintRef.current = '';
       void refreshData();
     }
   }, [accessToken, spreadsheetId, sessionUser, refreshData]);
+
+  // Real-time live sync across devices, tabs, and browsers (SSE push + BroadcastChannel + adaptive sync)
+  useEffect(() => {
+    if (!accessToken || !spreadsheetId || !sessionUser || oauthNeedsRefresh) {
+      return;
+    }
+    return subscribeToSpreadsheetChanges(spreadsheetId, (event) => {
+      void refreshData({silent: true});
+      if (event.source === 'sse' || event.source === 'tab') {
+        setSyncTick((n) => n + 1);
+      }
+    });
+  }, [accessToken, spreadsheetId, sessionUser, oauthNeedsRefresh, refreshData]);
 
   function handleConfirmRequest(req: ConfirmRequest) {
     setConfirmReq({
@@ -1132,12 +1198,18 @@ export default function App() {
       spreadsheetTitle,
       customShortLink,
     });
-    let resolvedAuto = autoShortLink;
     const targetUrl = getTargetLoginUrl();
+    if (!customShortLink && isPrivatePreviewOrigin(targetUrl)) {
+      showToast(
+        'Mode preview editor (ais-dev) bersifat privat dan akan 403 jika dibuka di luar. Publish/Deploy aplikasi dulu agar link bisa dibagikan.'
+      );
+      return;
+    }
+    let resolvedAuto = autoShortLink;
     if (
       !customShortLink &&
       !resolvedAuto &&
-      !isLocalOrigin() &&
+      !isUnshareableOrigin(targetUrl) &&
       !isUrlAlreadyShort(targetUrl)
     ) {
       const res = await requestShortLoginUrl(targetUrl);
@@ -1782,6 +1854,7 @@ export default function App() {
                       accessToken={accessToken}
                       spreadsheetId={spreadsheetId}
                       currentUser={sessionUser}
+                      syncTick={syncTick}
                       serverMode={serverStatus.serverMode}
                       serviceAccountEmail={serverStatus.serviceAccountEmail}
                       appsScriptUrl={appsScriptUrl}

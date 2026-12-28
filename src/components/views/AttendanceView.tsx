@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Calendar,
   Check,
@@ -121,6 +121,7 @@ export function AttendanceView({
   user,
   spreadsheetId,
   accessToken,
+  onRefresh,
   onPatchData,
   onNotify,
   onOpenAttendancePdf,
@@ -208,7 +209,18 @@ export function AttendanceView({
     return map;
   }, [allAttendance, selectedDivId, selectedDate]);
 
+  const isDirtyRef = useRef(false);
+  const lastDraftKeyRef = useRef('');
+
   useEffect(() => {
+    const key = `${selectedDivId}|${selectedDate}`;
+    const keyChanged = key !== lastDraftKeyRef.current;
+    if (keyChanged) {
+      lastDraftKeyRef.current = key;
+      isDirtyRef.current = false;
+    } else if (isDirtyRef.current) {
+      return;
+    }
     const next: Record<string, DraftEntry> = {};
     divisionPengurus.forEach((p) => {
       const ex = existingForDate.get(p.id);
@@ -218,10 +230,13 @@ export function AttendanceView({
       };
     });
     setDraftMap(next);
-    setError(null);
+    if (keyChanged) {
+      setError(null);
+    }
   }, [divisionPengurus, existingForDate, selectedDate, selectedDivId]);
 
   function handleSetAllStatus(status: AttendanceStatus) {
+    isDirtyRef.current = true;
     setDraftMap((prev) => {
       const next: Record<string, DraftEntry> = {};
       divisionPengurus.forEach((p) => {
@@ -261,6 +276,7 @@ export function AttendanceView({
         }
       );
 
+      isDirtyRef.current = false;
       onPatchData((prev) => {
         const savedKeys = new Set(
           saved.map((r) => `${r.date}|${r.divisionId}|${r.pengurusId}`)
@@ -273,6 +289,7 @@ export function AttendanceView({
           attendance: [...saved, ...kept],
         };
       });
+      void onRefresh();
 
       onNotify(
         `Presensi ${selectedDivId} tanggal ${formatDateIndo(selectedDate)} (${saved.length} pengurus) berhasil disimpan.`
@@ -776,15 +793,16 @@ export function AttendanceView({
                             <button
                               key={st}
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                isDirtyRef.current = true;
                                 setDraftMap((prev) => ({
                                   ...prev,
                                   [peng.id]: {
                                     status: st,
                                     notes: prev[peng.id]?.notes ?? '',
                                   },
-                                }))
-                              }
+                                }));
+                              }}
                               className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                                 isSelected
                                   ? STATUS_STYLES[st].active
@@ -802,15 +820,17 @@ export function AttendanceView({
                         <input
                           type="text"
                           value={entry.notes}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            isDirtyRef.current = true;
+                            const val = e.target.value;
                             setDraftMap((prev) => ({
                               ...prev,
                               [peng.id]: {
                                 status: prev[peng.id]?.status ?? 'Hadir',
-                                notes: e.target.value,
+                                notes: val,
                               },
-                            }))
-                          }
+                            }));
+                          }}
                           placeholder="Keterangan (opsional, misal: izin kuliah / sakit / tepat waktu)"
                           maxLength={300}
                           className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"

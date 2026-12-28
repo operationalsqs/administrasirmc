@@ -60,6 +60,23 @@ export function isLocalOrigin(origin = window.location.origin): boolean {
   }
 }
 
+export function isPrivatePreviewOrigin(
+  originOrUrl = window.location.origin
+): boolean {
+  try {
+    const host = new URL(originOrUrl).hostname.toLowerCase();
+    return /^ais-dev-[a-z0-9-]+\.run\.app$/i.test(host);
+  } catch {
+    return false;
+  }
+}
+
+export function isUnshareableOrigin(
+  originOrUrl = window.location.origin
+): boolean {
+  return isLocalOrigin(originOrUrl) || isPrivatePreviewOrigin(originOrUrl);
+}
+
 export function isUrlAlreadyShort(url: string): boolean {
   return url.length <= 36;
 }
@@ -111,6 +128,7 @@ export function saveStoredCustomShortLink(raw: string | null): string | null {
 }
 
 export function getCachedAutoShortLink(targetUrl: string): string | null {
+  if (isUnshareableOrigin(targetUrl)) return null;
   try {
     const raw = localStorage.getItem(AUTO_SHORT_LINK_CACHE_KEY);
     if (!raw) return null;
@@ -126,6 +144,7 @@ export function saveCachedAutoShortLink(
   targetUrl: string,
   shortUrl: string
 ): void {
+  if (isUnshareableOrigin(targetUrl)) return;
   const clean = normalizeCustomShortLink(shortUrl);
   if (!clean) return;
   try {
@@ -174,9 +193,9 @@ export interface ShortLoginUrlOptions {
 
 /**
  * Returns the shortest ready-to-copy URL pointing to the RMC Login page:
- * 1) Custom short link if configured (e.g. https://is.gd/rmc-admin)
- * 2) Auto-shortened URL for long hosting origins (e.g. https://is.gd/xxxxxx)
- * 3) Clean `${window.location.origin}/rmc` fallback
+ * 1) Custom short link if configured (e.g. https://is.gd/administrasi-rmc)
+ * 2) Auto-shortened URL for public hosting origins (never for private ais-dev preview)
+ * 3) Clean `${window.location.origin}/administrasirmc` fallback
  */
 export function buildShortLoginUrl({
   customShortLink,
@@ -189,6 +208,9 @@ export function buildShortLoginUrl({
     return custom;
   }
   const targetUrl = getTargetLoginUrl();
+  if (isUnshareableOrigin(targetUrl)) {
+    return targetUrl;
+  }
   const auto =
     (autoShortLink ? normalizeCustomShortLink(autoShortLink) : null) ??
     getCachedAutoShortLink(targetUrl);

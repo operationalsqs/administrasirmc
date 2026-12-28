@@ -3,6 +3,10 @@ import fs from 'fs';
 import type {IncomingMessage, ServerResponse} from 'http';
 import path from 'path';
 import {
+  broadcastSpreadsheetChange,
+  getSpreadsheetRevision,
+} from './realtimeHub.ts';
+import {
   extractSpreadsheetId,
   getSheetRows,
   getSpreadsheetMeta,
@@ -133,6 +137,16 @@ function sanitizeCustomShortUrl(raw: unknown): string | null {
   }
 }
 
+function isPrivateAiStudioPreviewUrl(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return /^ais-dev-[a-z0-9-]+\.run\.app$/i.test(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 function sanitizeShortLinkCache(
   raw: unknown
 ): Record<string, string> {
@@ -141,7 +155,12 @@ function sanitizeShortLinkCache(
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const cleanKey = sanitizeCustomShortUrl(k);
     const cleanVal = sanitizeCustomShortUrl(v);
-    if (cleanKey && cleanVal && cleanVal.length <= 60) {
+    if (
+      cleanKey &&
+      cleanVal &&
+      cleanVal.length <= 60 &&
+      !isPrivateAiStudioPreviewUrl(cleanKey)
+    ) {
       out[cleanKey] = cleanVal;
     }
   }
@@ -300,7 +319,8 @@ function normalizeShortenTargetUrl(raw: unknown): string | null {
       host.startsWith('169.254.') ||
       /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
       host.endsWith('.local') ||
-      host.endsWith('.internal')
+      host.endsWith('.internal') ||
+      /^ais-dev-[a-z0-9-]+\.run\.app$/i.test(host)
     ) {
       return null;
     }
@@ -318,7 +338,7 @@ function normalizeShortenTargetUrl(raw: unknown): string | null {
 }
 
 function isBrandedRmcShortUrl(url: string): boolean {
-  return /administrasi[-_]?rmc|admin[-_]?rmc/i.test(url);
+  return /(?:administrasi|aplikasi|portal|admin)[-_]?rmc/i.test(url);
 }
 
 async function tryIsGdAlias(
@@ -377,8 +397,9 @@ async function shortenUrlExternally(
     .digest('hex')
     .slice(0, 4);
   const brandedCandidates = [
-    'administrasirmc',
     'administrasi-rmc',
+    'aplikasi-rmc',
+    'portal-rmc',
     `administrasirmc-${uniqueSuffix}`,
   ];
 
@@ -654,6 +675,18 @@ export async function handleRmcApiRequest(
   const creds = parseServiceAccount();
 
   if (req.method === 'GET') {
+    const getAction = getQueryParam(req, 'action');
+    if (getAction === 'revision') {
+      const rawId = getQueryParam(req, 'spreadsheetId');
+      const sheetId = rawId ? extractSpreadsheetId(rawId) : null;
+      if (!sheetId || !isValidSheetId(sheetId)) {
+        sendJson(res, 400, {error: 'ID Google Spreadsheet tidak valid.'});
+        return;
+      }
+      sendJson(res, 200, getSpreadsheetRevision(sheetId));
+      return;
+    }
+
     const portalConfig = readPortalConfig();
     if (!creds) {
       sendJson(res, 200, {serverMode: false, portalConfig});
@@ -738,7 +771,41 @@ export async function handleRmcApiRequest(
     return;
   }
 
+  if (action === 'broadcastChange') {
+    const rawId = String(body.spreadsheetId ?? '');
+    const sheetId = extractSpreadsheetId(rawId);
+    if (!isValidSheetId(sheetId)) {
+      sendJson(res, 400, {ok: false, error: 'ID Google Spreadsheet tidak valid.'});
+      return;
+    }
+    const event = broadcastSpreadsheetChange(sheetId, {
+      action:
+        typeof body.changeAction === 'string'
+          ? body.changeAction.trim().slice(0, 60)
+          : undefined,
+      actorName:
+        typeof body.actorName === 'string'
+          ? body.actorName.trim().slice(0, 80)
+          : undefined,
+      clientId:
+        typeof body.clientId === 'string'
+          ? body.clientId.trim().slice(0, 64)
+          : undefined,
+    });
+    sendJson(res, 200, {ok: true, revision: event.revision});
+    return;
+  }
+
   if (action === 'shortenLink') {
+    if (isPrivateAiStudioPreviewUrl(body.targetUrl)) {
+      sendJson(res, 200, {
+        ok: false,
+        shortUrl: null,
+        error:
+          'Link preview editor AI Studio (ais-dev) bersifat privat dan akan error 403 jika dibuka di luar editor. Publikasikan/Deploy aplikasi terlebih dahulu, lalu buat link pendek dari alamat publiknya.',
+      });
+      return;
+    }
     const targetUrl = normalizeShortenTargetUrl(body.targetUrl);
     if (!targetUrl) {
       sendJson(res, 400, {
@@ -934,6 +1001,17 @@ export async function handleRmcApiRequest(
         : {}),
     };
 
+    const notifyMutation = () => {
+      broadcastSpreadsheetChange(sheetId, {
+        action,
+        actorName: actor.name,
+        clientId:
+          typeof body.clientId === 'string'
+            ? body.clientId.trim().slice(0, 64)
+            : undefined,
+      });
+    };
+
     switch (action) {
       case 'appData': {
         const payload = await fetchSqsAppData(sheetId, googleToken, actor);
@@ -952,6 +1030,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof createSqsUser>[3]
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -963,6 +1042,7 @@ export async function handleRmcApiRequest(
           String(body.targetUserId ?? ''),
           body.payload as Parameters<typeof updateSqsUser>[4]
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -974,6 +1054,7 @@ export async function handleRmcApiRequest(
           String(body.targetUserId ?? ''),
           String(body.newPassword ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -985,6 +1066,7 @@ export async function handleRmcApiRequest(
           String(body.targetUserId ?? ''),
           body.status as Parameters<typeof setSqsUserStatus>[4]
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -995,6 +1077,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof createSqsMitra>[3]
         );
+        notifyMutation();
         sendJson(res, 200, item);
         return;
       }
@@ -1006,6 +1089,7 @@ export async function handleRmcApiRequest(
           String(body.id ?? ''),
           body.payload as Parameters<typeof updateSqsMitra>[4]
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1016,6 +1100,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof createSqsService>[3]
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1027,6 +1112,7 @@ export async function handleRmcApiRequest(
           String(body.code ?? ''),
           body.payload as Parameters<typeof updateSqsService>[4]
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1037,6 +1123,7 @@ export async function handleRmcApiRequest(
           actor,
           String(body.code ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1047,6 +1134,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsQuotation>[3]
         );
+        notifyMutation();
         sendJson(res, 200, result);
         return;
       }
@@ -1058,6 +1146,7 @@ export async function handleRmcApiRequest(
           String(body.originalNo ?? ''),
           body.payload as Parameters<typeof updateSqsQuotation>[4]
         );
+        notifyMutation();
         sendJson(res, 200, result);
         return;
       }
@@ -1068,6 +1157,7 @@ export async function handleRmcApiRequest(
           actor,
           String(body.qtnNo ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1078,6 +1168,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsInvoice>[3]
         );
+        notifyMutation();
         sendJson(res, 200, result);
         return;
       }
@@ -1088,6 +1179,7 @@ export async function handleRmcApiRequest(
           actor,
           String(body.invNo ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1100,6 +1192,7 @@ export async function handleRmcApiRequest(
           Number(body.paid ?? 0),
           typeof body.dueDate === 'string' ? body.dueDate : undefined
         );
+        notifyMutation();
         sendJson(res, 200, result);
         return;
       }
@@ -1110,6 +1203,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof recordSqsTransaction>[3]
         );
+        notifyMutation();
         sendJson(res, 200, result);
         return;
       }
@@ -1121,6 +1215,7 @@ export async function handleRmcApiRequest(
           String(body.id ?? ''),
           body.payload as Parameters<typeof updateSqsTransaction>[4]
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1131,6 +1226,7 @@ export async function handleRmcApiRequest(
           actor,
           String(body.id ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1141,6 +1237,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof submitSqsDivisionExpenseProof>[3]
         );
+        notifyMutation();
         sendJson(res, 200, result);
         return;
       }
@@ -1151,6 +1248,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsDivision>[3]
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1161,6 +1259,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsPengurus>[3]
         );
+        notifyMutation();
         sendJson(res, 200, item);
         return;
       }
@@ -1171,6 +1270,7 @@ export async function handleRmcApiRequest(
           actor,
           String(body.id ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1181,6 +1281,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsProgram>[3]
         );
+        notifyMutation();
         sendJson(res, 200, item);
         return;
       }
@@ -1191,6 +1292,7 @@ export async function handleRmcApiRequest(
           actor,
           String(body.id ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1201,6 +1303,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsDivisionBudget>[3]
         );
+        notifyMutation();
         sendJson(res, 200, item);
         return;
       }
@@ -1211,6 +1314,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof submitSqsFundRequest>[3]
         );
+        notifyMutation();
         sendJson(res, 200, item);
         return;
       }
@@ -1226,6 +1330,7 @@ export async function handleRmcApiRequest(
             ? body.disbursementProof
             : undefined
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1236,6 +1341,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsLetter>[3]
         );
+        notifyMutation();
         sendJson(res, 200, item);
         return;
       }
@@ -1246,6 +1352,7 @@ export async function handleRmcApiRequest(
           actor,
           String(body.no ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1256,6 +1363,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsAgenda>[3]
         );
+        notifyMutation();
         sendJson(res, 200, item);
         return;
       }
@@ -1266,6 +1374,7 @@ export async function handleRmcApiRequest(
           actor,
           String(body.id ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1276,6 +1385,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsDivisionTask>[3]
         );
+        notifyMutation();
         sendJson(res, 200, item);
         return;
       }
@@ -1286,6 +1396,7 @@ export async function handleRmcApiRequest(
           actor,
           String(body.id ?? '')
         );
+        notifyMutation();
         sendJson(res, 200, {ok: true});
         return;
       }
@@ -1296,6 +1407,7 @@ export async function handleRmcApiRequest(
           actor,
           body.payload as Parameters<typeof saveSqsAttendanceBatch>[3]
         );
+        notifyMutation();
         sendJson(res, 200, {records});
         return;
       }

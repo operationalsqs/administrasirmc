@@ -32,7 +32,8 @@ import {
   buildShortLoginUrl,
   copyTextToClipboard,
   getTargetLoginUrl,
-  isLocalOrigin,
+  isPrivatePreviewOrigin,
+  isUnshareableOrigin,
   isUrlAlreadyShort,
 } from '../lib/shareLink.ts';
 import {
@@ -108,12 +109,19 @@ export function AuthScreen({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   async function handleCopyShareLink() {
-    let resolvedAuto = autoShortLink ?? null;
+    setError(null);
     const targetUrl = getTargetLoginUrl();
+    if (!customShortLink && isPrivatePreviewOrigin(targetUrl)) {
+      setError(
+        'Link preview editor AI Studio (ais-dev) bersifat privat dan akan error 403 jika dibuka dari luar. Publikasikan/Deploy aplikasi terlebih dahulu, lalu salin link dari alamat publiknya.'
+      );
+      return;
+    }
+    let resolvedAuto = autoShortLink ?? null;
     if (
       !customShortLink &&
       !resolvedAuto &&
-      !isLocalOrigin() &&
+      !isUnshareableOrigin(targetUrl) &&
       !isUrlAlreadyShort(targetUrl)
     ) {
       const res = await requestShortLoginUrl(targetUrl);

@@ -73,8 +73,11 @@ import {
 import {
   canAccessTab,
   getDivisionNameById,
+  getEffectiveManagementSubRole,
   getTabLabelForRole,
+  getUserRoleDisplayLabel,
   isValidNavTab,
+  normalizeManagementSubRole,
   parseDivisionIds,
 } from './lib/rbac.ts';
 import {
@@ -249,10 +252,15 @@ function resolveInitialSessionUser(): SessionUser | null {
       const memberDivisionIds = parseDivisionIds(parsed.memberDivisionIds).filter(
         (d) => d !== divisionId
       );
+      const managementSubRole =
+        parsed.role === 'Management'
+          ? (normalizeManagementSubRole(parsed.managementSubRole) ?? 'Management 3')
+          : undefined;
       return {
         userId: parsed.userId.trim(),
         name: parsed.name.trim() || parsed.userId.trim(),
         role: parsed.role as Role,
+        managementSubRole,
         divisionId,
         divisionName,
         memberDivisionIds,
@@ -376,7 +384,7 @@ export default function App() {
     (target: NavTab) => {
       if (sessionUser && !canAccessTab(sessionUser, target)) {
         setRbacDeniedNotice(
-          `Akses ditolak: Akun ${sessionUser.role} tidak memiliki izin membuka halaman "${getTabLabelForRole(target, sessionUser.role)}".`
+          `Akses ditolak: Akun ${getUserRoleDisplayLabel(sessionUser)} tidak memiliki izin membuka halaman "${getTabLabelForRole(target, sessionUser)}".`
         );
         setActiveTab('dashboard');
         return;
@@ -399,14 +407,14 @@ export default function App() {
         !canAccessTab(sessionUser, initialTabState.rawTab))
     ) {
       setRbacDeniedNotice(
-        `Akses ditolak melalui URL (?tab=${initialTabState.rawTab}): Akun ${sessionUser.role} tidak memiliki izin mengakses halaman tersebut.`
+        `Akses ditolak melalui URL (?tab=${initialTabState.rawTab}): Akun ${getUserRoleDisplayLabel(sessionUser)} tidak memiliki izin mengakses halaman tersebut.`
       );
       setActiveTab('dashboard');
       return;
     }
     if (!canAccessTab(sessionUser, activeTab)) {
       setRbacDeniedNotice(
-        `Akses ditolak: Akun ${sessionUser.role} dialihkan ke Ringkasan.`
+        `Akses ditolak: Akun ${getUserRoleDisplayLabel(sessionUser)} dialihkan ke Ringkasan.`
       );
       setActiveTab('dashboard');
     }
@@ -421,7 +429,7 @@ export default function App() {
       if (!urlTab) return;
       if (!isValidNavTab(urlTab) || !canAccessTab(sessionUser, urlTab)) {
         setRbacDeniedNotice(
-          `Akses ditolak melalui URL (?tab=${urlTab}): Akun ${sessionUser.role} tidak memiliki izin mengakses halaman tersebut.`
+          `Akses ditolak melalui URL (?tab=${urlTab}): Akun ${getUserRoleDisplayLabel(sessionUser)} tidak memiliki izin mengakses halaman tersebut.`
         );
         setActiveTab('dashboard');
       } else {
@@ -1296,17 +1304,25 @@ export default function App() {
   );
   const currentNav = visibleNav.find((n) => n.id === activeTab) ?? visibleNav[0];
   const effectiveTab = currentNav.id;
-  const activeTabTitle = getTabLabelForRole(effectiveTab, sessionUser.role);
+  const activeTabTitle = getTabLabelForRole(effectiveTab, sessionUser);
+  const roleDisplayLabel = getUserRoleDisplayLabel(sessionUser);
+  const mgmtSubRole = getEffectiveManagementSubRole(sessionUser);
   const userDivisionLabel =
     sessionUser.divisionId &&
     (sessionUser.divisionName || getDivisionNameById(sessionUser.divisionId));
 
   const primaryHeaderCta: {label: string; tab: NavTab} =
-    sessionUser.role === 'Bendahara'
-      ? {label: 'Catat Kas', tab: 'finance'}
-      : sessionUser.role === 'Ketua Divisi'
-        ? {label: 'Isi Presensi', tab: 'attendance'}
-        : {label: 'Buat Quotation', tab: 'quotations'};
+    mgmtSubRole === 'Ketua'
+      ? {label: 'Persetujuan Dana', tab: 'budgets'}
+      : mgmtSubRole === 'Wakil Ketua'
+        ? {label: 'Kelola Program', tab: 'programs'}
+        : mgmtSubRole === 'HRD'
+          ? {label: 'Isi Presensi', tab: 'attendance'}
+          : sessionUser.role === 'Bendahara'
+            ? {label: 'Catat Kas', tab: 'finance'}
+            : sessionUser.role === 'Ketua Divisi'
+              ? {label: 'Isi Presensi', tab: 'attendance'}
+              : {label: 'Buat Quotation', tab: 'quotations'};
 
   const userInitials = sessionUser.name
     .split(/\s+/)
@@ -1361,13 +1377,13 @@ export default function App() {
             <div className="flex items-center gap-3 min-w-0">
               <div
                 className="flex h-10 w-10 rounded-full bg-[#111214] text-[#CCFF00] font-bold font-display text-xs items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(17,18,20,0.2)]"
-                title={`${sessionUser.name} (${sessionUser.role})`}
+                title={`${sessionUser.name} (${roleDisplayLabel})`}
               >
                 {userInitials}
               </div>
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold text-[#5a606d] truncate">
-                  {sessionUser.role}
+                  {roleDisplayLabel}
                   {userDivisionLabel ? ` · ${sessionUser.divisionId}` : ''}
                 </div>
                 <div className="text-sm font-bold text-[#111214] font-display truncate">
@@ -1390,7 +1406,7 @@ export default function App() {
             {visibleNav.map((item) => {
               const Icon = item.icon;
               const active = effectiveTab === item.id;
-              const label = getTabLabelForRole(item.id, sessionUser.role);
+              const label = getTabLabelForRole(item.id, sessionUser);
               return (
                 <button
                   key={item.id}
@@ -1451,7 +1467,7 @@ export default function App() {
                       Asisten AI RMC
                     </div>
                     <div className="text-[11px] text-[#CCFF00]/90 truncate">
-                      Bantu tugas {sessionUser.role}
+                      Bantu tugas {roleDisplayLabel}
                     </div>
                   </div>
                 </div>
@@ -1569,7 +1585,13 @@ export default function App() {
                     placeholder={
                       sessionUser.role === 'Ketua Divisi'
                         ? 'Cari program kerja divisi...'
-                        : 'Cari quotation, invoice, klien...'
+                        : mgmtSubRole === 'HRD'
+                          ? 'Cari klien atau data SDM...'
+                          : mgmtSubRole === 'Wakil Ketua'
+                            ? 'Cari program kerja, klien...'
+                            : mgmtSubRole === 'Ketua'
+                              ? 'Cari invoice, program, klien...'
+                              : 'Cari quotation, invoice, klien...'
                     }
                     className="w-full bg-transparent text-xs text-[#111214] placeholder:text-[#868d9b] focus:outline-none"
                   />
@@ -1811,7 +1833,7 @@ export default function App() {
                       spreadsheetId={spreadsheetId}
                       appsScriptOutdated={appsScriptOutdated}
                       onOpenUsers={
-                        sessionUser.role === 'Management'
+                        canAccessTab(sessionUser, 'users')
                           ? () => setActiveTab('users')
                           : undefined
                       }
@@ -1850,7 +1872,7 @@ export default function App() {
                       spreadsheetId={spreadsheetId}
                       appsScriptOutdated={appsScriptOutdated}
                       onOpenUsers={
-                        sessionUser.role === 'Management'
+                        canAccessTab(sessionUser, 'users')
                           ? () => setActiveTab('users')
                           : undefined
                       }
@@ -1867,7 +1889,7 @@ export default function App() {
                       spreadsheetId={spreadsheetId}
                       appsScriptOutdated={appsScriptOutdated}
                       onOpenUsers={
-                        sessionUser.role === 'Management'
+                        canAccessTab(sessionUser, 'users')
                           ? () => setActiveTab('users')
                           : undefined
                       }
@@ -1880,6 +1902,11 @@ export default function App() {
                   canAccessTab(sessionUser, 'archive') && (
                     <ArchiveView
                       data={appData}
+                      accessToken={accessToken}
+                      spreadsheetId={spreadsheetId}
+                      onPatchData={patchAppData}
+                      onRefresh={scheduleBackgroundRefresh}
+                      onConfirm={handleConfirmRequest}
                       onOpenArchiveDoc={setPreviewDoc}
                       onOpenFundRequestLetter={setPreviewFundReq}
                     />

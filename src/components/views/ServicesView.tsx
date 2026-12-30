@@ -49,7 +49,7 @@ export function ServicesView({
   onPatchData,
   onConfirm,
 }: ServicesViewProps) {
-  const canEdit = ROLE_PERMISSIONS.canEditServices(data.user.role);
+  const canEdit = ROLE_PERMISSIONS.canEditServices(data.user);
 
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);

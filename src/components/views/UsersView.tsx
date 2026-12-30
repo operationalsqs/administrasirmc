@@ -12,7 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import {RMC_APPS_SCRIPT_CODE} from '../../lib/appsScriptTemplate.ts';
-import {getDivisionNameById} from '../../lib/rbac.ts';
+import {
+  getDivisionNameById,
+  getEffectiveManagementSubRole,
+  getUserRoleDisplayLabel,
+} from '../../lib/rbac.ts';
 import {
   fetchAppsScriptStatus,
   requestShortLoginUrl,
@@ -37,9 +41,12 @@ import {
   updateSqsUser,
 } from '../../lib/sheetsService.ts';
 import {
+  MANAGEMENT_SUB_ROLE_LABELS,
+  MANAGEMENT_SUB_ROLES,
   RMC_DIVISIONS,
   ROLES,
   type AuditLogRecord,
+  type ManagementSubRole,
   type Role,
   type SessionUser,
   type UserStatus,
@@ -91,6 +98,8 @@ export function UsersView({
   const [userId, setUserId] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('Sekretaris');
+  const [managementSubRole, setManagementSubRole] =
+    useState<ManagementSubRole>('Management 3');
   const [divisionId, setDivisionId] = useState<string>(RMC_DIVISIONS[0].id);
   const [memberDivisionIds, setMemberDivisionIds] = useState<string[]>([]);
   const [syncPengurus, setSyncPengurus] = useState(true);
@@ -101,6 +110,8 @@ export function UsersView({
   const [editingUser, setEditingUser] = useState<UserSummary | null>(null);
   const [editName, setEditName] = useState('');
   const [editRole, setEditRole] = useState<Role>('Sekretaris');
+  const [editManagementSubRole, setEditManagementSubRole] =
+    useState<ManagementSubRole>('Management 3');
   const [editDivisionId, setEditDivisionId] = useState('');
   const [editMemberDivisionIds, setEditMemberDivisionIds] = useState<string[]>([]);
 
@@ -181,6 +192,11 @@ export function UsersView({
     }
 
     const cleanMemberDivs = memberDivisionIds.filter((d) => d !== chosenDivision);
+    const chosenSubRole = role === 'Management' ? managementSubRole : undefined;
+    const roleLabel =
+      role === 'Management' && chosenSubRole
+        ? `${MANAGEMENT_SUB_ROLE_LABELS[chosenSubRole]}`
+        : role;
     const divLabel = chosenDivision ? ` (${getDivisionNameById(chosenDivision)})` : '';
     const extraLabel =
       cleanMemberDivs.length > 0
@@ -188,7 +204,7 @@ export function UsersView({
         : '';
     onConfirm({
       title: `Buat Akun ${cleanId}`,
-      description: `Akun baru "${cleanId}" dengan role ${role}${divLabel}${extraLabel} akan ditambahkan ke tab "Users" pada Google Sheets Anda. Lanjutkan?`,
+      description: `Akun baru "${cleanId}" dengan role ${roleLabel}${divLabel}${extraLabel} akan ditambahkan ke tab "Users" pada Google Sheets Anda. Lanjutkan?`,
       confirmLabel: 'Buat Akun',
       onConfirm: async () => {
         setSubmitting(true);
@@ -197,6 +213,7 @@ export function UsersView({
             userId: cleanId,
             password,
             role,
+            managementSubRole: chosenSubRole,
             name: name.trim(),
             divisionId: chosenDivision,
             memberDivisionIds: cleanMemberDivs,
@@ -205,6 +222,7 @@ export function UsersView({
           const createdUser: UserSummary = {
             userId: cleanId,
             role,
+            managementSubRole: chosenSubRole,
             status: 'Aktif',
             created: new Date().toISOString().slice(0, 10),
             name: name.trim(),
@@ -225,12 +243,13 @@ export function UsersView({
           setUserId('');
           setName('');
           setPassword('');
+          setManagementSubRole('Management 3');
           setDivisionId(RMC_DIVISIONS[0].id);
           setMemberDivisionIds([]);
           setSyncPengurus(true);
           setFeedback({
             type: 'success',
-            text: `Akun ${cleanId} (${role}${divLabel}${extraLabel}) berhasil ditambahkan ke Google Sheets.`,
+            text: `Akun ${cleanId} (${roleLabel}${divLabel}${extraLabel}) berhasil ditambahkan ke Google Sheets.`,
           });
         } catch (err) {
           setFeedback({
@@ -249,6 +268,9 @@ export function UsersView({
     setEditingUser(target);
     setEditName(target.name);
     setEditRole(target.role);
+    setEditManagementSubRole(
+      getEffectiveManagementSubRole(target) ?? 'Management 3'
+    );
     const baseDiv =
       target.divisionId || (target.role === 'Ketua Divisi' ? RMC_DIVISIONS[0].id : '');
     setEditDivisionId(baseDiv);
@@ -270,9 +292,15 @@ export function UsersView({
     const targetId = editingUser.userId;
     const cleanDiv = editRole === 'Ketua Divisi' ? editDivisionId : editDivisionId.trim();
     const cleanMemberDivs = editMemberDivisionIds.filter((d) => d !== cleanDiv);
+    const nextSubRole =
+      editRole === 'Management' ? editManagementSubRole : undefined;
+    const nextRoleLabel =
+      editRole === 'Management' && nextSubRole
+        ? MANAGEMENT_SUB_ROLE_LABELS[nextSubRole]
+        : editRole;
     onConfirm({
       title: `Perbarui Akun ${targetId}`,
-      description: `Perubahan nama, role (${editRole}), dan penempatan divisi untuk akun "${targetId}" akan disimpan ke Google Sheets. Lanjutkan?`,
+      description: `Perubahan nama, role (${nextRoleLabel}), dan penempatan divisi untuk akun "${targetId}" akan disimpan ke Google Sheets. Lanjutkan?`,
       confirmLabel: 'Simpan Perubahan',
       onConfirm: async () => {
         setSubmitting(true);
@@ -285,6 +313,7 @@ export function UsersView({
             {
               name: editName.trim(),
               role: editRole,
+              managementSubRole: nextSubRole,
               divisionId: cleanDiv || undefined,
               memberDivisionIds: cleanMemberDivs,
             }
@@ -296,6 +325,7 @@ export function UsersView({
                     ...u,
                     name: editName.trim(),
                     role: editRole,
+                    managementSubRole: nextSubRole,
                     divisionId: cleanDiv || undefined,
                     divisionName: cleanDiv ? getDivisionNameById(cleanDiv) : undefined,
                     memberDivisionIds: cleanMemberDivs,
@@ -636,7 +666,8 @@ export function UsersView({
             Pengelolaan Akun, Role &amp; Penempatan Divisi
           </h2>
           <p className="text-xs text-[#6b7280] mt-0.5">
-            Khusus Management. Kelola akun Management, Sekretaris, Bendahara, dan
+            Khusus Management 3 (Event &amp; Partnership). Kelola sub-role Management
+            (Management 3, Ketua, Wakil Ketua, HRD), Sekretaris, Bendahara, dan
             Ketua Divisi (terhubung ke 6 divisi resmi RMC).
           </p>
         </div>
@@ -738,6 +769,37 @@ export function UsersView({
                 className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
               />
             </div>
+
+            {role === 'Management' && (
+              <div className="md:col-span-12">
+                <label className="block text-xs font-medium text-[#3f6212] mb-1.5">
+                  Sub-Role Management RMC (Menentukan Hak Akses &amp; Menu) *
+                </label>
+                <select
+                  required
+                  value={managementSubRole}
+                  onChange={(e) =>
+                    setManagementSubRole(e.target.value as ManagementSubRole)
+                  }
+                  className="w-full rounded-xl border border-emerald-300 bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
+                >
+                  {MANAGEMENT_SUB_ROLES.map((sub) => (
+                    <option key={sub} value={sub}>
+                      {MANAGEMENT_SUB_ROLE_LABELS[sub]}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-[#6b7280] mt-1">
+                  {managementSubRole === 'Management 3'
+                    ? 'FULL ACCESS ke seluruh 19 fitur Management (termasuk Database Klien, Layanan, Quotation, dan Manajemen Akun).'
+                    : managementSubRole === 'Ketua'
+                      ? '16 fitur: APPROVE Anggaran & Program, VIEW Keuangan, Invoice, Presensi, Divisi, Pengurus, Klien, Surat, Agenda, Arsip, Laporan, Audit Log.'
+                      : managementSubRole === 'Wakil Ketua'
+                        ? '13 fitur: REVIEW Anggaran, MANAGE Program, Task & Divisi, VIEW Presensi, Pengurus, Klien, Surat, Agenda, Arsip, Laporan.'
+                        : '10 fitur: FULL Presensi & Pengurus, MANAGE Task, Agenda & Arsip Dokumen SDM, VIEW Divisi, Klien & Laporan.'}
+                </p>
+              </div>
+            )}
 
             {role === 'Ketua Divisi' ? (
               <div className="md:col-span-6">
@@ -898,7 +960,12 @@ export function UsersView({
                       </td>
                       <td className="px-4 py-3 text-[#262a32]">{u.name}</td>
                       <td className="px-4 py-3 font-medium text-[#3f6212] whitespace-nowrap">
-                        {u.role}
+                        <div>{getUserRoleDisplayLabel(u)}</div>
+                        {u.role === 'Management' && (
+                          <div className="text-[10px] text-[#6b7280] font-normal">
+                            Management RMC
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-[#4a505c]">
                         {u.divisionId ? (
@@ -1047,6 +1114,31 @@ export function UsersView({
                 </select>
               </div>
 
+              {editRole === 'Management' && (
+                <div>
+                  <label className="block text-xs font-medium text-[#3f6212] mb-1.5">
+                    Sub-Role Management RMC *
+                  </label>
+                  <select
+                    required
+                    value={editManagementSubRole}
+                    disabled={editingUser.userId === currentUser.userId}
+                    onChange={(e) =>
+                      setEditManagementSubRole(
+                        e.target.value as ManagementSubRole
+                      )
+                    }
+                    className="w-full rounded-xl border border-emerald-300 bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] disabled:opacity-50 focus:border-[#111214] focus:outline-none"
+                  >
+                    {MANAGEMENT_SUB_ROLES.map((sub) => (
+                      <option key={sub} value={sub}>
+                        {MANAGEMENT_SUB_ROLE_LABELS[sub]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   {editRole === 'Ketua Divisi'
@@ -1157,7 +1249,7 @@ export function UsersView({
                   Atur Ulang Password · {resetTarget.userId}
                 </h3>
                 <p className="text-xs text-[#6b7280] mt-0.5">
-                  {resetTarget.name} ({resetTarget.role})
+                  {resetTarget.name} ({getUserRoleDisplayLabel(resetTarget)})
                 </p>
               </div>
               <button

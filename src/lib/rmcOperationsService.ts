@@ -1,9 +1,11 @@
 import {
+  ATTENDANCE_PLATFORMS,
   ATTENDANCE_STATUSES,
   RMC_DIVISIONS,
   type AgendaKind,
   type AgendaRecord,
   type AgendaStatus,
+  type AttendancePlatform,
   type AttendanceRecord,
   type AttendanceStatus,
   type AuditLogRecord,
@@ -24,9 +26,10 @@ import {
   type UserStatus,
 } from '../types/sqs.ts';
 import {
+  ROLE_PERMISSIONS,
   getUserViewableDivisionIds,
+  isFullManagement,
   normalizePengurusPlacements,
-  parseDivisionIds,
   serializePengurusPlacements,
 } from './rbac.ts';
 import {
@@ -117,7 +120,7 @@ function resolveTaskDivision(
   actor: SessionUser,
   requestedDivisionId?: string
 ): string {
-  if (actor.role === 'Management') {
+  if (ROLE_PERMISSIONS.canManageAllDivisionTasks(actor)) {
     const clean = String(requestedDivisionId ?? '').trim();
     if (!clean) throw new Error('Pilih divisi RMC terlebih dahulu.');
     return clean;
@@ -142,7 +145,7 @@ function resolveTaskDivision(
     : viewable[0];
 }
 
-// 1. DIVISIONS (Management only)
+// 1. DIVISIONS (Management 3 & Wakil Ketua)
 export async function saveSqsDivision(
   spreadsheetId: string,
   accessToken: string,
@@ -160,8 +163,10 @@ export async function saveSqsDivision(
     await callRemote('saveDivision', accessToken, {spreadsheetId, payload});
     return;
   }
-  if (actor.role !== 'Management') {
-    throw new Error('Akses ditolak. Hanya Management yang dapat mengubah data divisi.');
+  if (!ROLE_PERMISSIONS.canManageDivisions(actor)) {
+    throw new Error(
+      'Akses ditolak. Hanya Management 3 atau Wakil Ketua yang dapat mengubah data divisi.'
+    );
   }
   const id = payload.id.trim().toUpperCase();
   const name = payload.name.trim();
@@ -222,11 +227,7 @@ export async function saveSqsPengurus(
       payload,
     });
   }
-  if (
-    actor.role !== 'Management' &&
-    actor.role !== 'Sekretaris' &&
-    actor.role !== 'Ketua Divisi'
-  ) {
+  if (!ROLE_PERMISSIONS.canManageDivisionMembers(actor)) {
     throw new Error('Akses ditolak untuk mengelola data pengurus/anggota.');
   }
 
@@ -378,11 +379,7 @@ export async function deleteSqsPengurus(
     await callRemote('deletePengurus', accessToken, {spreadsheetId, id});
     return;
   }
-  if (
-    actor.role !== 'Management' &&
-    actor.role !== 'Sekretaris' &&
-    actor.role !== 'Ketua Divisi'
-  ) {
+  if (!ROLE_PERMISSIONS.canManageDivisionMembers(actor)) {
     throw new Error('Akses ditolak.');
   }
   const rows = await getSheetRows(spreadsheetId, 'Pengurus', accessToken);
@@ -417,12 +414,11 @@ export async function saveSqsProgram(
       payload,
     });
   }
-  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
-    throw new Error('Akses ditolak untuk mengelola program divisi.');
+  const canManage = ROLE_PERMISSIONS.canManagePrograms(actor);
+  const canApproveOnly = !canManage && ROLE_PERMISSIONS.canApprovePrograms(actor);
+  if (!canManage && !canApproveOnly) {
+    throw new Error('Akses ditolak untuk mengelola atau menyetujui program divisi.');
   }
-  const divisionId = resolveScopeDivision(actor, payload.divisionId);
-  const name = payload.name.trim();
-  if (!name) throw new Error('Nama program wajib diisi.');
 
   const rows = await getSheetRows(
     spreadsheetId,
@@ -433,6 +429,78 @@ export async function saveSqsProgram(
   const idx = existingId
     ? rows.findIndex((r) => String(r[0] ?? '').trim() === existingId)
     : -1;
+
+  const validStatuses: ProgramStatus[] = [
+    'Direncanakan',
+    'Berjalan',
+    'Selesai',
+    'Ditunda',
+  ];
+
+  // Ketua: APPROVE ONLY on existing programs (preserves all non-approval fields)
+  if (canApproveOnly) {
+    if (!existingId || idx < 0) {
+      throw new Error(
+        'Akses ditolak: Ketua hanya dapat menyetujui/memperbarui status program yang sudah ada.'
+      );
+    }
+    const existingRow = rows[idx];
+    const nextStatus: ProgramStatus = validStatuses.includes(payload.status)
+      ? payload.status
+      : (String(existingRow[6] ?? 'Direncanakan').trim() as ProgramStatus);
+    const existingDesc = String(existingRow[9] ?? '').trim();
+    const submittedNote = String(payload.description ?? '').trim();
+    const nextDesc =
+      submittedNote && submittedNote !== existingDesc
+        ? existingDesc
+          ? `${existingDesc}\n[Persetujuan Ketua - ${actor.name} (${nowDateTime()})]: ${submittedNote}`
+          : `[Persetujuan Ketua - ${actor.name} (${nowDateTime()})]: ${submittedNote}`
+        : existingDesc;
+
+    const preservedRow = [
+      String(existingRow[0] ?? existingId).trim(),
+      String(existingRow[1] ?? '').trim(),
+      String(existingRow[2] ?? '').trim(),
+      String(existingRow[3] ?? '').trim(),
+      String(existingRow[4] ?? '').trim(),
+      String(existingRow[5] ?? '').trim(),
+      nextStatus,
+      money(existingRow[7]),
+      Math.max(0, Math.min(100, Number(existingRow[8] ?? 0) || 0)),
+      nextDesc,
+    ];
+
+    await Promise.all([
+      updateSheetRange(
+        spreadsheetId,
+        `'Program Kegiatan'!A${idx + 2}:J${idx + 2}`,
+        [preservedRow],
+        accessToken
+      ),
+      appendAuditLog(spreadsheetId, accessToken, actor, {
+        action: 'APPROVE_PROGRAM',
+        target: existingId,
+        detail: `${preservedRow[2]} (${preservedRow[1]}) -> ${nextStatus}`,
+      }),
+    ]);
+
+    return {
+      id: String(preservedRow[0]),
+      divisionId: String(preservedRow[1]),
+      name: String(preservedRow[2]),
+      pic: String(preservedRow[3]),
+      startDate: String(preservedRow[4]),
+      endDate: String(preservedRow[5]),
+      status: nextStatus,
+      budget: Number(preservedRow[7]),
+      progress: Number(preservedRow[8]),
+      description: nextDesc,
+    };
+  }
+
+  const divisionId = resolveScopeDivision(actor, payload.divisionId);
+  const name = payload.name.trim();
+  if (!name) throw new Error('Nama program wajib diisi.');
 
   if (existingId && idx >= 0 && actor.role === 'Ketua Divisi') {
     if (String(rows[idx][1] ?? '').trim() !== actor.divisionId) {
@@ -447,12 +515,6 @@ export async function saveSqsProgram(
   }, rows.length);
 
   const id = existingId || `PRG-${String(maxNum + 1).padStart(3, '0')}`;
-  const validStatuses: ProgramStatus[] = [
-    'Direncanakan',
-    'Berjalan',
-    'Selesai',
-    'Ditunda',
-  ];
   const status: ProgramStatus = validStatuses.includes(payload.status)
     ? payload.status
     : 'Direncanakan';
@@ -517,8 +579,8 @@ export async function deleteSqsProgram(
     await callRemote('deleteProgram', accessToken, {spreadsheetId, id});
     return;
   }
-  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
-    throw new Error('Akses ditolak.');
+  if (!ROLE_PERMISSIONS.canManagePrograms(actor)) {
+    throw new Error('Akses ditolak untuk menghapus program.');
   }
   const rows = await getSheetRows(
     spreadsheetId,
@@ -568,9 +630,9 @@ export async function saveSqsDivisionBudget(
       payload,
     });
   }
-  if (actor.role !== 'Management' && actor.role !== 'Bendahara') {
+  if (!ROLE_PERMISSIONS.canEditDivisionBudget(actor)) {
     throw new Error(
-      'Akses ditolak. Hanya Management atau Bendahara yang dapat mengatur pagu anggaran divisi.'
+      'Akses ditolak. Hanya Management 3 atau Bendahara yang dapat mengatur pagu anggaran divisi.'
     );
   }
   const divisionId = payload.divisionId.trim();
@@ -667,9 +729,9 @@ export async function submitSqsFundRequest(
       payload,
     });
   }
-  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
+  if (!ROLE_PERMISSIONS.canSubmitFundRequest(actor)) {
     throw new Error(
-      'Akses ditolak. Pengajuan dana diajukan oleh Ketua Divisi atau Management.'
+      'Akses ditolak. Pengajuan dana diajukan oleh Ketua Divisi atau Management 3.'
     );
   }
   const divisionId = resolveScopeDivision(actor, payload.divisionId);
@@ -752,11 +814,26 @@ export async function processSqsFundRequest(
     });
     return;
   }
-  if (actor.role !== 'Management' && actor.role !== 'Bendahara') {
+  const canApprove = ROLE_PERMISSIONS.canApproveFundRequest(actor);
+  const canDisburse = ROLE_PERMISSIONS.canDisburseFundRequest(actor);
+  const canReviewOnly = !canApprove && ROLE_PERMISSIONS.canReviewFundRequest(actor);
+
+  if (!canApprove && !canReviewOnly) {
     throw new Error(
-      'Akses ditolak: Hanya Management atau Bendahara yang dapat menyetujui/mencairkan pengajuan dana.'
+      'Akses ditolak: Anda tidak memiliki izin untuk memproses atau mereview pengajuan dana.'
     );
   }
+  if (canReviewOnly && status !== 'Menunggu') {
+    throw new Error(
+      'Akses ditolak: Wakil Ketua hanya berwenang memberikan catatan review (tidak dapat menyetujui, menolak, atau mencairkan dana).'
+    );
+  }
+  if (status === 'Dicairkan' && !canDisburse) {
+    throw new Error(
+      'Akses ditolak: Pencairan dana hanya dapat dilakukan oleh Bendahara atau Management 3.'
+    );
+  }
+
   const [rows, budgetRows] = await Promise.all([
     getSheetRows(spreadsheetId, 'Pengajuan Dana', accessToken),
     status === 'Dicairkan'
@@ -768,9 +845,40 @@ export async function processSqsFundRequest(
 
   const row = rows[idx];
   const requestedBy = String(row[6] ?? '').trim();
+  const prevStatus = String(row[7] ?? 'Menunggu');
+
+  if (canReviewOnly) {
+    if (prevStatus !== 'Menunggu') {
+      throw new Error(
+        'Review Wakil Ketua hanya dapat ditambahkan pada pengajuan berstatus Menunggu.'
+      );
+    }
+    const reviewNote = String(notes ?? '').trim();
+    if (!reviewNote) {
+      throw new Error('Isi catatan review terlebih dahulu.');
+    }
+    const existingNotes = String(row[10] ?? '').trim();
+    const stamped = `[Review Wakil Ketua - ${actor.name} (${nowDateTime()})]: ${reviewNote}`;
+    const mergedNotes = existingNotes ? `${existingNotes}\n${stamped}` : stamped;
+    await Promise.all([
+      updateSheetRange(
+        spreadsheetId,
+        `'Pengajuan Dana'!K${idx + 2}`,
+        [[mergedNotes]],
+        accessToken
+      ),
+      appendAuditLog(spreadsheetId, accessToken, actor, {
+        action: 'FUND_REQUEST_REVIEWED',
+        target: id,
+        detail: `${String(row[3] ?? '')} (${String(row[1] ?? '')}) · Review: ${reviewNote.slice(0, 120)}`,
+      }),
+    ]);
+    return;
+  }
+
   if (
     requestedBy.toLowerCase() === actor.userId.toLowerCase() &&
-    actor.role !== 'Management'
+    !isFullManagement(actor)
   ) {
     throw new Error(
       'Akses ditolak: Anda tidak dapat menyetujui pengajuan dana yang diajukan sendiri.'
@@ -787,7 +895,6 @@ export async function processSqsFundRequest(
     throw new Error('Status persetujuan tidak valid.');
   }
 
-  const prevStatus = String(row[7] ?? 'Menunggu');
   const nowStr = nowDateTime();
   const nextNotes =
     typeof notes === 'string' && notes.trim()
@@ -877,15 +984,24 @@ export async function saveSqsLetter(
       payload,
     });
   }
-  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') {
+  const canManageAllLetters = ROLE_PERMISSIONS.canManageLetters(actor);
+  const canManageSdmOnly =
+    !canManageAllLetters && ROLE_PERMISSIONS.canManageSdmArchive(actor);
+  if (!canManageAllLetters && !canManageSdmOnly) {
     throw new Error(
-      'Akses ditolak. Hanya Sekretaris atau Management yang dapat mengelola surat & MoU.'
+      'Akses ditolak. Hanya Sekretaris atau Management 3 yang dapat mengelola surat & MoU (HRD khusus dokumen SDM).'
+    );
+  }
+  const requestedDiv = String(payload.divisionId ?? '').trim();
+  if (canManageSdmOnly && requestedDiv && requestedDiv.toUpperCase() !== 'SDM') {
+    throw new Error(
+      'Akses ditolak: HRD hanya dapat mengelola Arsip Dokumen SDM.'
     );
   }
   const subject = payload.subject.trim();
   const recipient = payload.recipient.trim();
   if (!subject || !recipient) {
-    throw new Error('Perihal dan tujuan/mitra surat wajib diisi.');
+    throw new Error('Perihal dan tujuan/pihak terkait dokumen wajib diisi.');
   }
 
   const rows = await getSheetRows(spreadsheetId, 'Surat Menyurat', accessToken);
@@ -901,17 +1017,33 @@ export async function saveSqsLetter(
     ? rows.findIndex((r) => String(r[0] ?? '').trim() === origNo)
     : -1;
 
+  if (canManageSdmOnly && idx >= 0) {
+    const existingDiv = String(rows[idx][8] ?? '').trim().toUpperCase();
+    if (existingDiv !== 'SDM') {
+      throw new Error(
+        'Akses ditolak: HRD hanya dapat mengubah dokumen milik Arsip SDM.'
+      );
+    }
+  }
+
+  const finalDivisionId = canManageSdmOnly ? 'SDM' : requestedDiv;
   const kind: LetterKind = payload.kind || 'Surat Keluar';
   const templateId = String(payload.templateId ?? '').trim() || undefined;
-  const category =
-    payload.category === 'Internal' || payload.category === 'Eksternal'
+  const category = canManageSdmOnly
+    ? 'Internal'
+    : payload.category === 'Internal' || payload.category === 'Eksternal'
       ? payload.category
       : templateId && /^INT-/i.test(templateId)
         ? 'Internal'
         : kind === 'SK / Surat Tugas'
           ? 'Internal'
           : 'Eksternal';
-  const noPrefix = category === 'Internal' ? 'SRT/RMC-INT' : 'SRT/RMC-EKS';
+  const noPrefix =
+    finalDivisionId.toUpperCase() === 'SDM'
+      ? 'SDM/RMC'
+      : category === 'Internal'
+        ? 'SRT/RMC-INT'
+        : 'SRT/RMC-EKS';
   const no =
     payload.no.trim() ||
     origNo ||
@@ -929,7 +1061,7 @@ export async function saveSqsLetter(
     payload.fileUrl.trim(),
     status,
     actor.userId,
-    payload.divisionId.trim(),
+    finalDivisionId,
     category,
     templateId ?? '',
     documentPayload ?? '',
@@ -961,7 +1093,7 @@ export async function saveSqsLetter(
     appendAuditLog(spreadsheetId, accessToken, actor, {
       action: idx >= 0 ? 'UPDATE_LETTER' : 'CREATE_LETTER',
       target: no,
-      detail: `${category} · ${kind} · ${subject} (${status})`,
+      detail: `${finalDivisionId === 'SDM' ? 'SDM' : category} · ${kind} · ${subject} (${status})`,
     }),
   ]);
 
@@ -977,7 +1109,7 @@ export async function saveSqsLetter(
     fileUrl: payload.fileUrl.trim(),
     status,
     createdBy: actor.userId,
-    divisionId: payload.divisionId.trim(),
+    divisionId: finalDivisionId,
   };
 }
 
@@ -991,12 +1123,23 @@ export async function deleteSqsLetter(
     await callRemote('deleteLetter', accessToken, {spreadsheetId, no});
     return;
   }
-  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') {
+  const canManageAllLetters = ROLE_PERMISSIONS.canManageLetters(actor);
+  const canManageSdmOnly =
+    !canManageAllLetters && ROLE_PERMISSIONS.canManageSdmArchive(actor);
+  if (!canManageAllLetters && !canManageSdmOnly) {
     throw new Error('Akses ditolak.');
   }
   const rows = await getSheetRows(spreadsheetId, 'Surat Menyurat', accessToken);
   const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === no);
-  if (idx < 0) throw new Error('Surat tidak ditemukan.');
+  if (idx < 0) throw new Error('Dokumen/surat tidak ditemukan.');
+  if (
+    canManageSdmOnly &&
+    String(rows[idx][8] ?? '').trim().toUpperCase() !== 'SDM'
+  ) {
+    throw new Error(
+      'Akses ditolak: HRD hanya dapat menghapus dokumen milik Arsip SDM.'
+    );
+  }
   await Promise.all([
     deleteSheetDataRows(spreadsheetId, 'Surat Menyurat', [idx], accessToken),
     appendAuditLog(spreadsheetId, accessToken, actor, {
@@ -1020,9 +1163,9 @@ export async function saveSqsAgenda(
       payload,
     });
   }
-  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') {
+  if (!ROLE_PERMISSIONS.canManageAgendas(actor)) {
     throw new Error(
-      'Akses ditolak. Hanya Sekretaris atau Management yang dapat mengelola agenda, kajian & notulen rapat.'
+      'Akses ditolak. Hanya Management 3, HRD, atau Sekretaris yang dapat mengelola agenda, kajian & notulen rapat.'
     );
   }
   const title = payload.title.trim();
@@ -1123,8 +1266,10 @@ export async function deleteSqsAgenda(
     await callRemote('deleteAgenda', accessToken, {spreadsheetId, id});
     return;
   }
-  if (actor.role !== 'Management' && actor.role !== 'Sekretaris') {
-    throw new Error('Akses ditolak.');
+  if (!ROLE_PERMISSIONS.canManageAgendas(actor)) {
+    throw new Error(
+      'Akses ditolak. Hanya Management 3, HRD, atau Sekretaris yang dapat menghapus agenda.'
+    );
   }
   const rows = await getSheetRows(spreadsheetId, 'Agenda Rapat', accessToken);
   const idx = rows.findIndex((r) => String(r[0] ?? '').trim() === id);
@@ -1152,12 +1297,7 @@ export async function saveSqsDivisionTask(
       payload,
     });
   }
-  const hasMemberPlacement = (actor.memberDivisionIds?.length ?? 0) > 0;
-  if (
-    actor.role !== 'Management' &&
-    actor.role !== 'Ketua Divisi' &&
-    !hasMemberPlacement
-  ) {
+  if (!ROLE_PERMISSIONS.canManageTasks(actor)) {
     throw new Error('Akses ditolak untuk mengelola tugas divisi.');
   }
   const divisionId = resolveTaskDivision(actor, payload.divisionId);
@@ -1174,7 +1314,11 @@ export async function saveSqsDivisionTask(
     ? rows.findIndex((r) => String(r[0] ?? '').trim() === existingId)
     : -1;
 
-  if (existingId && idx >= 0 && actor.role !== 'Management') {
+  if (
+    existingId &&
+    idx >= 0 &&
+    !ROLE_PERMISSIONS.canManageAllDivisionTasks(actor)
+  ) {
     const viewable = getUserViewableDivisionIds(actor);
     if (!viewable.includes(String(rows[idx][1] ?? '').trim())) {
       throw new Error('Akses ditolak: Tugas milik divisi lain.');
@@ -1247,8 +1391,11 @@ export async function deleteSqsDivisionTask(
     await callRemote('deleteDivisionTask', accessToken, {spreadsheetId, id});
     return;
   }
-  if (actor.role !== 'Management' && actor.role !== 'Ketua Divisi') {
-    throw new Error('Akses ditolak.');
+  if (
+    !ROLE_PERMISSIONS.canManageAllDivisionTasks(actor) &&
+    actor.role !== 'Ketua Divisi'
+  ) {
+    throw new Error('Akses ditolak untuk menghapus tugas.');
   }
   const rows = await getSheetRows(
     spreadsheetId,
@@ -1293,8 +1440,10 @@ export async function listSqsAuditLogs(
     );
     return res.logs;
   }
-  if (actor.role !== 'Management') {
-    throw new Error('Akses ditolak. Hanya Management yang dapat melihat Audit Log.');
+  if (!ROLE_PERMISSIONS.canViewAuditLog(actor)) {
+    throw new Error(
+      'Akses ditolak. Hanya Management 3 dan Ketua yang dapat melihat Audit Log.'
+    );
   }
   const rows = await getSheetRows(spreadsheetId, 'Audit Log', accessToken);
   const all = rows
@@ -1322,12 +1471,14 @@ export interface SaveAttendanceEntryInput {
   pengurusId: string;
   pengurusName: string;
   status: AttendanceStatus;
+  platform?: AttendancePlatform | '';
   note?: string;
 }
 
 export interface SaveAttendanceBatchPayload {
   date: string;
   divisionId: string;
+  eventType: string;
   entries: SaveAttendanceEntryInput[];
 }
 
@@ -1346,24 +1497,44 @@ export async function saveSqsAttendanceBatch(
     return res.records ?? [];
   }
 
-  if (actor.role !== 'Ketua Divisi') {
+  if (!ROLE_PERMISSIONS.canFillAttendance(actor)) {
     throw new Error(
-      'Akses ditolak. Hanya Ketua Divisi yang dapat mengisi atau mengubah presensi pengurus.'
+      'Akses ditolak. Hanya Management 3, HRD, atau Ketua Divisi yang dapat mengisi atau mengubah presensi pengurus.'
     );
   }
 
-  const actorDivId = String(actor.divisionId ?? '').trim();
-  const requestedDivId = String(payload.divisionId ?? '').trim() || actorDivId;
-  if (!actorDivId || requestedDivId !== actorDivId) {
-    throw new Error(
-      'Akses ditolak. Ketua Divisi hanya dapat mengisi presensi untuk divisinya sendiri.'
-    );
+  let targetDivId = '';
+  if (ROLE_PERMISSIONS.canFillAllDivisionsAttendance(actor)) {
+    const requestedDivId = String(payload.divisionId ?? '').trim().toUpperCase();
+    const validDivs = new Set(['UMUM', ...RMC_DIVISIONS.map((d) => d.id)]);
+    if (!requestedDivId || !validDivs.has(requestedDivId)) {
+      throw new Error('Pilih divisi RMC yang valid untuk mengisi presensi.');
+    }
+    targetDivId = requestedDivId;
+  } else {
+    const actorDivId = String(actor.divisionId ?? '').trim();
+    const requestedDivId = String(payload.divisionId ?? '').trim() || actorDivId;
+    if (!actorDivId || requestedDivId !== actorDivId) {
+      throw new Error(
+        'Akses ditolak. Ketua Divisi hanya dapat mengisi presensi untuk divisinya sendiri.'
+      );
+    }
+    targetDivId = actorDivId;
   }
 
   const cleanDate = String(payload.date ?? '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
     throw new Error('Format tanggal presensi tidak valid (gunakan YYYY-MM-DD).');
   }
+
+  const cleanEventType =
+    String(payload.eventType ?? '').trim().slice(0, 80) || 'Rapat Divisi';
+  const normalizedEventKey = cleanEventType.toLowerCase();
+  const eventSlug =
+    cleanEventType
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '')
+      .slice(0, 10) || 'ACARA';
 
   const rawEntries = Array.isArray(payload.entries) ? payload.entries : [];
   if (rawEntries.length === 0) {
@@ -1382,15 +1553,16 @@ export async function saveSqsAttendanceBatch(
     accessToken
   );
 
-  // Map existing rows by composite key: date|divisionId|pengurusId
+  // Map existing rows by composite key: date|divisionId|eventKey|pengurusId
   const existingRowIdxByKey = new Map<string, {idx: number; id: string}>();
   existingRows.forEach((r, idx) => {
     const rId = String(r[0] ?? '').trim();
     const rDate = String(r[1] ?? '').trim().slice(0, 10);
     const rDiv = String(r[2] ?? '').trim();
     const rPengId = String(r[3] ?? '').trim();
+    const rEventKey = String(r[9] ?? '').trim().toLowerCase();
     if (rDate && rDiv && rPengId) {
-      existingRowIdxByKey.set(`${rDate}|${rDiv}|${rPengId}`, {
+      existingRowIdxByKey.set(`${rDate}|${rDiv}|${rEventKey}|${rPengId}`, {
         idx,
         id: rId,
       });
@@ -1412,30 +1584,42 @@ export async function saveSqsAttendanceBatch(
     )
       ? (rawStatus as AttendanceStatus)
       : 'Hadir';
+
+    const rawPlatform = String(entry.platform ?? '').trim();
+    const platform: AttendancePlatform | '' =
+      status === 'Hadir'
+        ? ATTENDANCE_PLATFORMS.includes(rawPlatform as AttendancePlatform)
+          ? (rawPlatform as AttendancePlatform)
+          : 'Discord dan Maps'
+        : '';
+
     const note = String(entry.note ?? '').trim().slice(0, 300);
 
-    const key = `${cleanDate}|${actorDivId}|${pengurusId}`;
+    const key = `${cleanDate}|${targetDivId}|${normalizedEventKey}|${pengurusId}`;
     const existing = existingRowIdxByKey.get(key);
     const recordId =
-      existing?.id || `PRS-${cleanDate.replace(/-/g, '')}-${actorDivId}-${pengurusId}`;
+      existing?.id ||
+      `PRS-${cleanDate.replace(/-/g, '')}-${targetDivId}-${eventSlug}-${pengurusId}`;
 
     const rowValues = [
       recordId,
       cleanDate,
-      actorDivId,
+      targetDivId,
       pengurusId,
       pengurusName,
       status,
       note,
       recordedBy,
       nowIso,
+      cleanEventType,
+      platform,
     ];
 
     if (existing) {
       updateTasks.push(
         updateSheetRange(
           spreadsheetId,
-          `'Presensi Pengurus'!A${existing.idx + 2}:I${existing.idx + 2}`,
+          `'Presensi Pengurus'!A${existing.idx + 2}:K${existing.idx + 2}`,
           [rowValues],
           accessToken
         )
@@ -1447,13 +1631,15 @@ export async function saveSqsAttendanceBatch(
     savedRecords.push({
       id: recordId,
       date: cleanDate,
-      divisionId: actorDivId,
+      divisionId: targetDivId,
       pengurusId,
       pengurusName,
       status,
       note,
       recordedBy,
       updatedAt: nowIso,
+      eventType: cleanEventType,
+      platform,
     });
   }
 
@@ -1476,7 +1662,7 @@ export async function saveSqsAttendanceBatch(
   updateTasks.push(
     appendAuditLog(spreadsheetId, accessToken, actor, {
       action: 'SAVE_ATTENDANCE',
-      target: `${actorDivId} · ${cleanDate}`,
+      target: `${targetDivId} · ${cleanDate} · ${cleanEventType}`,
       detail: `${savedRecords.length} pengurus dicatat (Hadir: ${hadirCount})`,
     })
   );

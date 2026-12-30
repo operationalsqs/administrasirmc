@@ -12,7 +12,11 @@ import {
   getAiPersona,
   listAllDivisionContexts,
 } from '../../lib/aiPersonas.ts';
-import {getDivisionNameById, parseDivisionIds} from '../../lib/rbac.ts';
+import {
+  getDivisionNameById,
+  getUserRoleDisplayLabel,
+  parseDivisionIds,
+} from '../../lib/rbac.ts';
 import {copyTextToClipboard} from '../../lib/shareLink.ts';
 import type {AppDataPayload, SessionUser} from '../../types/sqs.ts';
 
@@ -117,7 +121,10 @@ export function AiAssistantView({
   const contextOptions = useMemo(() => {
     const opts: {value: string; label: string}[] = [];
     if (user.role === 'Management') {
-      opts.push({value: '', label: 'Management (Strategi & Umum RMC)'});
+      opts.push({
+        value: '',
+        label: `${getUserRoleDisplayLabel(user)} (Strategi & Umum RMC)`,
+      });
       listAllDivisionContexts().forEach((d) => {
         opts.push({value: d.id, label: `Mode ${d.id} · ${d.name}`});
       });
@@ -154,7 +161,14 @@ export function AiAssistantView({
       });
     });
     return opts;
-  }, [user.role, user.divisionId, user.memberDivisionIds, data.divisions]);
+  }, [
+    user,
+    user.role,
+    user.managementSubRole,
+    user.divisionId,
+    user.memberDivisionIds,
+    data.divisions,
+  ]);
 
   const [selectedContextDiv, setSelectedContextDiv] = useState<string>(
     user.role === 'Ketua Divisi'
@@ -226,6 +240,7 @@ export function AiAssistantView({
           message: clean,
           history: historyPayload,
           role: user.role,
+          managementSubRole: user.managementSubRole,
           divisionId: user.divisionId || undefined,
           contextDivisionId: selectedContextDiv || undefined,
           userName: user.name || user.userId,

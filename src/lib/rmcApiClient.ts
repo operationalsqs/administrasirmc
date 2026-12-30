@@ -72,7 +72,7 @@ export interface RmcServerStatus {
   portalConfig?: PortalConfig;
 }
 
-export const EXPECTED_APPS_SCRIPT_VERSION = '2026-12-25-v12';
+export const EXPECTED_APPS_SCRIPT_VERSION = '2026-12-30-v14';
 
 export interface AppsScriptStatus {
   connected: boolean;

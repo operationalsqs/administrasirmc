@@ -1,7 +1,13 @@
 import {GoogleGenAI} from '@google/genai';
 import type {IncomingMessage, ServerResponse} from 'http';
 import {getAiPersona} from '../src/lib/aiPersonas.ts';
-import {RMC_DIVISIONS, ROLES, type Role} from '../src/types/sqs.ts';
+import {normalizeManagementSubRole} from '../src/lib/rbac.ts';
+import {
+  RMC_DIVISIONS,
+  ROLES,
+  type ManagementSubRole,
+  type Role,
+} from '../src/types/sqs.ts';
 import {
   tryVerifyRmcServerSessionToken,
   type ApiRequestLike,
@@ -126,6 +132,7 @@ export async function handleRmcAiRequest(
 
   // Determine trusted role & division context
   let effectiveRole: Role = 'Management';
+  let effectiveSubRole: ManagementSubRole | undefined;
   let effectiveDivisionId: string | undefined;
   let userDisplayName = '';
 
@@ -146,6 +153,11 @@ export async function handleRmcAiRequest(
       return;
     }
     effectiveRole = verified.role;
+    effectiveSubRole =
+      verified.role === 'Management'
+        ? (normalizeManagementSubRole(verified.managementSubRole) ??
+          'Management 3')
+        : undefined;
     userDisplayName = verified.name || verified.userId;
 
     if (verified.role === 'Management') {
@@ -176,6 +188,10 @@ export async function handleRmcAiRequest(
       return;
     }
     effectiveRole = rawRole as Role;
+    if (effectiveRole === 'Management') {
+      effectiveSubRole =
+        normalizeManagementSubRole(body.managementSubRole) ?? 'Management 3';
+    }
     const rawDiv =
       requestedDiv ||
       (typeof body.divisionId === 'string' &&
@@ -214,9 +230,12 @@ export async function handleRmcAiRequest(
     },
   ];
 
+  const roleLabel = effectiveSubRole
+    ? `Management (${effectiveSubRole})`
+    : effectiveRole;
   const userContextLine = userDisplayName
-    ? `\nKonteks pengguna saat ini: ${userDisplayName} (Role: ${effectiveRole}${effectiveDivisionId ? `, Fokus Divisi: ${effectiveDivisionId}` : ''}).`
-    : `\nKonteks pengguna saat ini: Role ${effectiveRole}${effectiveDivisionId ? `, Fokus Divisi: ${effectiveDivisionId}` : ''}.`;
+    ? `\nKonteks pengguna saat ini: ${userDisplayName} (Role: ${roleLabel}${effectiveDivisionId ? `, Fokus Divisi: ${effectiveDivisionId}` : ''}).`
+    : `\nKonteks pengguna saat ini: Role ${roleLabel}${effectiveDivisionId ? `, Fokus Divisi: ${effectiveDivisionId}` : ''}.`;
 
   try {
     const ai = new GoogleGenAI({

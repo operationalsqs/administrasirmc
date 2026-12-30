@@ -23,6 +23,7 @@ import {
 import {
   getDivisionNameById,
   getUserViewableDivisionIds,
+  isFullManagement,
   ROLE_PERMISSIONS,
 } from '../../lib/rbac.ts';
 import {
@@ -74,7 +75,9 @@ export function ProgramsView({
 }: OpsCommonProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
   const isManagement = data.user.role === 'Management';
-  const canEdit = ROLE_PERMISSIONS.canManagePrograms(data.user.role);
+  const canEdit = ROLE_PERMISSIONS.canManagePrograms(data.user);
+  const canApprove = ROLE_PERMISSIONS.canApprovePrograms(data.user);
+  const isApproveOnly = canApprove && !canEdit;
   const lockedDivId = isKetuaDivisi ? data.user.divisionId || '' : '';
   const viewableDivIds = getUserViewableDivisionIds(data.user);
   const filterDivOptions = isManagement
@@ -88,6 +91,11 @@ export function ProgramsView({
   );
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<ProgramRecord | null>(null);
+  const [approvingProgram, setApprovingProgram] = useState<ProgramRecord | null>(
+    null
+  );
+  const [approveStatus, setApproveStatus] = useState<ProgramStatus>('Berjalan');
+  const [approveNote, setApproveNote] = useState('');
 
   const [divisionId, setDivisionId] = useState(
     lockedDivId || RMC_DIVISIONS[0].id
@@ -229,6 +237,75 @@ export function ProgramsView({
             text:
               err instanceof Error ? err.message : 'Gagal menghapus program.',
           });
+        }
+      },
+    });
+  }
+
+  function openApproveModal(p: ProgramRecord) {
+    setFeedback(null);
+    setApprovingProgram(p);
+    setApproveStatus(p.status === 'Direncanakan' ? 'Berjalan' : p.status);
+    setApproveNote('');
+  }
+
+  function handleApproveProgram(e: FormEvent) {
+    e.preventDefault();
+    if (!approvingProgram) return;
+    const target = approvingProgram;
+    const cleanNote = approveNote.trim();
+    const nextDescription = cleanNote
+      ? target.description
+        ? `${target.description} [Persetujuan Ketua: ${cleanNote}]`
+        : `[Persetujuan Ketua: ${cleanNote}]`
+      : target.description;
+
+    onConfirm({
+      title: `Persetujuan Program ${target.id}`,
+      description: `Status program "${target.name}" akan ditetapkan menjadi "${approveStatus}". Lanjutkan?`,
+      confirmLabel: 'Simpan Persetujuan',
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          const saved = await saveSqsProgram(
+            spreadsheetId,
+            accessToken,
+            data.user,
+            {
+              id: target.id,
+              divisionId: target.divisionId,
+              name: target.name,
+              pic: target.pic,
+              startDate: target.startDate,
+              endDate: target.endDate,
+              status: approveStatus,
+              budget: target.budget,
+              progress: target.progress,
+              description: nextDescription,
+            }
+          );
+          onPatchData?.((prev) => ({
+            ...prev,
+            programs: (prev.programs ?? []).map((item) =>
+              item.id === saved.id ? saved : item
+            ),
+          }));
+          await onRefresh();
+          setApprovingProgram(null);
+          setFeedback({
+            type: 'success',
+            text: `Persetujuan program "${target.name}" (${approveStatus}) berhasil disimpan.`,
+          });
+        } catch (err) {
+          setFeedback({
+            type: 'error',
+            text:
+              err instanceof Error
+                ? err.message
+                : 'Gagal menyimpan persetujuan program.',
+          });
+        } finally {
+          setSubmitting(false);
         }
       },
     });
@@ -559,9 +636,18 @@ export function ProgramsView({
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
+                ) : isApproveOnly ? (
+                  <button
+                    type="button"
+                    onClick={() => openApproveModal(p)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#111214] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#CCFF00]" />
+                    Persetujuan
+                  </button>
                 ) : (
                   <span className="text-[11px] text-[#7b8290]">
-                    Anggota (Lihat)
+                    Mode Lihat
                   </span>
                 )}
               </div>
@@ -597,6 +683,85 @@ export function ProgramsView({
           ))}
         </div>
       )}
+
+      {/* Ketua Program Approval Modal */}
+      {approvingProgram && isApproveOnly && (
+        <div
+          className="fixed inset-0 z-40 bg-[#111214]/40 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#dce0e6] bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#111214] font-display">
+                  Persetujuan Program · {approvingProgram.id}
+                </h3>
+                <p className="text-xs text-[#6b7280] mt-0.5">
+                  {approvingProgram.name} ({approvingProgram.divisionId})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setApprovingProgram(null)}
+                className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleApproveProgram} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
+                  Keputusan / Status Program
+                </label>
+                <select
+                  value={approveStatus}
+                  onChange={(e) =>
+                    setApproveStatus(e.target.value as ProgramStatus)
+                  }
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
+                >
+                  <option value="Berjalan">Setujui &amp; Jalankan (Berjalan)</option>
+                  <option value="Direncanakan">Tetap Direncanakan</option>
+                  <option value="Selesai">Tandai Selesai</option>
+                  <option value="Ditunda">Tunda Program (Ditunda)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
+                  Catatan Persetujuan Ketua (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={approveNote}
+                  onChange={(e) => setApproveNote(e.target.value)}
+                  placeholder="Contoh: Disetujui, pastikan koordinasi dengan HRD"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setApprovingProgram(null)}
+                  className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
+                >
+                  {submitting ? 'Menyimpan...' : 'Simpan Persetujuan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -614,18 +779,22 @@ export function TasksView({
 }: OpsCommonProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
   const isManagement = data.user.role === 'Management';
+  const canManageAllDivs = ROLE_PERMISSIONS.canManageAllDivisionTasks(data.user);
   const canEdit = ROLE_PERMISSIONS.canManageTasks(
-    data.user.role,
+    data.user,
     data.user.memberDivisionIds
   );
   const lockedDivId = isKetuaDivisi ? data.user.divisionId || '' : '';
   const viewableDivIds = getUserViewableDivisionIds(data.user);
-  const editableDivIds = isManagement
+  const editableDivIds = canManageAllDivs
     ? RMC_DIVISIONS.map((d) => d.id)
     : viewableDivIds;
   const editableDivOptions = RMC_DIVISIONS.filter((d) =>
     editableDivIds.includes(d.id)
   );
+  const filterDivOptions = isManagement
+    ? RMC_DIVISIONS
+    : RMC_DIVISIONS.filter((d) => viewableDivIds.includes(d.id));
 
   const [divFilter, setDivFilter] = useState('Semua');
   const [statusFilter, setStatusFilter] = useState<'Semua' | TaskStatus>('Semua');
@@ -694,7 +863,7 @@ export function TasksView({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const targetDiv = isManagement
+    const targetDiv = canManageAllDivs
       ? divisionId
       : editableDivIds.includes(divisionId)
         ? divisionId
@@ -902,7 +1071,7 @@ export function TasksView({
               <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Divisi
               </label>
-              {!isManagement && editableDivOptions.length <= 1 ? (
+              {!canManageAllDivs && editableDivOptions.length <= 1 ? (
                 <div className="rounded-xl border border-emerald-200 bg-[#f6f7f9] px-3 py-2 text-xs font-medium text-[#3f6212]">
                   {editableDivOptions[0]?.id || lockedDivId}
                 </div>
@@ -1037,14 +1206,14 @@ export function TasksView({
           )}
         </div>
 
-        {(isManagement || editableDivOptions.length > 1) && (
+        {(isManagement || filterDivOptions.length > 1) && (
           <select
             value={divFilter}
             onChange={(e) => setDivFilter(e.target.value)}
             className="rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3.5 py-2 text-xs text-[#262a32] focus:border-[#111214] focus:outline-none"
           >
             <option value="Semua">Semua Divisi</option>
-            {editableDivOptions.map((d) => (
+            {filterDivOptions.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.id} · {d.name}
               </option>
@@ -1079,9 +1248,10 @@ export function TasksView({
               <tbody className="divide-y divide-[#eff1f5]">
                 {filtered.map((t) => {
                   const canMutateTask =
-                    isManagement || viewableDivIds.includes(t.divisionId);
+                    canEdit &&
+                    (canManageAllDivs || viewableDivIds.includes(t.divisionId));
                   const canDeleteTask =
-                    isManagement ||
+                    canManageAllDivs ||
                     (isKetuaDivisi && t.divisionId === lockedDivId);
                   return (
                     <tr key={t.id} className="hover:bg-[#f4f5f8]">
@@ -1190,11 +1360,12 @@ export function BudgetsView({
 }: BudgetsViewProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
   const isSekretaris = data.user.role === 'Sekretaris';
-  const canEditPagu = ROLE_PERMISSIONS.canEditDivisionBudget(data.user.role);
-  const canSubmitRequest = ROLE_PERMISSIONS.canSubmitFundRequest(data.user.role);
-  const canApproveRequest = ROLE_PERMISSIONS.canApproveFundRequest(
-    data.user.role
-  );
+  const canEditPagu = ROLE_PERMISSIONS.canEditDivisionBudget(data.user);
+  const canSubmitRequest = ROLE_PERMISSIONS.canSubmitFundRequest(data.user);
+  const canApproveRequest = ROLE_PERMISSIONS.canApproveFundRequest(data.user);
+  const canDisburseRequest = ROLE_PERMISSIONS.canDisburseFundRequest(data.user);
+  const canReviewRequest =
+    !canApproveRequest && ROLE_PERMISSIONS.canReviewFundRequest(data.user);
   const lockedDivId = isKetuaDivisi ? data.user.divisionId || '' : '';
 
   const [showBudgetForm, setShowBudgetForm] = useState(false);
@@ -1216,6 +1387,9 @@ export function BudgetsView({
   const [procStatus, setProcStatus] = useState<FundRequestStatus>('Disetujui');
   const [procNotes, setProcNotes] = useState('');
   const [procProof, setProcProof] = useState('');
+
+  const [reviewReq, setReviewReq] = useState<FundRequestRecord | null>(null);
+  const [reviewNote, setReviewNote] = useState('');
 
   const [reqFilter, setReqFilter] = useState<'Semua' | FundRequestStatus>('Semua');
   const [reqDivFilter, setReqDivFilter] = useState('Semua');
@@ -1434,6 +1608,67 @@ export function BudgetsView({
               err instanceof Error
                 ? err.message
                 : 'Gagal memproses pengajuan dana.',
+          });
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
+  }
+
+  function handleReviewRequest(e: FormEvent) {
+    e.preventDefault();
+    if (!reviewReq) return;
+    const cleanNote = reviewNote.trim();
+    if (!cleanNote) {
+      setFeedback({
+        type: 'error',
+        text: 'Tuliskan catatan review terlebih dahulu sebelum menyimpan.',
+      });
+      return;
+    }
+    const reqId = reviewReq.id;
+    onConfirm({
+      title: `Simpan Catatan Review · ${reqId}`,
+      description: `Catatan review Wakil Ketua akan ditambahkan pada pengajuan ${reqId} tanpa mengubah status persetujuan. Lanjutkan?`,
+      confirmLabel: 'Simpan Review',
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          await processSqsFundRequest(
+            spreadsheetId,
+            accessToken,
+            data.user,
+            reqId,
+            'Menunggu',
+            cleanNote
+          );
+          const tagged = `[Review Wakil Ketua: ${cleanNote}]`;
+          onPatchData?.((prev) => ({
+            ...prev,
+            fundRequests: (prev.fundRequests ?? []).map((r) =>
+              r.id === reqId
+                ? {
+                    ...r,
+                    notes: r.notes ? `${r.notes} | ${tagged}` : tagged,
+                  }
+                : r
+            ),
+          }));
+          await onRefresh();
+          setReviewReq(null);
+          setReviewNote('');
+          setFeedback({
+            type: 'success',
+            text: `Catatan review untuk pengajuan ${reqId} berhasil disimpan.`,
+          });
+        } catch (err) {
+          setFeedback({
+            type: 'error',
+            text:
+              err instanceof Error
+                ? err.message
+                : 'Gagal menyimpan catatan review.',
           });
         } finally {
           setSubmitting(false);
@@ -1809,9 +2044,11 @@ export function BudgetsView({
                   className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 >
                   <option value="Disetujui">Setujui</option>
-                  <option value="Dicairkan">
-                    Cairkan Dana (Otomatis Catat Pengeluaran)
-                  </option>
+                  {canDisburseRequest && (
+                    <option value="Dicairkan">
+                      Cairkan Dana (Otomatis Catat Pengeluaran)
+                    </option>
+                  )}
                   <option value="Ditolak">Tolak</option>
                 </select>
               </div>
@@ -1828,18 +2065,20 @@ export function BudgetsView({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
-                  Link / Referensi Bukti Transfer Pencairan
-                </label>
-                <input
-                  type="text"
-                  value={procProof}
-                  onChange={(e) => setProcProof(e.target.value)}
-                  placeholder="https://... atau No. Ref Transfer"
-                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
-                />
-              </div>
+              {canDisburseRequest && (
+                <div>
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
+                    Link / Referensi Bukti Transfer Pencairan
+                  </label>
+                  <input
+                    type="text"
+                    value={procProof}
+                    onChange={(e) => setProcProof(e.target.value)}
+                    placeholder="https://... atau No. Ref Transfer"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
+                  />
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-1">
                 <button
@@ -1855,6 +2094,71 @@ export function BudgetsView({
                   className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? 'Memproses...' : 'Simpan Keputusan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Review Request Modal (Wakil Ketua) */}
+      {reviewReq && canReviewRequest && (
+        <div
+          className="fixed inset-0 z-40 bg-[#111214]/40 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#dce0e6] bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#111214] font-display">
+                  Review Pengajuan · {reviewReq.id}
+                </h3>
+                <p className="text-xs text-[#6b7280] mt-0.5">
+                  {reviewReq.title} · {formatRupiah(reviewReq.amount)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewReq(null)}
+                className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleReviewRequest} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
+                  Catatan Review / Rekomendasi Wakil Ketua *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={reviewNote}
+                  onChange={(e) => setReviewNote(e.target.value)}
+                  placeholder="Tuliskan hasil review kelayakan atau rekomendasi untuk Ketua / Bendahara..."
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
+                />
+                <p className="text-[11px] text-[#6b7280] mt-1">
+                  Mode Review tidak mengubah status persetujuan/pencairan dana.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setReviewReq(null)}
+                  className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
+                >
+                  {submitting ? 'Menyimpan...' : 'Simpan Catatan Review'}
                 </button>
               </div>
             </form>
@@ -1921,9 +2225,9 @@ export function BudgetsView({
                   <th className="px-4 py-3 font-medium">Pengaju</th>
                   <th className="px-4 py-3 font-medium">Status &amp; Bukti</th>
                   <th className="px-4 py-3 font-medium text-right">Surat PDF</th>
-                  {canApproveRequest && (
+                  {(canApproveRequest || canReviewRequest) && (
                     <th className="px-4 py-3 font-medium text-right">
-                      Persetujuan
+                      {canApproveRequest ? 'Persetujuan' : 'Review'}
                     </th>
                   )}
                 </tr>
@@ -1933,7 +2237,7 @@ export function BudgetsView({
                   const isSelfSubmitter =
                     r.requestedBy.toLowerCase() ===
                       data.user.userId.toLowerCase() &&
-                    data.user.role !== 'Management';
+                    !isFullManagement(data.user);
                   return (
                     <tr key={r.id} className="hover:bg-[#f4f5f8]">
                       <td className="px-4 py-3 font-mono text-[#3f6212] whitespace-nowrap">
@@ -2016,6 +2320,10 @@ export function BudgetsView({
                             <span className="text-[11px] text-[#7b8290]">
                               Tidak bisa setujui sendiri
                             </span>
+                          ) : !canDisburseRequest && r.status === 'Dicairkan' ? (
+                            <span className="text-[11px] text-[#7b8290]">
+                              Sudah dicairkan
+                            </span>
                           ) : (
                             <div className="inline-flex items-center gap-1.5">
                               <button
@@ -2023,7 +2331,7 @@ export function BudgetsView({
                                 onClick={() => {
                                   setProcReq(r);
                                   setProcStatus(
-                                    r.status === 'Disetujui'
+                                    r.status === 'Disetujui' && canDisburseRequest
                                       ? 'Dicairkan'
                                       : 'Disetujui'
                                   );
@@ -2033,7 +2341,7 @@ export function BudgetsView({
                                 className="inline-flex items-center gap-1 rounded-lg bg-[#111214] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#24272d] cursor-pointer"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
-                                Proses
+                                {canDisburseRequest ? 'Proses' : 'Setujui'}
                               </button>
                               {r.status === 'Menunggu' && (
                                 <button
@@ -2051,6 +2359,27 @@ export function BudgetsView({
                                 </button>
                               )}
                             </div>
+                          )}
+                        </td>
+                      )}
+                      {canReviewRequest && (
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          {r.status === 'Menunggu' ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReviewReq(r);
+                                setReviewNote('');
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#111214] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#24272d] cursor-pointer"
+                            >
+                              <Pencil className="h-3 w-3 text-[#CCFF00]" />
+                              Review
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-[#7b8290]">
+                              {r.status}
+                            </span>
                           )}
                         </td>
                       )}

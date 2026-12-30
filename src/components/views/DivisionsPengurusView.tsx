@@ -58,7 +58,7 @@ export function DivisionsView({
   onPatchData,
   onConfirm,
 }: OpsCommonProps) {
-  const canManage = ROLE_PERMISSIONS.canManageDivisions(data.user.role);
+  const canManage = ROLE_PERMISSIONS.canManageDivisions(data.user);
   const divisions: DivisionRecord[] =
     data.divisions && data.divisions.length > 0
       ? data.divisions
@@ -383,9 +383,10 @@ export function PengurusView({
   onConfirm,
 }: PengurusViewProps) {
   const isKetuaDivisi = data.user.role === 'Ketua Divisi';
-  const isManagementOrSekretaris =
+  const canViewAllDivs =
     data.user.role === 'Management' || data.user.role === 'Sekretaris';
-  const canEdit = ROLE_PERMISSIONS.canManageDivisionMembers(data.user.role);
+  const canManageAll = ROLE_PERMISSIONS.canManageAllPengurus(data.user);
+  const canEdit = ROLE_PERMISSIONS.canManageDivisionMembers(data.user);
   const lockedDivId = isKetuaDivisi ? data.user.divisionId || '' : '';
   const viewableDivIds = getUserViewableDivisionIds(data.user);
 
@@ -1025,7 +1026,7 @@ export function PengurusView({
             {!isKetuaDivisi && data.user.role !== 'Bendahara' && (
               <option value="UMUM">Pengurus Inti / Umum</option>
             )}
-            {(isManagementOrSekretaris
+            {(canViewAllDivs
               ? RMC_DIVISIONS
               : RMC_DIVISIONS.filter((d) => viewableDivIds.includes(d.id))
             ).map((d) => (
@@ -1061,7 +1062,7 @@ export function PengurusView({
               <tbody className="divide-y divide-[#eff1f5]">
                 {filtered.map((p) => {
                   const canMutateRow =
-                    isManagementOrSekretaris ||
+                    canManageAll ||
                     (isKetuaDivisi && p.divisionId === lockedDivId);
                   const rowPlacements = getPengurusPlacements(p);
                   const activePlacement =

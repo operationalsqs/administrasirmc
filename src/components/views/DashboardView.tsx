@@ -12,11 +12,16 @@ import {
   FolderKanban,
   Plus,
   Receipt,
+  ShieldCheck,
   Sparkles,
+  UserCheck,
   Wallet,
 } from 'lucide-react';
 import {formatDateIndo, formatRupiah} from '../../lib/format.ts';
-import {getDivisionNameById} from '../../lib/rbac.ts';
+import {
+  getDivisionNameById,
+  getEffectiveManagementSubRole,
+} from '../../lib/rbac.ts';
 import {
   RMC_COMPANY,
   type AppDataPayload,
@@ -568,6 +573,25 @@ export function DashboardView({
     return <KetuaDivisiDashboard data={data} onNavigate={onNavigate} />;
   }
 
+  const mgmtSub = getEffectiveManagementSubRole(data.user) ?? 'Management 3';
+  if (mgmtSub === 'Ketua') {
+    return (
+      <KetuaManagementDashboard
+        data={data}
+        onNavigate={onNavigate}
+        onOpenArchiveDoc={onOpenArchiveDoc}
+      />
+    );
+  }
+  if (mgmtSub === 'Wakil Ketua') {
+    return (
+      <WakilKetuaManagementDashboard data={data} onNavigate={onNavigate} />
+    );
+  }
+  if (mgmtSub === 'HRD') {
+    return <HrdManagementDashboard data={data} onNavigate={onNavigate} />;
+  }
+
   return (
     <ManagementDashboard
       data={data}
@@ -991,6 +1015,886 @@ function ManagementDashboard({
           ]}
           ringCenterLabel="Saldo Kas"
           ringCenterValue={formatCompactRp(stats.balance)}
+        />
+      </aside>
+    </div>
+  );
+}
+
+// =========================================================================
+// 1B. KETUA (MANAGEMENT) DASHBOARD
+// =========================================================================
+function KetuaManagementDashboard({
+  data,
+  onNavigate,
+  onOpenArchiveDoc,
+}: DashboardViewProps) {
+  const {stats, invoices, transactions, archive} = data;
+  const [activeTableTab, setActiveTableTab] = useState<
+    'Semua Tagihan' | 'Belum Lunas'
+  >('Semua Tagihan');
+
+  const pendingFundRequests = useMemo(
+    () => (data.fundRequests ?? []).filter((f) => f.status === 'Menunggu'),
+    [data.fundRequests]
+  );
+  const programs = data.programs ?? [];
+  const activePrograms = programs.filter(
+    (p) => p.status === 'Berjalan' || p.status === 'Direncanakan'
+  );
+
+  const invSparkline = useMemo(
+    () => buildSparklineSeries([...invoices].reverse().map((i) => i.due || i.total)),
+    [invoices]
+  );
+  const cashSparkline = useMemo(() => {
+    let running = 0;
+    const pts = [...transactions].reverse().map((t) => {
+      running += t.type === 'Pemasukan' ? t.amount : -t.amount;
+      return running;
+    });
+    return buildSparklineSeries(pts.length > 0 ? pts : [stats.balance]);
+  }, [transactions, stats.balance]);
+  const budgetSparkline = useMemo(
+    () =>
+      buildSparklineSeries(
+        (data.fundRequests ?? []).map((f) => f.amount)
+      ),
+    [data.fundRequests]
+  );
+
+  const displayedInvoices = useMemo(() => {
+    if (activeTableTab === 'Belum Lunas') {
+      return invoices.filter((i) => i.due > 0).slice(0, 6);
+    }
+    return invoices.slice(0, 6);
+  }, [activeTableTab, invoices]);
+
+  function openInvoiceDoc(invNo: string) {
+    const entry = archive.find(
+      (a) => a.type === 'INVOICE' && a.number === invNo
+    );
+    if (entry && onOpenArchiveDoc) {
+      onOpenArchiveDoc(entry);
+    } else {
+      onNavigate('invoices');
+    }
+  }
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <div className="xl:col-span-8 space-y-6">
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-[#111214] font-display tracking-tight">
+                Ringkasan Pimpinan · Ketua RMC
+              </h1>
+              <p className="text-xs text-[#5a606d] mt-0.5">
+                {pendingFundRequests.length} pengajuan dana menunggu persetujuan ·{' '}
+                {activePrograms.length} program aktif/direncanakan ·{' '}
+                {data.mitra.length} klien tercatat
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('attendance')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Rekap Presensi
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('audit')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Audit Log
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <SparklineMetricCard
+              title="Persetujuan Dana"
+              subtitle="Anggaran & Pengajuan"
+              primaryValue={`${pendingFundRequests.length} Menunggu`}
+              secondaryNote={`${(data.fundRequests ?? []).length} total pengajuan`}
+              series={budgetSparkline}
+              tone="lime"
+              icon={Coins}
+              onClick={() => onNavigate('budgets')}
+            />
+            <SparklineMetricCard
+              title="Sisa Piutang"
+              subtitle="Invoice (Lihat)"
+              primaryValue={formatCompactRp(stats.outstandingDue)}
+              secondaryNote={`${stats.unpaidInvoiceCount} belum lunas`}
+              rightNote={`Total ${formatCompactRp(stats.invoiceValue)}`}
+              series={invSparkline}
+              tone="olive"
+              icon={Receipt}
+              onClick={() => onNavigate('invoices')}
+            />
+            <SparklineMetricCard
+              title="Saldo Kas Bersih"
+              subtitle="Keuangan (Lihat)"
+              primaryValue={formatCompactRp(stats.balance)}
+              secondaryNote={`+${formatCompactRp(stats.income)} masuk`}
+              rightNote={`${transactions.length} trx`}
+              series={cashSparkline}
+              tone={stats.balance >= 0 ? 'obsidian' : 'rose'}
+              icon={Wallet}
+              onClick={() => onNavigate('finance')}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-[24px] bg-white border border-[#e6e8ec] shadow-[0_2px_12px_rgba(17,18,20,0.03)] overflow-hidden">
+          <div className="px-5 pt-5 pb-0 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#111214] font-display">
+                Pemantauan Invoice &amp; Tagihan
+              </h2>
+              <p className="text-[11px] text-[#7b8290] mt-0.5">
+                {invoices.length} invoice tercatat · mode pantau (view-only)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('invoices')}
+              className="inline-flex items-center gap-1 rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+            >
+              <span>Lihat Semua</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="px-5 mt-3 border-b border-[#eff1f5] flex items-center gap-5 overflow-x-auto">
+            {(['Semua Tagihan', 'Belum Lunas'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setActiveTableTab(tab)}
+                className={`pb-3 text-xs whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                  activeTableTab === tab
+                    ? 'border-[#111214] text-[#111214] font-bold'
+                    : 'border-transparent text-[#7b8290] hover:text-[#111214] font-medium'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+
+          {displayedInvoices.length === 0 ? (
+            <div className="p-10 text-center text-xs text-[#7b8290]">
+              {activeTableTab === 'Belum Lunas'
+                ? 'Semua invoice sudah lunas.'
+                : 'Belum ada invoice tagihan yang diterbitkan.'}
+            </div>
+          ) : (
+            <div className="divide-y divide-[#f1f3f6]">
+              {displayedInvoices.map((inv) => (
+                <button
+                  key={inv.no}
+                  type="button"
+                  onClick={() => openInvoiceDoc(inv.no)}
+                  className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 items-center px-5 py-3.5 hover:bg-[#f8f9fb] transition-colors text-left cursor-pointer"
+                >
+                  <div className="md:col-span-4 flex items-center gap-3 min-w-0">
+                    <span className="h-8 w-8 rounded-full bg-[#111214] text-[#CCFF00] font-bold text-[11px] font-display flex items-center justify-center shrink-0">
+                      {inv.company.slice(0, 2).toUpperCase()}
+                    </span>
+                    <span className="text-xs font-semibold text-[#111214] truncate">
+                      {inv.company}
+                    </span>
+                  </div>
+                  <div className="md:col-span-3 text-xs font-mono text-[#4a505c] truncate">
+                    {inv.no}
+                  </div>
+                  <div className="md:col-span-2 text-xs text-[#7b8290] truncate">
+                    {formatDateIndo(inv.dueDate)}
+                  </div>
+                  <div className="md:col-span-1 md:text-right text-xs font-mono font-semibold text-[#111214] whitespace-nowrap tabular-nums">
+                    {formatCompactRp(inv.total)}
+                  </div>
+                  <div className="md:col-span-2 flex md:justify-end">
+                    <PaymentStatusLabel status={inv.status} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <RangkapDivisionsPanel data={data} onNavigate={onNavigate} />
+      </div>
+
+      <aside className="xl:col-span-4 space-y-6">
+        <FeaturedHighlightCard
+          title="Otorisasi & Persetujuan Ketua"
+          description="Tinjau dan setujui pengajuan anggaran divisi serta program kerja RMC, sambil memantau laporan organisasi dan audit aktivitas."
+          footnote={`${pendingFundRequests.length} pengajuan menunggu · ${programs.length} program kerja`}
+          primaryLabel={`Setujui Dana (${pendingFundRequests.length})`}
+          onPrimaryClick={() => onNavigate('budgets')}
+          secondaryLabel="Program Kerja"
+          onSecondaryClick={() => onNavigate('programs')}
+        />
+
+        <TotalAssetSummaryCard
+          label="Ringkasan Kas Organisasi"
+          scopeTag="VIEW"
+          headlineValue={formatRupiah(stats.balance)}
+          deltaText={`+${formatCompactRp(stats.income)} masuk · -${formatCompactRp(stats.expense)} keluar`}
+          actions={[
+            {
+              label: 'Anggaran',
+              icon: Coins,
+              onClick: () => onNavigate('budgets'),
+            },
+            {
+              label: 'Keuangan',
+              icon: Wallet,
+              onClick: () => onNavigate('finance'),
+            },
+            {
+              label: 'Audit Log',
+              icon: ShieldCheck,
+              onClick: () => onNavigate('audit'),
+            },
+          ]}
+          segments={[
+            {
+              label: 'Kas Masuk',
+              value: stats.income,
+              displayValue: formatCompactRp(stats.income),
+              color: '#C6F600',
+            },
+            {
+              label: 'Kas Keluar',
+              value: stats.expense,
+              displayValue: formatCompactRp(stats.expense),
+              color: '#111214',
+            },
+            {
+              label: 'Sisa Piutang',
+              value: stats.outstandingDue,
+              displayValue: formatCompactRp(stats.outstandingDue),
+              color: '#94A3B8',
+            },
+          ]}
+          ringCenterLabel="Saldo Kas"
+          ringCenterValue={formatCompactRp(stats.balance)}
+        />
+      </aside>
+    </div>
+  );
+}
+
+// =========================================================================
+// 1C. WAKIL KETUA (MANAGEMENT) DASHBOARD
+// =========================================================================
+function WakilKetuaManagementDashboard({
+  data,
+  onNavigate,
+}: DashboardViewProps) {
+  const programs = data.programs ?? [];
+  const tasks = data.tasks ?? [];
+  const divisions = data.divisions ?? [];
+  const fundRequests = data.fundRequests ?? [];
+  const [activeTab, setActiveTab] = useState<
+    'Program Kerja' | 'Review Anggaran' | 'Task Aktif'
+  >('Program Kerja');
+
+  const pendingFundRequests = fundRequests.filter((f) => f.status === 'Menunggu');
+  const openTasks = tasks.filter((t) => t.status !== 'Selesai');
+  const doneTasks = tasks.filter((t) => t.status === 'Selesai');
+  const runningPrograms = programs.filter((p) => p.status === 'Berjalan');
+  const finishedPrograms = programs.filter((p) => p.status === 'Selesai');
+
+  const progSpark = useMemo(
+    () => buildSparklineSeries(programs.map((p) => p.progress || 10)),
+    [programs]
+  );
+  const taskSpark = useMemo(
+    () => buildSparklineSeries(tasks.map((_, i) => i + 1)),
+    [tasks]
+  );
+  const budgetSpark = useMemo(
+    () => buildSparklineSeries(fundRequests.map((f) => f.amount)),
+    [fundRequests]
+  );
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <div className="xl:col-span-8 space-y-6">
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-[#111214] font-display tracking-tight">
+                Ringkasan Operasional · Wakil Ketua RMC
+              </h1>
+              <p className="text-xs text-[#5a606d] mt-0.5">
+                {divisions.length} divisi · {programs.length} program kerja ·{' '}
+                {openTasks.length} task aktif · {pendingFundRequests.length} pengajuan menunggu review
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('attendance')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Rekap Presensi
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('reports')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Laporan Org
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <SparklineMetricCard
+              title="Program & Kegiatan"
+              subtitle="Kelola Seluruh Divisi"
+              primaryValue={`${programs.length} Program`}
+              secondaryNote={`${runningPrograms.length} berjalan · ${finishedPrograms.length} selesai`}
+              series={progSpark}
+              tone="lime"
+              icon={FolderKanban}
+              onClick={() => onNavigate('programs')}
+            />
+            <SparklineMetricCard
+              title="Task Management"
+              subtitle="Koordinasi Operasional"
+              primaryValue={`${openTasks.length} Aktif`}
+              secondaryNote={`${doneTasks.length} selesai dari ${tasks.length} task`}
+              series={taskSpark}
+              tone="olive"
+              icon={CheckSquare}
+              onClick={() => onNavigate('tasks')}
+            />
+            <SparklineMetricCard
+              title="Review Pengajuan"
+              subtitle="Anggaran Divisi"
+              primaryValue={`${pendingFundRequests.length} Menunggu`}
+              secondaryNote="Mode Review (catatan)"
+              rightNote={`${fundRequests.length} total`}
+              series={budgetSpark}
+              tone="obsidian"
+              icon={Coins}
+              onClick={() => onNavigate('budgets')}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-[24px] bg-white border border-[#e6e8ec] shadow-[0_2px_12px_rgba(17,18,20,0.03)] overflow-hidden">
+          <div className="px-5 pt-5 pb-0 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#111214] font-display">
+                Monitor Operasional Divisi
+              </h2>
+              <p className="text-[11px] text-[#7b8290] mt-0.5">
+                {programs.length} program · {pendingFundRequests.length} pengajuan menunggu review · {openTasks.length} task berjalan
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate(
+                  activeTab === 'Program Kerja'
+                    ? 'programs'
+                    : activeTab === 'Review Anggaran'
+                      ? 'budgets'
+                      : 'tasks'
+                )
+              }
+              className="inline-flex items-center gap-1 rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+            >
+              <span>Buka Modul</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="px-5 mt-3 border-b border-[#eff1f5] flex items-center gap-5 overflow-x-auto">
+            {(['Program Kerja', 'Review Anggaran', 'Task Aktif'] as const).map(
+              (tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`pb-3 text-xs whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                    activeTab === tab
+                      ? 'border-[#111214] text-[#111214] font-bold'
+                      : 'border-transparent text-[#7b8290] hover:text-[#111214] font-medium'
+                  }`}
+                >
+                  {tab}
+                </button>
+              )
+            )}
+          </div>
+
+          {activeTab === 'Program Kerja' &&
+            (programs.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada program kerja divisi yang tercatat.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {programs.slice(0, 6).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onNavigate('programs')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {p.name}
+                    </div>
+                    <div className="md:col-span-3 text-xs font-mono text-[#4a505c] truncate">
+                      {p.divisionId} · PIC {p.pic || '-'}
+                    </div>
+                    <div className="md:col-span-2 text-xs text-[#7b8290]">
+                      {p.progress}%
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs font-semibold text-[#3f6212]">
+                      {p.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+
+          {activeTab === 'Review Anggaran' &&
+            (fundRequests.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada pengajuan anggaran divisi.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {fundRequests.slice(0, 6).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => onNavigate('budgets')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {f.title}
+                    </div>
+                    <div className="md:col-span-2 text-xs font-mono text-[#4a505c]">
+                      {f.divisionId}
+                    </div>
+                    <div className="md:col-span-3 text-xs font-mono md:text-right text-[#111214]">
+                      {formatRupiah(f.amount)}
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs font-semibold text-amber-700">
+                      {f.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+
+          {activeTab === 'Task Aktif' &&
+            (openTasks.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Semua task operasional sudah selesai.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {openTasks.slice(0, 6).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onNavigate('tasks')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {t.title}
+                    </div>
+                    <div className="md:col-span-3 text-xs text-[#7b8290] truncate">
+                      {t.divisionId} · {t.assignee || '-'}
+                    </div>
+                    <div className="md:col-span-2 text-xs font-mono text-[#4a505c]">
+                      {t.priority}
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs font-semibold text-amber-700">
+                      {t.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+        </section>
+      </div>
+
+      <aside className="xl:col-span-4 space-y-6">
+        <FeaturedHighlightCard
+          title="Kendali Operasional Divisi"
+          description="Kelola program kerja, koordinasi task, dan struktur divisi RMC serta berikan catatan review pada pengajuan anggaran."
+          footnote={`${divisions.length} divisi resmi · ${(data.pengurus ?? []).length} pengurus aktif`}
+          primaryLabel="Kelola Program"
+          onPrimaryClick={() => onNavigate('programs')}
+          secondaryLabel={`Review Dana (${pendingFundRequests.length})`}
+          onSecondaryClick={() => onNavigate('budgets')}
+        />
+
+        <TotalAssetSummaryCard
+          label="Distribusi Status Program"
+          scopeTag="OPS"
+          headlineValue={`${programs.length} Program`}
+          deltaText={`${openTasks.length} task aktif · ${divisions.length} divisi`}
+          actions={[
+            {
+              label: 'Program',
+              icon: FolderKanban,
+              onClick: () => onNavigate('programs'),
+            },
+            {
+              label: 'Task',
+              icon: CheckSquare,
+              onClick: () => onNavigate('tasks'),
+            },
+            {
+              label: 'Divisi',
+              icon: Database,
+              onClick: () => onNavigate('divisions'),
+            },
+          ]}
+          segments={[
+            {
+              label: 'Berjalan',
+              value: runningPrograms.length,
+              displayValue: `${runningPrograms.length}`,
+              color: '#C6F600',
+            },
+            {
+              label: 'Selesai',
+              value: finishedPrograms.length,
+              displayValue: `${finishedPrograms.length}`,
+              color: '#111214',
+            },
+            {
+              label: 'Lainnya',
+              value: Math.max(
+                0,
+                programs.length - runningPrograms.length - finishedPrograms.length
+              ),
+              displayValue: `${Math.max(0, programs.length - runningPrograms.length - finishedPrograms.length)}`,
+              color: '#94A3B8',
+            },
+          ]}
+          ringCenterLabel="Program"
+          ringCenterValue={`${programs.length}`}
+        />
+      </aside>
+    </div>
+  );
+}
+
+// =========================================================================
+// 1D. HRD (MANAGEMENT) DASHBOARD
+// =========================================================================
+function HrdManagementDashboard({data, onNavigate}: DashboardViewProps) {
+  const pengurus = data.pengurus ?? [];
+  const attendance = data.attendance ?? [];
+  const agendas = data.agendas ?? [];
+  const tasks = data.tasks ?? [];
+  const sdmDocs = (data.letters ?? []).filter(
+    (l) => l.divisionId.trim().toUpperCase() === 'SDM'
+  );
+  const [activeTab, setActiveTab] = useState<
+    'Agenda Rapat' | 'Task Aktif' | 'Dokumen SDM'
+  >('Agenda Rapat');
+
+  const activePengurus = pengurus.filter((p) => p.status === 'Aktif');
+  const openTasks = tasks.filter((t) => t.status !== 'Selesai');
+  const scheduledAgendas = agendas.filter((a) => a.status === 'Terjadwal');
+  const hadirCount = attendance.filter((a) => a.status === 'Hadir').length;
+
+  const pengurusSpark = useMemo(
+    () => buildSparklineSeries(pengurus.map((_, i) => i + 1)),
+    [pengurus]
+  );
+  const attSpark = useMemo(
+    () => buildSparklineSeries(attendance.map((_, i) => i + 1)),
+    [attendance]
+  );
+  const agendaSpark = useMemo(
+    () => buildSparklineSeries(agendas.map((_, i) => i + 1)),
+    [agendas]
+  );
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <div className="xl:col-span-8 space-y-6">
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-[#111214] font-display tracking-tight">
+                Ringkasan SDM &amp; Kepengurusan · HRD RMC
+              </h1>
+              <p className="text-xs text-[#5a606d] mt-0.5">
+                {activePengurus.length} pengurus aktif · {attendance.length} log presensi ·{' '}
+                {scheduledAgendas.length} agenda terjadwal · {sdmDocs.length} dokumen SDM
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('attendance')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Isi Presensi
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('archive')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Arsip SDM
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <SparklineMetricCard
+              title="Manajemen Pengurus"
+              subtitle="Akses Penuh SDM"
+              primaryValue={`${activePengurus.length} Aktif`}
+              secondaryNote={`${pengurus.length} total pengurus tercatat`}
+              series={pengurusSpark}
+              tone="lime"
+              icon={UserCheck}
+              onClick={() => onNavigate('pengurus')}
+            />
+            <SparklineMetricCard
+              title="Rekap Presensi"
+              subtitle="Seluruh Divisi"
+              primaryValue={`${attendance.length} Log`}
+              secondaryNote={`${hadirCount} catatan hadir`}
+              series={attSpark}
+              tone="olive"
+              icon={ClipboardCheck}
+              onClick={() => onNavigate('attendance')}
+            />
+            <SparklineMetricCard
+              title="Agenda & Rapat"
+              subtitle="Kelola Jadwal"
+              primaryValue={`${scheduledAgendas.length} Terjadwal`}
+              secondaryNote={`${agendas.length} total agenda · ${openTasks.length} task`}
+              series={agendaSpark}
+              tone="obsidian"
+              icon={CalendarClock}
+              onClick={() => onNavigate('agendas')}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-[24px] bg-white border border-[#e6e8ec] shadow-[0_2px_12px_rgba(17,18,20,0.03)] overflow-hidden">
+          <div className="px-5 pt-5 pb-0 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#111214] font-display">
+                Agenda, Task &amp; Arsip Dokumen SDM
+              </h2>
+              <p className="text-[11px] text-[#7b8290] mt-0.5">
+                {agendas.length} agenda · {openTasks.length} task aktif · {sdmDocs.length} dokumen SDM
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate(
+                  activeTab === 'Agenda Rapat'
+                    ? 'agendas'
+                    : activeTab === 'Task Aktif'
+                      ? 'tasks'
+                      : 'archive'
+                )
+              }
+              className="inline-flex items-center gap-1 rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+            >
+              <span>Kelola Semua</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="px-5 mt-3 border-b border-[#eff1f5] flex items-center gap-5 overflow-x-auto">
+            {(['Agenda Rapat', 'Task Aktif', 'Dokumen SDM'] as const).map(
+              (tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`pb-3 text-xs whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                    activeTab === tab
+                      ? 'border-[#111214] text-[#111214] font-bold'
+                      : 'border-transparent text-[#7b8290] hover:text-[#111214] font-medium'
+                  }`}
+                >
+                  {tab}
+                </button>
+              )
+            )}
+          </div>
+
+          {activeTab === 'Agenda Rapat' &&
+            (agendas.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada agenda rapat tercatat.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {agendas.slice(0, 6).map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => onNavigate('agendas')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {a.title}
+                    </div>
+                    <div className="md:col-span-3 text-xs text-[#7b8290] truncate">
+                      {a.kind || 'Rapat'}
+                    </div>
+                    <div className="md:col-span-2 text-xs text-[#4a505c]">
+                      {formatDateIndo(a.date)}
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs font-semibold text-[#3f6212]">
+                      {a.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+
+          {activeTab === 'Task Aktif' &&
+            (openTasks.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Semua task operasional telah diselesaikan.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {openTasks.slice(0, 6).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onNavigate('tasks')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {t.title}
+                    </div>
+                    <div className="md:col-span-3 text-xs text-[#7b8290] truncate">
+                      {t.divisionId} · {t.assignee || '-'}
+                    </div>
+                    <div className="md:col-span-2 text-xs font-mono text-[#4a505c]">
+                      {t.priority}
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs font-semibold text-amber-700">
+                      {t.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+
+          {activeTab === 'Dokumen SDM' &&
+            (sdmDocs.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada dokumen SDM yang diarsipkan. Tambahkan melalui menu Arsip Dokumen SDM.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {sdmDocs.slice(0, 6).map((d) => (
+                  <button
+                    key={d.no}
+                    type="button"
+                    onClick={() => onNavigate('archive')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-3 text-xs font-mono text-[#3f6212] truncate">
+                      {d.no}
+                    </div>
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {d.subject}
+                    </div>
+                    <div className="md:col-span-2 text-xs text-[#7b8290] truncate">
+                      {d.kind}
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs text-[#4a505c]">
+                      {formatDateIndo(d.date)}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+        </section>
+      </div>
+
+      <aside className="xl:col-span-4 space-y-6">
+        <FeaturedHighlightCard
+          title="Kendali SDM & Presensi RMC"
+          description="Kelola data pengurus, presensi seluruh divisi, agenda rapat, task tim, dan arsip khusus dokumen SDM secara terpusat."
+          footnote={`${activePengurus.length} pengurus aktif · ${sdmDocs.length} arsip dokumen SDM`}
+          primaryLabel="Isi Presensi"
+          onPrimaryClick={() => onNavigate('attendance')}
+          secondaryLabel="Data Pengurus"
+          onSecondaryClick={() => onNavigate('pengurus')}
+        />
+
+        <TotalAssetSummaryCard
+          label="Ringkasan Kehadiran & SDM"
+          scopeTag="HRD"
+          headlineValue={`${activePengurus.length} Pengurus`}
+          deltaText={`${hadirCount} hadir dari ${attendance.length} log presensi`}
+          actions={[
+            {
+              label: 'Presensi',
+              icon: ClipboardCheck,
+              onClick: () => onNavigate('attendance'),
+            },
+            {
+              label: 'Pengurus',
+              icon: UserCheck,
+              onClick: () => onNavigate('pengurus'),
+            },
+            {
+              label: 'Agenda',
+              icon: CalendarClock,
+              onClick: () => onNavigate('agendas'),
+            },
+          ]}
+          segments={[
+            {
+              label: 'Pengurus Aktif',
+              value: activePengurus.length,
+              displayValue: `${activePengurus.length}`,
+              color: '#C6F600',
+            },
+            {
+              label: 'Cuti / Nonaktif',
+              value: Math.max(0, pengurus.length - activePengurus.length),
+              displayValue: `${Math.max(0, pengurus.length - activePengurus.length)}`,
+              color: '#111214',
+            },
+            {
+              label: 'Dokumen SDM',
+              value: sdmDocs.length,
+              displayValue: `${sdmDocs.length}`,
+              color: '#94A3B8',
+            },
+          ]}
+          ringCenterLabel="SDM"
+          ringCenterValue={`${pengurus.length}`}
         />
       </aside>
     </div>

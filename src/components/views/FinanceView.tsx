@@ -46,8 +46,8 @@ export function FinanceView({
   onPatchData,
   onConfirm,
 }: FinanceViewProps) {
-  const canRecord = ROLE_PERMISSIONS.canMutateFinanceLedger(data.user.role);
-  const canSubmitProof = ROLE_PERMISSIONS.canSubmitDivisionProof(data.user.role);
+  const canRecord = ROLE_PERMISSIONS.canMutateFinanceLedger(data.user);
+  const canSubmitProof = ROLE_PERMISSIONS.canSubmitDivisionProof(data.user);
   const isDivisionHead = data.user.role === 'Ketua Divisi';
 
   const [showForm, setShowForm] = useState(false);

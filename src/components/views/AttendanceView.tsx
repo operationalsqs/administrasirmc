@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Calendar,
+  CalendarClock,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -8,7 +9,9 @@ import {
   ClipboardCheck,
   Copy,
   FileDown,
+  Filter,
   Loader2,
+  MapPin,
   MessageSquareText,
   Save,
   ShieldCheck,
@@ -23,9 +26,13 @@ import {
 import {saveSqsAttendanceBatch} from '../../lib/rmcOperationsService.ts';
 import {copyTextToClipboard} from '../../lib/shareLink.ts';
 import {
+  ATTENDANCE_EVENT_TYPES,
+  ATTENDANCE_PLATFORMS,
   ATTENDANCE_STATUSES,
   RMC_DIVISIONS,
   type AppDataPayload,
+  type AttendanceEventType,
+  type AttendancePlatform,
   type AttendanceRecord,
   type AttendanceStatus,
   type SessionUser,
@@ -50,8 +57,17 @@ type AttendanceSubTab = 'input' | 'weekly' | 'monthly';
 
 interface DraftEntry {
   status: AttendanceStatus;
+  platform: AttendancePlatform;
   notes: string;
 }
+
+const DEFAULT_PLATFORM: AttendancePlatform = 'Discord dan Maps';
+const PRESET_EVENTS_EXCLUDING_OTHER: AttendanceEventType[] = [
+  'Rapat Umum',
+  'Rapat Divisi',
+  'Kajian Rutin',
+  'Event',
+];
 
 const STATUS_STYLES: Record<
   AttendanceStatus,
@@ -81,6 +97,27 @@ const STATUS_STYLES: Record<
     active: 'bg-slate-600 text-white border-slate-500 shadow-xs',
     card: 'border-[#dce0e6] bg-[#f4f5f8] text-[#4a505c]',
     short: 'L',
+  },
+};
+
+const PLATFORM_STYLES: Record<
+  AttendancePlatform,
+  {active: string; badge: string; shortLabel: string}
+> = {
+  'Discord Only': {
+    active: 'bg-indigo-600 text-white border-indigo-600 shadow-xs',
+    badge: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+    shortLabel: 'Discord Only',
+  },
+  'Maps Only': {
+    active: 'bg-emerald-600 text-white border-emerald-600 shadow-xs',
+    badge: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    shortLabel: 'Maps Only',
+  },
+  'Discord dan Maps': {
+    active: 'bg-[#CCFF00] text-[#111214] border-[#84cc16] font-bold shadow-xs',
+    badge: 'border-[#bef264] bg-[#f3fcca] text-[#365314]',
+    shortLabel: 'Discord & Maps',
   },
 };
 
@@ -116,6 +153,34 @@ function shiftDateYmd(ymd: string, deltaDays: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function normalizeEventKey(ev?: string): string {
+  return String(ev ?? '').trim().toLowerCase();
+}
+
+function emptyPlatformCounts(): Record<AttendancePlatform, number> {
+  return {
+    'Discord Only': 0,
+    'Maps Only': 0,
+    'Discord dan Maps': 0,
+  };
+}
+
+function formatPlatformBreakdownInline(
+  pCounts: Record<AttendancePlatform, number>
+): string {
+  const parts: string[] = [];
+  if (pCounts['Discord dan Maps'] > 0) {
+    parts.push(`Discord & Maps (${pCounts['Discord dan Maps']})`);
+  }
+  if (pCounts['Discord Only'] > 0) {
+    parts.push(`Discord Only (${pCounts['Discord Only']})`);
+  }
+  if (pCounts['Maps Only'] > 0) {
+    parts.push(`Maps Only (${pCounts['Maps Only']})`);
+  }
+  return parts.join(', ');
+}
+
 export function AttendanceView({
   data,
   user,
@@ -126,27 +191,40 @@ export function AttendanceView({
   onNotify,
   onOpenAttendancePdf,
 }: AttendanceViewProps) {
-  const canFill = ROLE_PERMISSIONS.canFillAttendance(user.role);
-  const canViewAll = ROLE_PERMISSIONS.canViewAllAttendanceRecap(user.role);
+  const canFill = ROLE_PERMISSIONS.canFillAttendance(user);
+  const canFillAll = ROLE_PERMISSIONS.canFillAllDivisionsAttendance(user);
+  const canViewAll = ROLE_PERMISSIONS.canViewAllAttendanceRecap(user);
 
   const availableDivisions = useMemo(() => {
     const base =
       data.divisions && data.divisions.length > 0
         ? data.divisions.map((d) => ({id: d.id, name: d.name, code: d.code}))
         : RMC_DIVISIONS.map((d) => ({id: d.id, name: d.name, code: d.code}));
-    if (canViewAll) return base;
+    if (canViewAll) {
+      const hasUmum = (data.pengurus ?? []).some(
+        (p) =>
+          p.status === 'Aktif' &&
+          getPengurusPlacements(p).some((pl) => pl.divisionId === 'UMUM')
+      );
+      return hasUmum
+        ? [
+            ...base,
+            {id: 'UMUM', name: 'Pengurus Inti / Umum', code: 'UMUM'},
+          ]
+        : base;
+    }
     const ownId = (user.divisionId ?? '').trim();
     return base.filter((d) => d.id === ownId);
-  }, [data.divisions, canViewAll, user.divisionId]);
+  }, [data.divisions, data.pengurus, canViewAll, user.divisionId]);
 
   const [selectedDivId, setSelectedDivId] = useState<string>(
-    canFill
+    canFill && !canFillAll
       ? (user.divisionId ?? '').trim() || availableDivisions[0]?.id || 'DIV-01'
       : availableDivisions[0]?.id || 'DIV-01'
   );
 
   useEffect(() => {
-    if (canFill && user.divisionId) {
+    if (canFill && !canFillAll && user.divisionId) {
       setSelectedDivId(user.divisionId);
     } else if (
       availableDivisions.length > 0 &&
@@ -154,21 +232,33 @@ export function AttendanceView({
     ) {
       setSelectedDivId(availableDivisions[0].id);
     }
-  }, [canFill, user.divisionId, availableDivisions, selectedDivId]);
+  }, [canFill, canFillAll, user.divisionId, availableDivisions, selectedDivId]);
 
   const [activeTab, setActiveTab] = useState<AttendanceSubTab>(
     canFill ? 'input' : 'weekly'
   );
   const [selectedDate, setSelectedDate] = useState<string>(todayYmd());
+  const [selectedEventPreset, setSelectedEventPreset] =
+    useState<AttendanceEventType>('Rapat Divisi');
+  const [customEventName, setCustomEventName] = useState<string>('');
+
   const [weekAnchor, setWeekAnchor] = useState<string>(todayYmd());
   const [selectedMonth, setSelectedMonth] = useState<string>(
     todayYmd().slice(0, 7)
   );
+  const [recapEventFilter, setRecapEventFilter] = useState<string>('ALL');
 
   const [draftMap, setDraftMap] = useState<Record<string, DraftEntry>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedWa, setCopiedWa] = useState(false);
+
+  const effectiveEventType = useMemo(() => {
+    if (selectedEventPreset === 'Lainnya') {
+      return customEventName.trim();
+    }
+    return selectedEventPreset;
+  }, [selectedEventPreset, customEventName]);
 
   const activeDivName = useMemo(
     () => getDivisionNameById(selectedDivId, data.divisions),
@@ -199,21 +289,49 @@ export function AttendanceView({
 
   const allAttendance = useMemo(() => data.attendance ?? [], [data.attendance]);
 
-  const existingForDate = useMemo(() => {
-    const map = new Map<string, AttendanceRecord>();
+  // Distinct events already recorded on selectedDate for this division (for quick switching)
+  const recordedEventsOnDate = useMemo(() => {
+    const map = new Map<string, {label: string; count: number}>();
     allAttendance.forEach((rec) => {
       if (rec.divisionId === selectedDivId && rec.date === selectedDate) {
+        const label = (rec.eventType ?? '').trim();
+        const key = label.toLowerCase();
+        const existing = map.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(key, {label: label || 'Umum (Lama)', count: 1});
+        }
+      }
+    });
+    return Array.from(map.entries()).map(([key, val]) => ({
+      key,
+      rawLabel: val.label === 'Umum (Lama)' ? '' : val.label,
+      displayLabel: val.label,
+      count: val.count,
+    }));
+  }, [allAttendance, selectedDivId, selectedDate]);
+
+  const existingForDateAndEvent = useMemo(() => {
+    const map = new Map<string, AttendanceRecord>();
+    const targetEvKey = normalizeEventKey(effectiveEventType);
+    allAttendance.forEach((rec) => {
+      if (
+        rec.divisionId === selectedDivId &&
+        rec.date === selectedDate &&
+        normalizeEventKey(rec.eventType) === targetEvKey
+      ) {
         map.set(rec.pengurusId, rec);
       }
     });
     return map;
-  }, [allAttendance, selectedDivId, selectedDate]);
+  }, [allAttendance, selectedDivId, selectedDate, effectiveEventType]);
 
   const isDirtyRef = useRef(false);
   const lastDraftKeyRef = useRef('');
 
   useEffect(() => {
-    const key = `${selectedDivId}|${selectedDate}`;
+    const key = `${selectedDivId}|${selectedDate}|${normalizeEventKey(effectiveEventType)}`;
     const keyChanged = key !== lastDraftKeyRef.current;
     if (keyChanged) {
       lastDraftKeyRef.current = key;
@@ -223,9 +341,15 @@ export function AttendanceView({
     }
     const next: Record<string, DraftEntry> = {};
     divisionPengurus.forEach((p) => {
-      const ex = existingForDate.get(p.id);
+      const ex = existingForDateAndEvent.get(p.id);
+      const validPlat: AttendancePlatform =
+        ex?.platform &&
+        ATTENDANCE_PLATFORMS.includes(ex.platform as AttendancePlatform)
+          ? (ex.platform as AttendancePlatform)
+          : DEFAULT_PLATFORM;
       next[p.id] = {
         status: ex?.status ?? 'Hadir',
+        platform: validPlat,
         notes: ex?.note ?? '',
       };
     });
@@ -233,7 +357,26 @@ export function AttendanceView({
     if (keyChanged) {
       setError(null);
     }
-  }, [divisionPengurus, existingForDate, selectedDate, selectedDivId]);
+  }, [
+    divisionPengurus,
+    existingForDateAndEvent,
+    selectedDate,
+    selectedDivId,
+    effectiveEventType,
+  ]);
+
+  function handleSelectRecordedEventChip(rawLabel: string) {
+    if (!rawLabel) return;
+    if (
+      PRESET_EVENTS_EXCLUDING_OTHER.includes(rawLabel as AttendanceEventType)
+    ) {
+      setSelectedEventPreset(rawLabel as AttendanceEventType);
+      setCustomEventName('');
+    } else {
+      setSelectedEventPreset('Lainnya');
+      setCustomEventName(rawLabel);
+    }
+  }
 
   function handleSetAllStatus(status: AttendanceStatus) {
     isDirtyRef.current = true;
@@ -242,7 +385,24 @@ export function AttendanceView({
       divisionPengurus.forEach((p) => {
         next[p.id] = {
           status,
+          platform: prev[p.id]?.platform ?? DEFAULT_PLATFORM,
           notes: prev[p.id]?.notes ?? '',
+        };
+      });
+      return next;
+    });
+  }
+
+  function handleSetAllPlatform(platform: AttendancePlatform) {
+    isDirtyRef.current = true;
+    setDraftMap((prev) => {
+      const next: Record<string, DraftEntry> = {};
+      divisionPengurus.forEach((p) => {
+        const cur = prev[p.id];
+        next[p.id] = {
+          status: cur?.status ?? 'Hadir',
+          platform,
+          notes: cur?.notes ?? '',
         };
       });
       return next;
@@ -255,15 +415,27 @@ export function AttendanceView({
       setError('Belum ada pengurus aktif di divisi ini.');
       return;
     }
+    if (!effectiveEventType) {
+      setError(
+        'Pilih atau tuliskan nama acara presensi terlebih dahulu (misal: Rapat Umum, Kajian Rutin, atau nama acara lainnya).'
+      );
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      const entries = divisionPengurus.map((p) => ({
-        pengurusId: p.id,
-        pengurusName: p.name,
-        status: draftMap[p.id]?.status ?? 'Hadir',
-        note: draftMap[p.id]?.notes?.trim() ?? '',
-      }));
+      const entries = divisionPengurus.map((p) => {
+        const cur = draftMap[p.id];
+        const status = cur?.status ?? 'Hadir';
+        return {
+          pengurusId: p.id,
+          pengurusName: p.name,
+          status,
+          platform:
+            status === 'Hadir' ? cur?.platform ?? DEFAULT_PLATFORM : ('' as const),
+          note: cur?.notes?.trim() ?? '',
+        };
+      });
 
       const saved = await saveSqsAttendanceBatch(
         spreadsheetId,
@@ -272,6 +444,7 @@ export function AttendanceView({
         {
           date: selectedDate,
           divisionId: selectedDivId,
+          eventType: effectiveEventType,
           entries,
         }
       );
@@ -279,10 +452,16 @@ export function AttendanceView({
       isDirtyRef.current = false;
       onPatchData((prev) => {
         const savedKeys = new Set(
-          saved.map((r) => `${r.date}|${r.divisionId}|${r.pengurusId}`)
+          saved.map(
+            (r) =>
+              `${r.date}|${r.divisionId}|${normalizeEventKey(r.eventType)}|${r.pengurusId}`
+          )
         );
         const kept = (prev.attendance ?? []).filter(
-          (r) => !savedKeys.has(`${r.date}|${r.divisionId}|${r.pengurusId}`)
+          (r) =>
+            !savedKeys.has(
+              `${r.date}|${r.divisionId}|${normalizeEventKey(r.eventType)}|${r.pengurusId}`
+            )
         );
         return {
           ...prev,
@@ -292,7 +471,7 @@ export function AttendanceView({
       void onRefresh();
 
       onNotify(
-        `Presensi ${selectedDivId} tanggal ${formatDateIndo(selectedDate)} (${saved.length} pengurus) berhasil disimpan.`
+        `Presensi ${effectiveEventType} (${selectedDivId}) tanggal ${formatDateIndo(selectedDate)} (${saved.length} pengurus) berhasil disimpan.`
       );
     } catch (err) {
       setError(
@@ -303,6 +482,18 @@ export function AttendanceView({
     }
   }
 
+  // Available event types for filtering recaps
+  const recapEventOptions = useMemo(() => {
+    const set = new Set<string>(PRESET_EVENTS_EXCLUDING_OTHER);
+    allAttendance.forEach((r) => {
+      if (r.divisionId === selectedDivId) {
+        const ev = (r.eventType ?? '').trim();
+        if (ev) set.add(ev);
+      }
+    });
+    return Array.from(set);
+  }, [allAttendance, selectedDivId]);
+
   const weekRange = useMemo(
     () => getMondayAndSunday(weekAnchor),
     [weekAnchor]
@@ -310,17 +501,30 @@ export function AttendanceView({
 
   const weeklyRecords = useMemo(
     () =>
-      allAttendance.filter(
-        (r) =>
-          r.divisionId === selectedDivId &&
-          r.date >= weekRange.start &&
-          r.date <= weekRange.end
-      ),
-    [allAttendance, selectedDivId, weekRange]
+      allAttendance.filter((r) => {
+        if (
+          r.divisionId !== selectedDivId ||
+          r.date < weekRange.start ||
+          r.date > weekRange.end
+        ) {
+          return false;
+        }
+        if (recapEventFilter !== 'ALL') {
+          return (
+            normalizeEventKey(r.eventType) ===
+            normalizeEventKey(recapEventFilter)
+          );
+        }
+        return true;
+      }),
+    [allAttendance, selectedDivId, weekRange, recapEventFilter]
   );
 
   const weeklySummary = useMemo(() => {
     const datesSet = new Set<string>();
+    const sessionsMap = new Map<string, string>(); // key: date|evKey -> label
+    const platformTotals = emptyPlatformCounts();
+
     const byPengurus = new Map<
       string,
       {
@@ -328,6 +532,7 @@ export function AttendanceView({
         name: string;
         position: string;
         counts: Record<AttendanceStatus, number>;
+        platformCounts: Record<AttendancePlatform, number>;
         notes: string[];
       }
     >();
@@ -338,12 +543,16 @@ export function AttendanceView({
         name: p.name,
         position: p.position,
         counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+        platformCounts: emptyPlatformCounts(),
         notes: [],
       });
     });
 
     weeklyRecords.forEach((rec) => {
       datesSet.add(rec.date);
+      const evLabel = (rec.eventType ?? '').trim() || 'Umum';
+      sessionsMap.set(`${rec.date}|${evLabel.toLowerCase()}`, evLabel);
+
       let row = byPengurus.get(rec.pengurusId);
       if (!row) {
         row = {
@@ -351,15 +560,33 @@ export function AttendanceView({
           name: rec.pengurusName || rec.pengurusId,
           position: 'Pengurus',
           counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+          platformCounts: emptyPlatformCounts(),
           notes: [],
         };
         byPengurus.set(rec.pengurusId, row);
       }
       row.counts[rec.status] = (row.counts[rec.status] || 0) + 1;
+      if (
+        rec.status === 'Hadir' &&
+        rec.platform &&
+        ATTENDANCE_PLATFORMS.includes(rec.platform as AttendancePlatform)
+      ) {
+        const plat = rec.platform as AttendancePlatform;
+        row.platformCounts[plat] += 1;
+        platformTotals[plat] += 1;
+      }
       if (rec.note.trim()) {
         const dShort = `${rec.date.slice(8, 10)}/${rec.date.slice(5, 7)}`;
-        row.notes.push(`${dShort} (${rec.status}): ${rec.note.trim()}`);
+        const evPart = (rec.eventType ?? '').trim()
+          ? ` · ${(rec.eventType ?? '').trim()}`
+          : '';
+        row.notes.push(`${dShort}${evPart} (${rec.status}): ${rec.note.trim()}`);
       }
+    });
+
+    const eventSessionCounts = new Map<string, number>();
+    sessionsMap.forEach((label) => {
+      eventSessionCounts.set(label, (eventSessionCounts.get(label) || 0) + 1);
     });
 
     const rows = Array.from(byPengurus.values()).sort((a, b) =>
@@ -382,19 +609,39 @@ export function AttendanceView({
     return {
       rows,
       totals,
+      platformTotals,
       recordedDates: Array.from(datesSet).sort(),
+      sessionsCount: sessionsMap.size,
+      eventBreakdown: Array.from(eventSessionCounts.entries()).map(
+        ([label, count]) => ({label, count})
+      ),
     };
   }, [divisionPengurus, weeklyRecords]);
 
   const whatsappRecapText = useMemo(() => {
+    const evListStr =
+      weeklySummary.eventBreakdown.length > 0
+        ? weeklySummary.eventBreakdown
+            .map((e) => `${e.label} (${e.count}x)`)
+            .join(', ')
+        : '-';
+    const totalPlatLine = formatPlatformBreakdownInline(
+      weeklySummary.platformTotals
+    );
+    const hadirDetail = totalPlatLine ? ` (${totalPlatLine})` : '';
+
     const header = [
       `*REKAP PRESENSI MINGGUAN PENGURUS RMC*`,
       `Divisi: *${selectedDivId} — ${activeDivName}*`,
       `Periode: ${formatDateIndo(weekRange.start)} s/d ${formatDateIndo(weekRange.end)}`,
-      `Hari Tercatat: ${weeklySummary.recordedDates.length} hari`,
+      ...(recapEventFilter !== 'ALL'
+        ? [`Filter Acara: *${recapEventFilter}*`]
+        : []),
+      `Sesi Tercatat: ${weeklySummary.sessionsCount} sesi (${weeklySummary.recordedDates.length} hari)`,
+      `Acara: ${evListStr}`,
       ``,
       `*Ringkasan Total:*`,
-      `• Hadir: ${weeklySummary.totals.Hadir}`,
+      `• Hadir: ${weeklySummary.totals.Hadir}${hadirDetail}`,
       `• Izin: ${weeklySummary.totals.Izin}`,
       `• Sakit: ${weeklySummary.totals.Sakit}`,
       `• Alfa: ${weeklySummary.totals.Alfa}`,
@@ -408,9 +655,11 @@ export function AttendanceView({
         ? ['(Belum ada data pengurus terdaftar di divisi ini)']
         : weeklySummary.rows.map((r, i) => {
             const detail = `H:${r.counts.Hadir} | I:${r.counts.Izin} | S:${r.counts.Sakit} | A:${r.counts.Alfa} | L:${r.counts.Libur}`;
+            const platSummary = formatPlatformBreakdownInline(r.platformCounts);
+            const platStr = platSummary ? `\n   Hadir di: ${platSummary}` : '';
             const noteStr =
               r.notes.length > 0 ? `\n   _Ket: ${r.notes.join('; ')}_` : '';
-            return `${i + 1}. *${r.name}* (${r.position})\n   ${detail}${noteStr}`;
+            return `${i + 1}. *${r.name}* (${r.position})\n   ${detail}${platStr}${noteStr}`;
           });
 
     return [
@@ -419,7 +668,13 @@ export function AttendanceView({
       ``,
       `_Dicetak melalui Sistem Administrasi RMC_`,
     ].join('\n');
-  }, [selectedDivId, activeDivName, weekRange, weeklySummary]);
+  }, [
+    selectedDivId,
+    activeDivName,
+    weekRange,
+    weeklySummary,
+    recapEventFilter,
+  ]);
 
   async function handleCopyWaRecap() {
     const ok = await copyTextToClipboard(whatsappRecapText);
@@ -436,15 +691,29 @@ export function AttendanceView({
 
   const monthlyRecords = useMemo(
     () =>
-      allAttendance.filter(
-        (r) =>
-          r.divisionId === selectedDivId && r.date.startsWith(selectedMonth)
-      ),
-    [allAttendance, selectedDivId, selectedMonth]
+      allAttendance.filter((r) => {
+        if (
+          r.divisionId !== selectedDivId ||
+          !r.date.startsWith(selectedMonth)
+        ) {
+          return false;
+        }
+        if (recapEventFilter !== 'ALL') {
+          return (
+            normalizeEventKey(r.eventType) ===
+            normalizeEventKey(recapEventFilter)
+          );
+        }
+        return true;
+      }),
+    [allAttendance, selectedDivId, selectedMonth, recapEventFilter]
   );
 
   const monthlySummary = useMemo(() => {
     const datesSet = new Set<string>();
+    const sessionsMap = new Map<string, string>();
+    const platformTotals = emptyPlatformCounts();
+
     const byPengurus = new Map<
       string,
       {
@@ -452,6 +721,7 @@ export function AttendanceView({
         name: string;
         position: string;
         counts: Record<AttendanceStatus, number>;
+        platformCounts: Record<AttendancePlatform, number>;
         notes: string[];
       }
     >();
@@ -462,12 +732,16 @@ export function AttendanceView({
         name: p.name,
         position: p.position,
         counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+        platformCounts: emptyPlatformCounts(),
         notes: [],
       });
     });
 
     monthlyRecords.forEach((rec) => {
       datesSet.add(rec.date);
+      const evLabel = (rec.eventType ?? '').trim() || 'Umum';
+      sessionsMap.set(`${rec.date}|${evLabel.toLowerCase()}`, evLabel);
+
       let row = byPengurus.get(rec.pengurusId);
       if (!row) {
         row = {
@@ -475,15 +749,33 @@ export function AttendanceView({
           name: rec.pengurusName || rec.pengurusId,
           position: 'Pengurus',
           counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+          platformCounts: emptyPlatformCounts(),
           notes: [],
         };
         byPengurus.set(rec.pengurusId, row);
       }
       row.counts[rec.status] = (row.counts[rec.status] || 0) + 1;
+      if (
+        rec.status === 'Hadir' &&
+        rec.platform &&
+        ATTENDANCE_PLATFORMS.includes(rec.platform as AttendancePlatform)
+      ) {
+        const plat = rec.platform as AttendancePlatform;
+        row.platformCounts[plat] += 1;
+        platformTotals[plat] += 1;
+      }
       if (rec.note.trim()) {
         const dShort = `${rec.date.slice(8, 10)}/${rec.date.slice(5, 7)}`;
-        row.notes.push(`${dShort} (${rec.status}): ${rec.note.trim()}`);
+        const evPart = (rec.eventType ?? '').trim()
+          ? ` · ${(rec.eventType ?? '').trim()}`
+          : '';
+        row.notes.push(`${dShort}${evPart} (${rec.status}): ${rec.note.trim()}`);
       }
+    });
+
+    const eventSessionCounts = new Map<string, number>();
+    sessionsMap.forEach((label) => {
+      eventSessionCounts.set(label, (eventSessionCounts.get(label) || 0) + 1);
     });
 
     const rows = Array.from(byPengurus.values())
@@ -514,7 +806,12 @@ export function AttendanceView({
     return {
       rows,
       totals,
+      platformTotals,
       recordedDates: Array.from(datesSet).sort(),
+      sessionsCount: sessionsMap.size,
+      eventBreakdown: Array.from(eventSessionCounts.entries()).map(
+        ([label, count]) => ({label, count})
+      ),
       rate: effTotal > 0 ? Math.round((totals.Hadir / effTotal) * 100) : null,
     };
   }, [divisionPengurus, monthlyRecords]);
@@ -536,13 +833,15 @@ export function AttendanceView({
       const hadir = periodRecs.filter((r) => r.status === 'Hadir').length;
       const eff = periodRecs.filter((r) => r.status !== 'Libur').length;
       const rate = eff > 0 ? Math.round((hadir / eff) * 100) : null;
-      const datesCount = new Set(periodRecs.map((r) => r.date)).size;
+      const sessionsCount = new Set(
+        periodRecs.map((r) => `${r.date}|${normalizeEventKey(r.eventType)}`)
+      ).size;
       return {
         ...div,
         totalEntries: periodRecs.length,
         hadir,
         rate,
-        datesCount,
+        sessionsCount,
       };
     });
   }, [
@@ -568,9 +867,11 @@ export function AttendanceView({
             </h1>
           </div>
           <p className="text-xs sm:text-sm text-[#6b7280] mt-1">
-            {canFill
-              ? `Pengisian kehadiran harian pengurus ${selectedDivId} — ${activeDivName}, rekap mingguan WhatsApp, dan laporan bulanan PDF.`
-              : 'Mode pantau khusus Management & Sekretaris — melihat rekapan presensi per divisi secara mingguan (WA) maupun bulanan (PDF).'}
+            {canFillAll
+              ? `Akses penuh presensi seluruh divisi (${selectedDivId} — ${activeDivName}): isi kehadiran per acara & lokasi (Discord / Maps), rekap mingguan WA, dan laporan bulanan PDF.`
+              : canFill
+                ? `Pengisian kehadiran per acara & lokasi (Discord / Maps) pengurus ${selectedDivId} — ${activeDivName}, rekap mingguan WA, dan laporan bulanan PDF.`
+                : 'Mode pantau — melihat rekapan presensi per divisi, acara, dan lokasi kehadiran secara mingguan (WA) maupun bulanan (PDF).'}
           </p>
         </div>
 
@@ -633,7 +934,7 @@ export function AttendanceView({
                   {div.name}
                 </div>
                 <div className="text-[10.5px] text-[#6b7280] mt-1">
-                  {div.datesCount} hari tercatat
+                  {div.sessionsCount} sesi tercatat
                 </div>
               </button>
             );
@@ -686,52 +987,144 @@ export function AttendanceView({
       {/* TAB 1: ISI PRESENSI (Khusus Ketua Divisi) */}
       {canFill && activeTab === 'input' && (
         <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-[#e6e8ec] bg-[#f6f7f9] flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-[#3f6212]" />
-                <label
-                  htmlFor="attendance-date-input"
-                  className="text-xs font-semibold text-[#4a505c]"
-                >
-                  Tanggal Presensi:
-                </label>
-                <input
-                  id="attendance-date-input"
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value || todayYmd())}
-                  className="rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-1.5 text-xs font-medium text-[#111214] focus:border-[#111214] focus:outline-none"
-                />
+          <div className="p-4 sm:p-5 border-b border-[#e6e8ec] bg-[#f6f7f9] space-y-4">
+            {/* Row 1: Date + Event Selector */}
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-[#3f6212] shrink-0" />
+                  <label
+                    htmlFor="attendance-date-input"
+                    className="text-xs font-semibold text-[#4a505c]"
+                  >
+                    Tanggal:
+                  </label>
+                  <input
+                    id="attendance-date-input"
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value || todayYmd())}
+                    className="rounded-xl border border-[#dce0e6] bg-white px-3 py-1.5 text-xs font-medium text-[#111214] focus:border-[#111214] focus:outline-none"
+                  />
+                </div>
+
+                {existingForDateAndEvent.size > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-[#3f6212]">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Sudah diisi ({existingForDateAndEvent.size} pengurus) · Bisa diperbarui
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-medium text-amber-800">
+                    Sesi baru untuk acara & tanggal ini
+                  </span>
+                )}
               </div>
 
-              {existingForDate.size > 0 ? (
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-[#3f6212]">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Sudah diisi ({existingForDate.size} pengurus) · Bisa diperbarui
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-medium text-amber-800">
-                  Belum ada catatan pada tanggal ini
-                </span>
-              )}
+              {/* Bulk Actions */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSetAllStatus('Hadir')}
+                  className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-[#365314] hover:bg-emerald-100 transition-colors cursor-pointer"
+                >
+                  Semua Hadir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetAllStatus('Libur')}
+                  className="rounded-lg border border-[#dce0e6] bg-white px-3 py-1.5 text-xs font-semibold text-[#4a505c] hover:bg-[#e9ecf1] transition-colors cursor-pointer"
+                >
+                  Semua Libur
+                </button>
+                <div className="hidden sm:block h-4 w-px bg-[#dce0e6]" />
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-[#6b7280]">
+                    Set semua lokasi:
+                  </span>
+                  {ATTENDANCE_PLATFORMS.map((plat) => (
+                    <button
+                      key={plat}
+                      type="button"
+                      onClick={() => handleSetAllPlatform(plat)}
+                      className="rounded-lg border border-[#dce0e6] bg-white px-2 py-1 text-[11px] font-semibold text-[#4a505c] hover:border-[#111214] hover:text-[#111214] transition-colors cursor-pointer"
+                      title={`Atur semua pengurus ke ${plat}`}
+                    >
+                      {PLATFORM_STYLES[plat].shortLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleSetAllStatus('Hadir')}
-                className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-[#365314] hover:bg-emerald-100 transition-colors cursor-pointer"
-              >
-                Semua Hadir
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetAllStatus('Libur')}
-                className="rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-3 py-1.5 text-xs font-semibold text-[#4a505c] hover:bg-[#e9ecf1] transition-colors cursor-pointer"
-              >
-                Semua Libur
-              </button>
+            {/* Row 2: Acara Presensi Selector */}
+            <div className="pt-3 border-t border-[#e6e8ec] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 mr-1">
+                  <CalendarClock className="h-4 w-4 text-[#3f6212] shrink-0" />
+                  <span className="text-xs font-semibold text-[#4a505c]">
+                    Presensi Acara:
+                  </span>
+                </div>
+                {ATTENDANCE_EVENT_TYPES.map((ev) => {
+                  const active = selectedEventPreset === ev;
+                  return (
+                    <button
+                      key={ev}
+                      type="button"
+                      onClick={() => {
+                        setSelectedEventPreset(ev);
+                        if (ev !== 'Lainnya') setCustomEventName('');
+                      }}
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#111214] text-[#CCFF00] border-[#111214] shadow-xs'
+                          : 'border-[#dce0e6] bg-white text-[#4a505c] hover:border-[#111214] hover:text-[#111214]'
+                      }`}
+                    >
+                      {ev}
+                    </button>
+                  );
+                })}
+                {selectedEventPreset === 'Lainnya' && (
+                  <input
+                    type="text"
+                    value={customEventName}
+                    onChange={(e) => setCustomEventName(e.target.value)}
+                    placeholder="Tulis nama acara (misal: Evaluasi Bulanan)"
+                    maxLength={80}
+                    className="rounded-xl border border-[#111214] bg-white px-3 py-1.5 text-xs font-medium text-[#111214] placeholder:text-[#868d9b] focus:outline-none min-w-[230px]"
+                  />
+                )}
+              </div>
+
+              {recordedEventsOnDate.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-[#6b7280]">
+                    Tercatat hari ini:
+                  </span>
+                  {recordedEventsOnDate.map((item) => {
+                    const isCurrent =
+                      item.key === normalizeEventKey(effectiveEventType);
+                    return (
+                      <button
+                        key={item.key || '__legacy__'}
+                        type="button"
+                        disabled={!item.rawLabel}
+                        onClick={() =>
+                          handleSelectRecordedEventChip(item.rawLabel)
+                        }
+                        className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                          isCurrent
+                            ? 'border-[#3f6212] bg-[#f3fcca] text-[#365314]'
+                            : 'border-[#dce0e6] bg-white text-[#4a505c] hover:border-[#111214]'
+                        } ${item.rawLabel ? 'cursor-pointer' : 'cursor-default opacity-75'}`}
+                      >
+                        {item.displayLabel} ({item.count})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -758,15 +1151,17 @@ export function AttendanceView({
                 {divisionPengurus.map((peng, idx) => {
                   const entry = draftMap[peng.id] ?? {
                     status: 'Hadir' as AttendanceStatus,
+                    platform: DEFAULT_PLATFORM,
                     notes: '',
                   };
+                  const isHadir = entry.status === 'Hadir';
                   return (
                     <div
                       key={peng.id}
-                      className="p-4 sm:px-5 hover:bg-[#f6f7f9] transition-colors flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-4"
+                      className="p-4 sm:px-5 hover:bg-[#f6f7f9] transition-colors flex flex-col xl:flex-row xl:items-center gap-3 xl:gap-4"
                     >
                       {/* Pengurus Identity */}
-                      <div className="flex items-start gap-3 lg:w-[260px] shrink-0">
+                      <div className="flex items-start gap-3 xl:w-[230px] shrink-0">
                         <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#eef0f4] text-[11px] font-mono font-semibold text-[#4a505c]">
                           {idx + 1}
                         </span>
@@ -785,34 +1180,83 @@ export function AttendanceView({
                         </div>
                       </div>
 
-                      {/* 5 Status Buttons */}
-                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                        {ATTENDANCE_STATUSES.map((st) => {
-                          const isSelected = entry.status === st;
-                          return (
-                            <button
-                              key={st}
-                              type="button"
-                              onClick={() => {
-                                isDirtyRef.current = true;
-                                setDraftMap((prev) => ({
-                                  ...prev,
-                                  [peng.id]: {
-                                    status: st,
-                                    notes: prev[peng.id]?.notes ?? '',
-                                  },
-                                }));
-                              }}
-                              className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                                isSelected
-                                  ? STATUS_STYLES[st].active
-                                  : 'border-[#e6e8ec] bg-[#f6f7f9] text-[#4a505c] hover:bg-[#eef0f4] hover:text-[#111214]'
-                              }`}
-                            >
-                              {st}
-                            </button>
-                          );
-                        })}
+                      {/* Status & Platform Controls */}
+                      <div className="flex flex-col gap-2 shrink-0">
+                        {/* 5 Status Buttons */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {ATTENDANCE_STATUSES.map((st) => {
+                            const isSelected = entry.status === st;
+                            return (
+                              <button
+                                key={st}
+                                type="button"
+                                onClick={() => {
+                                  isDirtyRef.current = true;
+                                  setDraftMap((prev) => ({
+                                    ...prev,
+                                    [peng.id]: {
+                                      status: st,
+                                      platform:
+                                        prev[peng.id]?.platform ??
+                                        DEFAULT_PLATFORM,
+                                      notes: prev[peng.id]?.notes ?? '',
+                                    },
+                                  }));
+                                }}
+                                className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                                  isSelected
+                                    ? STATUS_STYLES[st].active
+                                    : 'border-[#e6e8ec] bg-[#f6f7f9] text-[#4a505c] hover:bg-[#eef0f4] hover:text-[#111214]'
+                                }`}
+                              >
+                                {st}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Platform / Lokasi Kehadiran (aktif saat Hadir) */}
+                        {isHadir ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6b7280] mr-0.5">
+                              <MapPin className="h-3 w-3 text-[#3f6212]" />
+                              Hadir di:
+                            </span>
+                            {ATTENDANCE_PLATFORMS.map((plat) => {
+                              const isPlatSelected = entry.platform === plat;
+                              return (
+                                <button
+                                  key={plat}
+                                  type="button"
+                                  onClick={() => {
+                                    isDirtyRef.current = true;
+                                    setDraftMap((prev) => ({
+                                      ...prev,
+                                      [peng.id]: {
+                                        status:
+                                          prev[peng.id]?.status ?? 'Hadir',
+                                        platform: plat,
+                                        notes: prev[peng.id]?.notes ?? '',
+                                      },
+                                    }));
+                                  }}
+                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer ${
+                                    isPlatSelected
+                                      ? PLATFORM_STYLES[plat].active
+                                      : 'border-[#e6e8ec] bg-white text-[#4a505c] hover:bg-[#eef0f4] hover:text-[#111214]'
+                                  }`}
+                                >
+                                  {plat}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-[#868d9b] italic">
+                            Lokasi kehadiran tidak berlaku untuk status{' '}
+                            {entry.status}.
+                          </div>
+                        )}
                       </div>
 
                       {/* Keterangan Input */}
@@ -827,11 +1271,13 @@ export function AttendanceView({
                               ...prev,
                               [peng.id]: {
                                 status: prev[peng.id]?.status ?? 'Hadir',
+                                platform:
+                                  prev[peng.id]?.platform ?? DEFAULT_PLATFORM,
                                 notes: val,
                               },
                             }));
                           }}
-                          placeholder="Keterangan (opsional, misal: izin kuliah / sakit / tepat waktu)"
+                          placeholder="Keterangan (opsional, misal: izin kuliah / telat 10 menit / mic bermasalah)"
                           maxLength={300}
                           className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-1.5 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                         />
@@ -847,7 +1293,11 @@ export function AttendanceView({
                   <strong className="text-[#111214]">
                     {divisionPengurus.length} pengurus aktif
                   </strong>{' '}
-                  (urut abjad A–Z) untuk tanggal{' '}
+                  untuk acara{' '}
+                  <strong className="text-[#111214]">
+                    {effectiveEventType || '(belum diisi)'}
+                  </strong>{' '}
+                  · tanggal{' '}
                   <strong className="text-[#111214]">
                     {formatDateIndo(selectedDate)}
                   </strong>
@@ -880,7 +1330,7 @@ export function AttendanceView({
       {/* TAB 2: REKAP MINGGUAN (FORMAT WA) */}
       {activeTab === 'weekly' && (
         <div className="space-y-5">
-          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[#3f6212]">
                 Periode Rekap Mingguan (Senin – Minggu)
@@ -891,11 +1341,28 @@ export function AttendanceView({
               </div>
               <div className="text-xs text-[#6b7280] mt-0.5">
                 {selectedDivId} — {activeDivName} ·{' '}
-                {weeklySummary.recordedDates.length} hari presensi tercatat
+                {weeklySummary.sessionsCount} sesi (
+                {weeklySummary.recordedDates.length} hari) tercatat
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-2.5 py-1.5">
+                <Filter className="h-3.5 w-3.5 text-[#3f6212]" />
+                <select
+                  aria-label="Filter acara mingguan"
+                  value={recapEventFilter}
+                  onChange={(e) => setRecapEventFilter(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-[#111214] focus:outline-none cursor-pointer"
+                >
+                  <option value="ALL">Semua Acara</option>
+                  {recapEventOptions.map((ev) => (
+                    <option key={ev} value={ev}>
+                      {ev}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <button
                 type="button"
                 onClick={() => setWeekAnchor((d) => shiftDateYmd(d, -7))}
@@ -956,6 +1423,45 @@ export function AttendanceView({
             ))}
           </div>
 
+          {/* Weekly Platform & Event Breakdown Strip */}
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#4a505c]">
+                <MapPin className="h-3.5 w-3.5 text-[#3f6212]" />
+                Lokasi Hadir:
+              </span>
+              {ATTENDANCE_PLATFORMS.map((plat) => (
+                <span
+                  key={plat}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${PLATFORM_STYLES[plat].badge}`}
+                >
+                  <span>{plat}:</span>
+                  <strong className="font-mono">
+                    {weeklySummary.platformTotals[plat]}
+                  </strong>
+                </span>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#4a505c]">
+                <CalendarClock className="h-3.5 w-3.5 text-[#3f6212]" />
+                Acara:
+              </span>
+              {weeklySummary.eventBreakdown.length === 0 ? (
+                <span className="text-xs text-[#6b7280]">Belum ada sesi</span>
+              ) : (
+                weeklySummary.eventBreakdown.map((ev) => (
+                  <span
+                    key={ev.label}
+                    className="rounded-lg border border-[#e6e8ec] bg-[#f6f7f9] px-2.5 py-1 text-[11px] font-semibold text-[#111214]"
+                  >
+                    {ev.label} · {ev.count}x
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Table */}
             <div className="lg:col-span-7 rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
@@ -991,41 +1497,61 @@ export function AttendanceView({
                         </td>
                       </tr>
                     ) : (
-                      weeklySummary.rows.map((r, idx) => (
-                        <tr key={r.pengurusId} className="hover:bg-[#f6f7f9]">
-                          <td className="px-3 py-2.5 text-center font-mono text-[#7b8290]">
-                            {idx + 1}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <div className="font-semibold text-[#111214]">
-                              {r.name}
-                            </div>
-                            <div className="text-[11px] text-[#6b7280]">
-                              {r.position}
-                            </div>
-                            {r.notes.length > 0 && (
-                              <div className="text-[11px] text-[#3f6212] mt-1 italic">
-                                Ket: {r.notes.join('; ')}
+                      weeklySummary.rows.map((r, idx) => {
+                        const platText = formatPlatformBreakdownInline(
+                          r.platformCounts
+                        );
+                        return (
+                          <tr key={r.pengurusId} className="hover:bg-[#f6f7f9]">
+                            <td className="px-3 py-2.5 text-center font-mono text-[#7b8290]">
+                              {idx + 1}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="font-semibold text-[#111214]">
+                                {r.name}
                               </div>
-                            )}
-                          </td>
-                          <td className="px-2 py-2.5 text-center font-mono font-semibold text-[#3f6212]">
-                            {r.counts.Hadir}
-                          </td>
-                          <td className="px-2 py-2.5 text-center font-mono text-sky-700">
-                            {r.counts.Izin}
-                          </td>
-                          <td className="px-2 py-2.5 text-center font-mono text-amber-700">
-                            {r.counts.Sakit}
-                          </td>
-                          <td className="px-2 py-2.5 text-center font-mono font-semibold text-rose-700">
-                            {r.counts.Alfa}
-                          </td>
-                          <td className="px-2 py-2.5 text-center font-mono text-[#6b7280]">
-                            {r.counts.Libur}
-                          </td>
-                        </tr>
-                      ))
+                              <div className="text-[11px] text-[#6b7280]">
+                                {r.position}
+                              </div>
+                              {platText && (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {ATTENDANCE_PLATFORMS.map((plat) =>
+                                    r.platformCounts[plat] > 0 ? (
+                                      <span
+                                        key={plat}
+                                        className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${PLATFORM_STYLES[plat].badge}`}
+                                      >
+                                        {PLATFORM_STYLES[plat].shortLabel}:{' '}
+                                        {r.platformCounts[plat]}
+                                      </span>
+                                    ) : null
+                                  )}
+                                </div>
+                              )}
+                              {r.notes.length > 0 && (
+                                <div className="text-[11px] text-[#3f6212] mt-1 italic">
+                                  Ket: {r.notes.join('; ')}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-2 py-2.5 text-center font-mono font-semibold text-[#3f6212]">
+                              {r.counts.Hadir}
+                            </td>
+                            <td className="px-2 py-2.5 text-center font-mono text-sky-700">
+                              {r.counts.Izin}
+                            </td>
+                            <td className="px-2 py-2.5 text-center font-mono text-amber-700">
+                              {r.counts.Sakit}
+                            </td>
+                            <td className="px-2 py-2.5 text-center font-mono font-semibold text-rose-700">
+                              {r.counts.Alfa}
+                            </td>
+                            <td className="px-2 py-2.5 text-center font-mono text-[#6b7280]">
+                              {r.counts.Libur}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -1070,7 +1596,7 @@ export function AttendanceView({
       {/* TAB 3: REKAP BULANAN (PDF) */}
       {activeTab === 'monthly' && (
         <div className="space-y-5">
-          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[#3f6212]">
                 Periode Rekap Bulanan
@@ -1080,7 +1606,8 @@ export function AttendanceView({
                 {activeDivName}
               </div>
               <div className="text-xs text-[#6b7280] mt-0.5">
-                {monthlySummary.recordedDates.length} hari tercatat ·{' '}
+                {monthlySummary.sessionsCount} sesi (
+                {monthlySummary.recordedDates.length} hari) tercatat ·{' '}
                 {monthlySummary.rate !== null
                   ? `Tingkat kehadiran efektif ${monthlySummary.rate}%`
                   : 'Belum ada catatan presensi di bulan ini'}
@@ -1088,6 +1615,22 @@ export function AttendanceView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-2.5 py-2">
+                <Filter className="h-3.5 w-3.5 text-[#3f6212]" />
+                <select
+                  aria-label="Filter acara bulanan"
+                  value={recapEventFilter}
+                  onChange={(e) => setRecapEventFilter(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-[#111214] focus:outline-none cursor-pointer"
+                >
+                  <option value="ALL">Semua Acara</option>
+                  {recapEventOptions.map((ev) => (
+                    <option key={ev} value={ev}>
+                      {ev}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <input
                 type="month"
                 value={selectedMonth}
@@ -1103,6 +1646,8 @@ export function AttendanceView({
                   onOpenAttendancePdf({
                     divisionId: selectedDivId,
                     month: selectedMonth,
+                    eventTypeFilter:
+                      recapEventFilter !== 'ALL' ? recapEventFilter : undefined,
                   })
                 }
                 className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] transition-colors cursor-pointer"
@@ -1134,6 +1679,45 @@ export function AttendanceView({
               <div className="text-2xl font-bold font-mono mt-1 text-[#111214]">
                 {monthlySummary.rate !== null ? `${monthlySummary.rate}%` : '—'}
               </div>
+            </div>
+          </div>
+
+          {/* Monthly Platform & Event Breakdown Strip */}
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#4a505c]">
+                <MapPin className="h-3.5 w-3.5 text-[#3f6212]" />
+                Lokasi Hadir:
+              </span>
+              {ATTENDANCE_PLATFORMS.map((plat) => (
+                <span
+                  key={plat}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${PLATFORM_STYLES[plat].badge}`}
+                >
+                  <span>{plat}:</span>
+                  <strong className="font-mono">
+                    {monthlySummary.platformTotals[plat]}
+                  </strong>
+                </span>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#4a505c]">
+                <CalendarClock className="h-3.5 w-3.5 text-[#3f6212]" />
+                Acara:
+              </span>
+              {monthlySummary.eventBreakdown.length === 0 ? (
+                <span className="text-xs text-[#6b7280]">Belum ada sesi</span>
+              ) : (
+                monthlySummary.eventBreakdown.map((ev) => (
+                  <span
+                    key={ev.label}
+                    className="rounded-lg border border-[#e6e8ec] bg-[#f6f7f9] px-2.5 py-1 text-[11px] font-semibold text-[#111214]"
+                  >
+                    {ev.label} · {ev.count}x
+                  </span>
+                ))
+              )}
             </div>
           </div>
 
@@ -1173,7 +1757,9 @@ export function AttendanceView({
                     <th className="px-3 py-2.5 font-semibold text-center">
                       % Hadir
                     </th>
-                    <th className="px-3 py-2.5 font-semibold">Catatan</th>
+                    <th className="px-3 py-2.5 font-semibold">
+                      Lokasi Hadir & Catatan
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#f1f3f6]">
@@ -1187,40 +1773,66 @@ export function AttendanceView({
                       </td>
                     </tr>
                   ) : (
-                    monthlySummary.rows.map((r, idx) => (
-                      <tr key={r.pengurusId} className="hover:bg-[#f6f7f9]">
-                        <td className="px-3 py-2.5 text-center font-mono text-[#7b8290]">
-                          {idx + 1}
-                        </td>
-                        <td className="px-3 py-2.5 font-semibold text-[#111214]">
-                          {r.name}
-                        </td>
-                        <td className="px-3 py-2.5 text-[#4a505c]">
-                          {r.position}
-                        </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-[#3f6212]">
-                          {r.counts.Hadir}
-                        </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono text-sky-700">
-                          {r.counts.Izin}
-                        </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono text-amber-700">
-                          {r.counts.Sakit}
-                        </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-rose-700">
-                          {r.counts.Alfa}
-                        </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono text-[#6b7280]">
-                          {r.counts.Libur}
-                        </td>
-                        <td className="px-3 py-2.5 text-center font-mono font-bold text-[#3f6212]">
-                          {r.pct !== null ? `${r.pct}%` : '—'}
-                        </td>
-                        <td className="px-3 py-2.5 text-[#4a505c] max-w-[260px]">
-                          {r.notes.length > 0 ? r.notes.join('; ') : '—'}
-                        </td>
-                      </tr>
-                    ))
+                    monthlySummary.rows.map((r, idx) => {
+                      const platSummary = formatPlatformBreakdownInline(
+                        r.platformCounts
+                      );
+                      return (
+                        <tr key={r.pengurusId} className="hover:bg-[#f6f7f9]">
+                          <td className="px-3 py-2.5 text-center font-mono text-[#7b8290]">
+                            {idx + 1}
+                          </td>
+                          <td className="px-3 py-2.5 font-semibold text-[#111214]">
+                            {r.name}
+                          </td>
+                          <td className="px-3 py-2.5 text-[#4a505c]">
+                            {r.position}
+                          </td>
+                          <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-[#3f6212]">
+                            {r.counts.Hadir}
+                          </td>
+                          <td className="px-2.5 py-2.5 text-center font-mono text-sky-700">
+                            {r.counts.Izin}
+                          </td>
+                          <td className="px-2.5 py-2.5 text-center font-mono text-amber-700">
+                            {r.counts.Sakit}
+                          </td>
+                          <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-rose-700">
+                            {r.counts.Alfa}
+                          </td>
+                          <td className="px-2.5 py-2.5 text-center font-mono text-[#6b7280]">
+                            {r.counts.Libur}
+                          </td>
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-[#3f6212]">
+                            {r.pct !== null ? `${r.pct}%` : '—'}
+                          </td>
+                          <td className="px-3 py-2.5 text-[#4a505c] max-w-[290px]">
+                            {platSummary && (
+                              <div className="flex flex-wrap gap-1 mb-1">
+                                {ATTENDANCE_PLATFORMS.map((plat) =>
+                                  r.platformCounts[plat] > 0 ? (
+                                    <span
+                                      key={plat}
+                                      className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${PLATFORM_STYLES[plat].badge}`}
+                                    >
+                                      {PLATFORM_STYLES[plat].shortLabel}:{' '}
+                                      {r.platformCounts[plat]}
+                                    </span>
+                                  ) : null
+                                )}
+                              </div>
+                            )}
+                            {r.notes.length > 0 ? (
+                              <div className="text-[11px]">
+                                {r.notes.join('; ')}
+                              </div>
+                            ) : !platSummary ? (
+                              '—'
+                            ) : null}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

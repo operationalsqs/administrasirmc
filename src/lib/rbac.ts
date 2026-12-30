@@ -1,11 +1,18 @@
 import {
+  MANAGEMENT_SUB_ROLE_LABELS,
   RMC_DIVISIONS,
+  type ManagementSubRole,
   type NavTab,
   type PengurusPlacement,
   type PengurusRecord,
   type Role,
   type SessionUser,
 } from '../types/sqs.ts';
+
+export type RbacActor = Pick<
+  SessionUser,
+  'role' | 'managementSubRole' | 'divisionId' | 'memberDivisionIds'
+>;
 
 export const ALL_NAV_TABS: NavTab[] = [
   'dashboard',
@@ -29,8 +36,8 @@ export const ALL_NAV_TABS: NavTab[] = [
   'users',
 ];
 
-const ROLE_TABS: Record<Role, NavTab[]> = {
-  Management: [
+const MANAGEMENT_SUB_ROLE_TABS: Record<ManagementSubRole, NavTab[]> = {
+  'Management 3': [
     'dashboard',
     'ai',
     'quotations',
@@ -51,6 +58,55 @@ const ROLE_TABS: Record<Role, NavTab[]> = {
     'audit',
     'users',
   ],
+  Ketua: [
+    'dashboard',
+    'ai',
+    'attendance',
+    'invoices',
+    'finance',
+    'budgets',
+    'programs',
+    'tasks',
+    'divisions',
+    'pengurus',
+    'database',
+    'correspondence',
+    'agendas',
+    'archive',
+    'reports',
+    'audit',
+  ],
+  'Wakil Ketua': [
+    'dashboard',
+    'ai',
+    'attendance',
+    'budgets',
+    'programs',
+    'tasks',
+    'divisions',
+    'pengurus',
+    'database',
+    'correspondence',
+    'agendas',
+    'archive',
+    'reports',
+  ],
+  HRD: [
+    'dashboard',
+    'ai',
+    'attendance',
+    'tasks',
+    'divisions',
+    'pengurus',
+    'database',
+    'agendas',
+    'archive',
+    'reports',
+  ],
+};
+
+const ROLE_TABS: Record<Role, NavTab[]> = {
+  Management: MANAGEMENT_SUB_ROLE_TABS['Management 3'],
   Sekretaris: [
     'dashboard',
     'ai',
@@ -89,6 +145,88 @@ const ROLE_TABS: Record<Role, NavTab[]> = {
     'reports',
   ],
 };
+
+export function normalizeManagementSubRole(
+  raw: unknown
+): ManagementSubRole | undefined {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return undefined;
+  if (
+    s === 'management 3' ||
+    s === 'management3' ||
+    s === 'm3' ||
+    s.startsWith('management 3') ||
+    s.includes('event & partnership') ||
+    s.includes('event and partnership')
+  ) {
+    return 'Management 3';
+  }
+  if (
+    s === 'wakil ketua' ||
+    s === 'wakil ketua rmc' ||
+    s === 'waketua' ||
+    s === 'waka'
+  ) {
+    return 'Wakil Ketua';
+  }
+  if (s === 'ketua' || s === 'ketua rmc' || s === 'ketua umum') {
+    return 'Ketua';
+  }
+  if (s === 'hrd' || s === 'hrd rmc' || s === 'sdm') {
+    return 'HRD';
+  }
+  return undefined;
+}
+
+export function resolveRoleAndSubRole(
+  rawRole: unknown,
+  rawSubRole?: unknown
+): {role: Role; managementSubRole?: ManagementSubRole} {
+  const t = String(rawRole ?? '').trim();
+  const subFromRole = normalizeManagementSubRole(t);
+  if (subFromRole) {
+    return {role: 'Management', managementSubRole: subFromRole};
+  }
+  if (
+    t === 'Management' ||
+    t === 'Admin Utama' ||
+    t === 'Admin'
+  ) {
+    return {
+      role: 'Management',
+      managementSubRole: normalizeManagementSubRole(rawSubRole) ?? 'Management 3',
+    };
+  }
+  if (t === 'Sekretaris') return {role: 'Sekretaris'};
+  if (t === 'Bendahara' || t === 'Finance') return {role: 'Bendahara'};
+  if (t === 'Ketua Divisi' || t === 'Direktur') return {role: 'Ketua Divisi'};
+  return {role: 'Bendahara'};
+}
+
+export function getEffectiveManagementSubRole(
+  user: Pick<SessionUser, 'role' | 'managementSubRole'> | null | undefined
+): ManagementSubRole | null {
+  if (!user || user.role !== 'Management') return null;
+  return normalizeManagementSubRole(user.managementSubRole) ?? 'Management 3';
+}
+
+export function isFullManagement(
+  user: Pick<SessionUser, 'role' | 'managementSubRole'> | null | undefined
+): boolean {
+  return getEffectiveManagementSubRole(user) === 'Management 3';
+}
+
+export function getUserRoleDisplayLabel(
+  user: Pick<SessionUser, 'role' | 'managementSubRole'> | null | undefined,
+  long = false
+): string {
+  if (!user) return '';
+  if (user.role === 'Management') {
+    const sub = getEffectiveManagementSubRole(user) ?? 'Management 3';
+    return long ? MANAGEMENT_SUB_ROLE_LABELS[sub] : sub;
+  }
+  return user.role;
+}
 
 export function parseDivisionIds(raw: unknown): string[] {
   const validIds = new Set(RMC_DIVISIONS.map((d) => d.id));
@@ -230,14 +368,19 @@ export function getUserViewableDivisionIds(
 }
 
 export function getAllowedTabs(
-  roleOrUser: Role | Pick<SessionUser, 'role' | 'memberDivisionIds'>
+  roleOrUser:
+    | Role
+    | Pick<SessionUser, 'role' | 'managementSubRole' | 'memberDivisionIds'>
 ): NavTab[] {
-  const role = typeof roleOrUser === 'string' ? roleOrUser : roleOrUser.role;
-  const base = ROLE_TABS[role] ?? ['dashboard'];
-  if (
-    typeof roleOrUser !== 'string' &&
-    (roleOrUser.memberDivisionIds?.length ?? 0) > 0
-  ) {
+  if (typeof roleOrUser === 'string') {
+    return ROLE_TABS[roleOrUser] ?? ['dashboard'];
+  }
+  if (roleOrUser.role === 'Management') {
+    const sub = getEffectiveManagementSubRole(roleOrUser) ?? 'Management 3';
+    return MANAGEMENT_SUB_ROLE_TABS[sub];
+  }
+  const base = ROLE_TABS[roleOrUser.role] ?? ['dashboard'];
+  if ((roleOrUser.memberDivisionIds?.length ?? 0) > 0) {
     const set = new Set<NavTab>(base);
     set.add('programs');
     set.add('tasks');
@@ -248,7 +391,10 @@ export function getAllowedTabs(
 }
 
 export function canAccessTab(
-  user: Pick<SessionUser, 'role' | 'memberDivisionIds'> | null | undefined,
+  user:
+    | Pick<SessionUser, 'role' | 'managementSubRole' | 'memberDivisionIds'>
+    | null
+    | undefined,
   tab: NavTab
 ): boolean {
   if (!user) return false;
@@ -270,57 +416,194 @@ export function getDivisionNameById(
   return RMC_DIVISIONS.find((d) => d.id === clean)?.name ?? clean;
 }
 
+function toActor(
+  actorOrRole: RbacActor | Role | null | undefined
+): RbacActor | null {
+  if (!actorOrRole) return null;
+  if (typeof actorOrRole === 'string') {
+    return {role: actorOrRole};
+  }
+  return actorOrRole;
+}
+
 export const ROLE_PERMISSIONS = {
   // Clients & Services & Quotations
-  canEditMitra: (role: Role) => role === 'Management' || role === 'Sekretaris',
-  canEditServices: (role: Role) => role === 'Management' || role === 'Sekretaris',
-  canManageQuotations: (role: Role) => role === 'Management' || role === 'Sekretaris',
+  // Database Klien: Management 3 (FULL), Sekretaris (unchanged); Ketua, Wakil Ketua, HRD = VIEW ONLY
+  canEditMitra: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return isFullManagement(actor) || actor.role === 'Sekretaris';
+  },
+  canEditServices: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return isFullManagement(actor) || actor.role === 'Sekretaris';
+  },
+  canManageQuotations: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return isFullManagement(actor) || actor.role === 'Sekretaris';
+  },
 
   // Invoices & Payment verification
-  canCreateInvoiceDraft: (role: Role) =>
-    role === 'Management' || role === 'Sekretaris' || role === 'Bendahara',
-  canVerifyInvoicePayment: (role: Role) =>
-    role === 'Management' || role === 'Bendahara',
-  canDeleteInvoice: (role: Role) =>
-    role === 'Management' || role === 'Sekretaris' || role === 'Bendahara',
+  // Ketua = Invoice VIEW ONLY
+  canCreateInvoiceDraft: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return (
+      isFullManagement(actor) ||
+      actor.role === 'Sekretaris' ||
+      actor.role === 'Bendahara'
+    );
+  },
+  canVerifyInvoicePayment: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return isFullManagement(actor) || actor.role === 'Bendahara';
+  },
+  canDeleteInvoice: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return (
+      isFullManagement(actor) ||
+      actor.role === 'Sekretaris' ||
+      actor.role === 'Bendahara'
+    );
+  },
 
   // Finance Ledger & Division Expense Proof
-  canMutateFinanceLedger: (role: Role) =>
-    role === 'Management' || role === 'Bendahara',
-  canSubmitDivisionProof: (role: Role) => role === 'Ketua Divisi',
+  // Ketua = Keuangan VIEW ONLY
+  canMutateFinanceLedger: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return isFullManagement(actor) || actor.role === 'Bendahara';
+  },
+  canSubmitDivisionProof: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    return actor?.role === 'Ketua Divisi';
+  },
 
   // Divisions & Pengurus / Anggota Divisi
-  canManageDivisions: (role: Role) => role === 'Management',
-  canManageAllPengurus: (role: Role) =>
-    role === 'Management' || role === 'Sekretaris',
-  canManageDivisionMembers: (role: Role) =>
-    role === 'Management' || role === 'Sekretaris' || role === 'Ketua Divisi',
+  // Manajemen Divisi: Management 3 (FULL), Wakil Ketua (MANAGE); Ketua & HRD = VIEW ONLY
+  canManageDivisions: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return sub === 'Management 3' || sub === 'Wakil Ketua';
+  },
+  // Manajemen Pengurus: Management 3 (FULL), HRD (FULL), Sekretaris; Ketua & Wakil Ketua = VIEW ONLY
+  canManageAllPengurus: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return (
+      sub === 'Management 3' ||
+      sub === 'HRD' ||
+      actor.role === 'Sekretaris'
+    );
+  },
+  canManageDivisionMembers: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return (
+      sub === 'Management 3' ||
+      sub === 'HRD' ||
+      actor.role === 'Sekretaris' ||
+      actor.role === 'Ketua Divisi'
+    );
+  },
 
   // Programs & Tasks
-  canManagePrograms: (role: Role) =>
-    role === 'Management' || role === 'Ketua Divisi',
-  canManageTasks: (role: Role, memberDivisionIds?: string[]) =>
-    role === 'Management' ||
-    role === 'Ketua Divisi' ||
-    (memberDivisionIds?.length ?? 0) > 0,
+  // Program & Kegiatan: Management 3 (FULL), Wakil Ketua (MANAGE), Ketua Divisi (own); Ketua = APPROVE ONLY
+  canManagePrograms: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return (
+      sub === 'Management 3' ||
+      sub === 'Wakil Ketua' ||
+      actor.role === 'Ketua Divisi'
+    );
+  },
+  canApprovePrograms: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return sub === 'Management 3' || sub === 'Ketua';
+  },
+  canManageAllDivisionTasks: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return (
+      sub === 'Management 3' ||
+      sub === 'Wakil Ketua' ||
+      sub === 'HRD'
+    );
+  },
+  // Task Management: Management 3 (FULL), Wakil Ketua (MANAGE), HRD (MANAGE), Ketua Divisi; Ketua = VIEW ONLY
+  canManageTasks: (
+    actorOrRole: RbacActor | Role,
+    memberDivisionIds?: string[]
+  ) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    if (actor.role === 'Management') {
+      const sub = getEffectiveManagementSubRole(actor);
+      return (
+        sub === 'Management 3' ||
+        sub === 'Wakil Ketua' ||
+        sub === 'HRD'
+      );
+    }
+    const extraDivs = memberDivisionIds ?? actor.memberDivisionIds ?? [];
+    return actor.role === 'Ketua Divisi' || extraDivs.length > 0;
+  },
 
   // Budgets & Fund Requests
-  canEditDivisionBudget: (role: Role) =>
-    role === 'Management' || role === 'Bendahara',
-  canSubmitFundRequest: (role: Role) =>
-    role === 'Management' || role === 'Ketua Divisi',
-  canApproveFundRequest: (role: Role) =>
-    role === 'Management' || role === 'Bendahara',
+  // Management 3 (FULL), Ketua (APPROVE), Wakil Ketua (REVIEW), Bendahara (FULL), Ketua Divisi (submit own)
+  canEditDivisionBudget: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return isFullManagement(actor) || actor.role === 'Bendahara';
+  },
+  canSubmitFundRequest: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return isFullManagement(actor) || actor.role === 'Ketua Divisi';
+  },
+  canApproveFundRequest: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return (
+      sub === 'Management 3' ||
+      sub === 'Ketua' ||
+      actor.role === 'Bendahara'
+    );
+  },
+  canDisburseFundRequest: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return isFullManagement(actor) || actor.role === 'Bendahara';
+  },
+  canReviewFundRequest: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return sub === 'Management 3' || sub === 'Wakil Ketua';
+  },
   canDownloadFundRequestLetter: (
-    user: Pick<SessionUser, 'role' | 'divisionId'> | null | undefined,
+    user: Pick<SessionUser, 'role' | 'managementSubRole' | 'divisionId'> | null | undefined,
     divisionId: string
   ) => {
     if (!user) return false;
-    if (
-      user.role === 'Management' ||
-      user.role === 'Sekretaris' ||
-      user.role === 'Bendahara'
-    ) {
+    if (user.role === 'Management') {
+      const sub = getEffectiveManagementSubRole(user);
+      return sub === 'Management 3' || sub === 'Ketua' || sub === 'Wakil Ketua';
+    }
+    if (user.role === 'Sekretaris' || user.role === 'Bendahara') {
       return true;
     }
     return (
@@ -330,23 +613,81 @@ export const ROLE_PERMISSIONS = {
     );
   },
 
-  // Correspondence & Agendas
-  canManageLetters: (role: Role) =>
-    role === 'Management' || role === 'Sekretaris',
-  canManageAgendas: (role: Role) =>
-    role === 'Management' || role === 'Sekretaris',
+  // Correspondence, SDM Archive & Agendas
+  // Surat Menyurat: Management 3 (FULL), Sekretaris; Ketua & Wakil Ketua = VIEW ONLY
+  canManageLetters: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return isFullManagement(actor) || actor.role === 'Sekretaris';
+  },
+  // Arsip Dokumen SDM: Management 3 (FULL), HRD (MANAGE khusus dokumen SDM)
+  canManageSdmArchive: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return sub === 'Management 3' || sub === 'HRD';
+  },
+  // Agenda & Rapat: Management 3 (FULL), HRD (MANAGE), Sekretaris; Ketua & Wakil Ketua = VIEW ONLY
+  canManageAgendas: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return (
+      sub === 'Management 3' ||
+      sub === 'HRD' ||
+      actor.role === 'Sekretaris'
+    );
+  },
 
   // Attendance (Presensi Pengurus)
-  canFillAttendance: (role: Role) => role === 'Ketua Divisi',
-  canViewAllAttendanceRecap: (role: Role) =>
-    role === 'Management' || role === 'Sekretaris',
+  // Management 3 (FULL all divisions), HRD (FULL all divisions), Ketua Divisi (own division); Ketua & Wakil Ketua = VIEW ONLY
+  canFillAttendance: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return (
+      sub === 'Management 3' ||
+      sub === 'HRD' ||
+      actor.role === 'Ketua Divisi'
+    );
+  },
+  canFillAllDivisionsAttendance: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return sub === 'Management 3' || sub === 'HRD';
+  },
+  canViewAllAttendanceRecap: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    return actor.role === 'Management' || actor.role === 'Sekretaris';
+  },
 
   // Account Management & Audit Log
-  canManageUsers: (role: Role) => role === 'Management',
-  canViewAuditLog: (role: Role) => role === 'Management',
+  // Manajemen Akun: ONLY Management 3
+  canManageUsers: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    return isFullManagement(actor);
+  },
+  // Audit Log: Management 3 (FULL) & Ketua (VIEW)
+  canViewAuditLog: (actorOrRole: RbacActor | Role) => {
+    const actor = toActor(actorOrRole);
+    if (!actor) return false;
+    const sub = getEffectiveManagementSubRole(actor);
+    return sub === 'Management 3' || sub === 'Ketua';
+  },
 } as const;
 
-export function getTabLabelForRole(tab: NavTab, role: Role): string {
+export function getTabLabelForRole(
+  tab: NavTab,
+  roleOrUser: Role | Pick<SessionUser, 'role' | 'managementSubRole'>
+): string {
+  const role = typeof roleOrUser === 'string' ? roleOrUser : roleOrUser.role;
+  const sub =
+    typeof roleOrUser === 'string'
+      ? null
+      : getEffectiveManagementSubRole(roleOrUser);
+
   switch (tab) {
     case 'dashboard':
       return role === 'Ketua Divisi' ? 'Ringkasan Divisi' : 'Ringkasan';
@@ -359,8 +700,14 @@ export function getTabLabelForRole(tab: NavTab, role: Role): string {
     case 'services':
       return 'Layanan';
     case 'database':
-      return role === 'Bendahara' ? 'Database Klien (Lihat)' : 'Database Klien';
+      return role === 'Bendahara' ||
+        sub === 'Ketua' ||
+        sub === 'Wakil Ketua' ||
+        sub === 'HRD'
+        ? 'Database Klien (Lihat)'
+        : 'Database Klien';
     case 'archive':
+      if (sub === 'HRD') return 'Arsip Dokumen SDM';
       return role === 'Ketua Divisi'
         ? 'Arsip Divisi'
         : role === 'Bendahara'

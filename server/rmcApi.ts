@@ -30,7 +30,11 @@ import {
   saveSqsProgram,
   submitSqsFundRequest,
 } from '../src/lib/rmcOperationsService.ts';
-import {getDivisionNameById, parseDivisionIds} from '../src/lib/rbac.ts';
+import {
+  getDivisionNameById,
+  parseDivisionIds,
+  resolveRoleAndSubRole,
+} from '../src/lib/rbac.ts';
 import {
   createSqsMitra,
   createSqsService,
@@ -57,7 +61,7 @@ import {
   updateSqsTransaction,
   updateSqsUser,
 } from '../src/lib/sheetsService.ts';
-import type {Role, SessionUser} from '../src/types/sqs.ts';
+import type {ManagementSubRole, Role, SessionUser} from '../src/types/sqs.ts';
 
 interface ServiceAccountCreds {
   client_email: string;
@@ -68,6 +72,7 @@ interface ServiceAccountCreds {
 interface ServerSessionClaims {
   userId: string;
   role: Role;
+  managementSubRole?: ManagementSubRole;
   name: string;
   divisionId?: string;
   divisionName?: string;
@@ -921,6 +926,9 @@ export async function handleRmcApiRequest(
         {
           userId: user.userId,
           role: user.role,
+          ...(user.managementSubRole
+            ? {managementSubRole: user.managementSubRole}
+            : {}),
           name: user.name,
           divisionId: user.divisionId,
           divisionName: user.divisionName,
@@ -977,14 +985,8 @@ export async function handleRmcApiRequest(
       return;
     }
 
-    const rawRole = String(activeRow[3] ?? '').trim();
-    const resolvedRole: Role =
-      rawRole === 'Management' ||
-      rawRole === 'Ketua Divisi' ||
-      rawRole === 'Sekretaris' ||
-      rawRole === 'Bendahara'
-        ? rawRole
-        : claims.role;
+    const {role: resolvedRole, managementSubRole: resolvedSubRole} =
+      resolveRoleAndSubRole(activeRow[3], activeRow[10]);
 
     const resolvedDivId = String(activeRow[7] ?? '').trim() || undefined;
     const resolvedMemberDivs = parseDivisionIds(activeRow[9]).filter(
@@ -993,6 +995,7 @@ export async function handleRmcApiRequest(
     const actor: SessionUser = {
       userId: String(activeRow[0] ?? claims.userId).trim(),
       role: resolvedRole,
+      ...(resolvedSubRole ? {managementSubRole: resolvedSubRole} : {}),
       name: String(activeRow[6] ?? claims.name).trim() || claims.name,
       divisionId: resolvedDivId,
       divisionName: resolvedDivId ? getDivisionNameById(resolvedDivId) : undefined,

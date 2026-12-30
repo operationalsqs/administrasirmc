@@ -91,7 +91,7 @@ export function QuotationView({
   onCreateInvoice,
   onConfirm,
 }: QuotationViewProps) {
-  const canCreate = ROLE_PERMISSIONS.canManageQuotations(data.user.role);
+  const canCreate = ROLE_PERMISSIONS.canManageQuotations(data.user);
 
   const [showBuilder, setShowBuilder] = useState(false);
   const [editingQtnNo, setEditingQtnNo] = useState<string | null>(null);

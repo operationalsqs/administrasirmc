@@ -55,7 +55,7 @@ export function DatabaseView({
   onPatchData,
   onConfirm,
 }: DatabaseViewProps) {
-  const canEdit = ROLE_PERMISSIONS.canEditMitra(data.user.role);
+  const canEdit = ROLE_PERMISSIONS.canEditMitra(data.user);
 
   const [mitraSearch, setMitraSearch] = useState('');
   const [coopFilter, setCoopFilter] = useState<'Semua' | CooperationStatus>(

@@ -9,9 +9,11 @@ import {
 } from '../lib/letterTemplates.ts';
 import {getDivisionNameById, getPengurusPlacements} from '../lib/rbac.ts';
 import {
+  ATTENDANCE_PLATFORMS,
   RMC_COMPANY,
   RMC_DIVISIONS,
   type AppDataPayload,
+  type AttendancePlatform,
   type AttendanceRecord,
   type AttendanceStatus,
 } from '../types/sqs.ts';
@@ -25,6 +27,7 @@ import {
 export interface AttendanceMonthlyPdfTarget {
   divisionId: string;
   month: string; // YYYY-MM
+  eventTypeFilter?: string;
 }
 
 interface AttendanceRecapPdfModalProps {
@@ -61,9 +64,28 @@ interface PengurusMonthlyRow {
   name: string;
   position: string;
   counts: Record<AttendanceStatus, number>;
+  platformCounts: Record<AttendancePlatform, number>;
   activeDays: number;
   attendancePct: number | null;
   notesList: string[];
+}
+
+function emptyPlatformCounts(): Record<AttendancePlatform, number> {
+  return {
+    'Discord Only': 0,
+    'Maps Only': 0,
+    'Discord dan Maps': 0,
+  };
+}
+
+function formatShortPlatformSummary(
+  p: Record<AttendancePlatform, number>
+): string {
+  const parts: string[] = [];
+  if (p['Discord dan Maps'] > 0) parts.push(`DC & Maps: ${p['Discord dan Maps']}`);
+  if (p['Discord Only'] > 0) parts.push(`Discord: ${p['Discord Only']}`);
+  if (p['Maps Only'] > 0) parts.push(`Maps: ${p['Maps Only']}`);
+  return parts.join(', ');
 }
 
 export function AttendanceRecapPdfModal({
@@ -86,21 +108,46 @@ export function AttendanceRecapPdfModal({
   );
 
   const monthLabel = useMemo(() => formatMonthIndo(target.month), [target.month]);
+  const activeEventFilter = (target.eventTypeFilter ?? '').trim();
 
   const monthRecords = useMemo(() => {
-    return (data.attendance ?? []).filter(
-      (r) =>
-        r.divisionId === target.divisionId &&
-        r.date.startsWith(target.month)
-    );
-  }, [data.attendance, target.divisionId, target.month]);
-
-  const distinctDates = useMemo(() => {
-    const set = new Set<string>();
-    monthRecords.forEach((r) => {
-      if (r.date) set.add(r.date);
+    const filterKey = activeEventFilter.toLowerCase();
+    return (data.attendance ?? []).filter((r) => {
+      if (
+        r.divisionId !== target.divisionId ||
+        !r.date.startsWith(target.month)
+      ) {
+        return false;
+      }
+      if (filterKey) {
+        return (r.eventType ?? '').trim().toLowerCase() === filterKey;
+      }
+      return true;
     });
-    return Array.from(set).sort();
+  }, [data.attendance, target.divisionId, target.month, activeEventFilter]);
+
+  const {distinctDates, sessionsCount, eventSummaryText} = useMemo(() => {
+    const dateSet = new Set<string>();
+    const sessionsMap = new Map<string, string>();
+    monthRecords.forEach((r) => {
+      if (r.date) {
+        dateSet.add(r.date);
+        const ev = (r.eventType ?? '').trim() || 'Umum';
+        sessionsMap.set(`${r.date}|${ev.toLowerCase()}`, ev);
+      }
+    });
+    const evCount = new Map<string, number>();
+    sessionsMap.forEach((label) => {
+      evCount.set(label, (evCount.get(label) || 0) + 1);
+    });
+    const evText = Array.from(evCount.entries())
+      .map(([label, cnt]) => `${label} (${cnt}x)`)
+      .join(', ');
+    return {
+      distinctDates: Array.from(dateSet).sort(),
+      sessionsCount: sessionsMap.size,
+      eventSummaryText: evText,
+    };
   }, [monthRecords]);
 
   const rows = useMemo<PengurusMonthlyRow[]>(() => {
@@ -117,6 +164,7 @@ export function AttendanceRecapPdfModal({
         name: p.name,
         position: match.position || p.position || 'Anggota',
         counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+        platformCounts: emptyPlatformCounts(),
         activeDays: 0,
         attendancePct: null,
         notesList: [],
@@ -132,6 +180,7 @@ export function AttendanceRecapPdfModal({
           name: rec.pengurusName || rec.pengurusId,
           position: 'Pengurus',
           counts: {Hadir: 0, Izin: 0, Sakit: 0, Alfa: 0, Libur: 0},
+          platformCounts: emptyPlatformCounts(),
           activeDays: 0,
           attendancePct: null,
           notesList: [],
@@ -139,9 +188,21 @@ export function AttendanceRecapPdfModal({
         map.set(rec.pengurusId, row);
       }
       row.counts[rec.status] = (row.counts[rec.status] || 0) + 1;
+      if (
+        rec.status === 'Hadir' &&
+        rec.platform &&
+        ATTENDANCE_PLATFORMS.includes(rec.platform as AttendancePlatform)
+      ) {
+        row.platformCounts[rec.platform as AttendancePlatform] += 1;
+      }
       if (rec.note && rec.note.trim()) {
         const shortDate = rec.date.slice(8, 10) + '/' + rec.date.slice(5, 7);
-        row.notesList.push(`${shortDate} (${rec.status}): ${rec.note.trim()}`);
+        const evPart = (rec.eventType ?? '').trim()
+          ? ` · ${(rec.eventType ?? '').trim()}`
+          : '';
+        row.notesList.push(
+          `${shortDate}${evPart} (${rec.status}): ${rec.note.trim()}`
+        );
       }
     });
 
@@ -171,16 +232,20 @@ export function AttendanceRecapPdfModal({
       Alfa: 0,
       Libur: 0,
     };
+    const platAcc = emptyPlatformCounts();
     rows.forEach((r) => {
       acc.Hadir += r.counts.Hadir;
       acc.Izin += r.counts.Izin;
       acc.Sakit += r.counts.Sakit;
       acc.Alfa += r.counts.Alfa;
       acc.Libur += r.counts.Libur;
+      ATTENDANCE_PLATFORMS.forEach((plat) => {
+        platAcc[plat] += r.platformCounts[plat];
+      });
     });
     const effective = acc.Hadir + acc.Izin + acc.Sakit + acc.Alfa;
     const rate = effective > 0 ? Math.round((acc.Hadir / effective) * 100) : 0;
-    return {...acc, effective, rate};
+    return {...acc, platformTotals: platAcc, effective, rate};
   }, [rows]);
 
   const docNo = useMemo(() => {
@@ -224,7 +289,9 @@ export function AttendanceRecapPdfModal({
               Rekap Presensi Bulanan (PDF) · {target.divisionId}
             </div>
             <div className="text-xs text-slate-500">
-              {divName} · Periode {monthLabel} · {distinctDates.length} hari tercatat
+              {divName} · Periode {monthLabel} · {sessionsCount} sesi (
+              {distinctDates.length} hari) tercatat
+              {activeEventFilter ? ` · Filter: ${activeEventFilter}` : ''}
             </div>
           </div>
 
@@ -287,6 +354,7 @@ export function AttendanceRecapPdfModal({
             </h2>
             <p className="text-xs text-slate-600 mt-1.5 font-medium">
               Divisi {target.divisionId} — {divName} · Periode {monthLabel}
+              {activeEventFilter ? ` · Acara: ${activeEventFilter}` : ''}
             </p>
             <p className="text-[11px] font-mono text-slate-500 mt-0.5">
               Nomor Dokumen: {docNo}
@@ -294,7 +362,7 @@ export function AttendanceRecapPdfModal({
           </div>
 
           {/* Summary Grid */}
-          <div className="grid grid-cols-3 sm:grid-cols-6 print:grid-cols-6 gap-2 mb-5 print:mb-4">
+          <div className="grid grid-cols-3 sm:grid-cols-6 print:grid-cols-6 gap-2 mb-3 print:mb-2.5">
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-center">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
                 Hadir
@@ -345,14 +413,36 @@ export function AttendanceRecapPdfModal({
             </div>
           </div>
 
-          <div className="text-[11px] text-slate-600 mb-3 flex flex-wrap justify-between gap-2">
-            <span>
-              Total Pengurus: <strong className="text-slate-900">{rows.length} orang</strong>
-            </span>
-            <span>
-              Hari Presensi Tercatat:{' '}
-              <strong className="text-slate-900">{distinctDates.length} hari</strong>
-            </span>
+          {/* Platform & Event Metadata Strip */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 mb-3 text-[10.5px] text-slate-700 flex flex-col gap-1">
+            <div className="flex flex-wrap justify-between gap-2">
+              <span>
+                Total Pengurus:{' '}
+                <strong className="text-slate-900">{rows.length} orang</strong>
+              </span>
+              <span>
+                Sesi Presensi Tercatat:{' '}
+                <strong className="text-slate-900">
+                  {sessionsCount} sesi ({distinctDates.length} hari)
+                </strong>
+              </span>
+            </div>
+            <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200/80 pt-1">
+              <span>
+                Lokasi Hadir:{' '}
+                <strong className="text-slate-900">
+                  Discord & Maps: {totals.platformTotals['Discord dan Maps']} ·
+                  Discord Only: {totals.platformTotals['Discord Only']} · Maps
+                  Only: {totals.platformTotals['Maps Only']}
+                </strong>
+              </span>
+              {eventSummaryText && (
+                <span>
+                  Acara:{' '}
+                  <strong className="text-slate-900">{eventSummaryText}</strong>
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Attendance Recap Table */}
@@ -363,13 +453,15 @@ export function AttendanceRecapPdfModal({
                   <th className="px-2.5 py-2 font-semibold text-center w-9">No</th>
                   <th className="px-3 py-2 font-semibold">Nama Pengurus</th>
                   <th className="px-2.5 py-2 font-semibold">Jabatan</th>
-                  <th className="px-2 py-2 font-semibold text-center w-12">H</th>
-                  <th className="px-2 py-2 font-semibold text-center w-12">I</th>
-                  <th className="px-2 py-2 font-semibold text-center w-12">S</th>
-                  <th className="px-2 py-2 font-semibold text-center w-12">A</th>
-                  <th className="px-2 py-2 font-semibold text-center w-12">L</th>
-                  <th className="px-2.5 py-2 font-semibold text-center w-16">%</th>
-                  <th className="px-2.5 py-2 font-semibold">Keterangan</th>
+                  <th className="px-2 py-2 font-semibold text-center w-11">H</th>
+                  <th className="px-2 py-2 font-semibold text-center w-11">I</th>
+                  <th className="px-2 py-2 font-semibold text-center w-11">S</th>
+                  <th className="px-2 py-2 font-semibold text-center w-11">A</th>
+                  <th className="px-2 py-2 font-semibold text-center w-11">L</th>
+                  <th className="px-2 py-2 font-semibold text-center w-14">%</th>
+                  <th className="px-2.5 py-2 font-semibold">
+                    Lokasi Hadir & Keterangan
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -384,54 +476,73 @@ export function AttendanceRecapPdfModal({
                     </td>
                   </tr>
                 ) : (
-                  rows.map((row, idx) => (
-                    <tr
-                      key={row.pengurusId}
-                      className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
-                    >
-                      <td className="px-2.5 py-1.5 text-center font-mono text-slate-500">
-                        {idx + 1}
-                      </td>
-                      <td className="px-3 py-1.5 font-semibold text-slate-900">
-                        {row.name}
-                      </td>
-                      <td className="px-2.5 py-1.5 text-slate-600">
-                        {row.position}
-                      </td>
-                      <td className="px-2 py-1.5 text-center font-mono font-semibold text-emerald-700">
-                        {row.counts.Hadir}
-                      </td>
-                      <td className="px-2 py-1.5 text-center font-mono text-sky-700">
-                        {row.counts.Izin}
-                      </td>
-                      <td className="px-2 py-1.5 text-center font-mono text-amber-700">
-                        {row.counts.Sakit}
-                      </td>
-                      <td className="px-2 py-1.5 text-center font-mono font-semibold text-rose-700">
-                        {row.counts.Alfa}
-                      </td>
-                      <td className="px-2 py-1.5 text-center font-mono text-slate-500">
-                        {row.counts.Libur}
-                      </td>
-                      <td className="px-2.5 py-1.5 text-center font-mono font-semibold text-slate-900">
-                        {row.attendancePct !== null ? `${row.attendancePct}%` : '—'}
-                      </td>
-                      <td className="px-2.5 py-1.5 text-[10.5px] text-slate-600">
-                        {row.notesList.length > 0
-                          ? row.notesList.slice(0, 3).join('; ') +
-                            (row.notesList.length > 3
-                              ? ` (+${row.notesList.length - 3} lainnya)`
-                              : '')
-                          : '—'}
-                      </td>
-                    </tr>
-                  ))
+                  rows.map((row, idx) => {
+                    const platLine = formatShortPlatformSummary(
+                      row.platformCounts
+                    );
+                    return (
+                      <tr
+                        key={row.pengurusId}
+                        className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                      >
+                        <td className="px-2.5 py-1.5 text-center font-mono text-slate-500">
+                          {idx + 1}
+                        </td>
+                        <td className="px-3 py-1.5 font-semibold text-slate-900">
+                          {row.name}
+                        </td>
+                        <td className="px-2.5 py-1.5 text-slate-600">
+                          {row.position}
+                        </td>
+                        <td className="px-2 py-1.5 text-center font-mono font-semibold text-emerald-700">
+                          {row.counts.Hadir}
+                        </td>
+                        <td className="px-2 py-1.5 text-center font-mono text-sky-700">
+                          {row.counts.Izin}
+                        </td>
+                        <td className="px-2 py-1.5 text-center font-mono text-amber-700">
+                          {row.counts.Sakit}
+                        </td>
+                        <td className="px-2 py-1.5 text-center font-mono font-semibold text-rose-700">
+                          {row.counts.Alfa}
+                        </td>
+                        <td className="px-2 py-1.5 text-center font-mono text-slate-500">
+                          {row.counts.Libur}
+                        </td>
+                        <td className="px-2 py-1.5 text-center font-mono font-semibold text-slate-900">
+                          {row.attendancePct !== null
+                            ? `${row.attendancePct}%`
+                            : '—'}
+                        </td>
+                        <td className="px-2.5 py-1.5 text-[10.5px] text-slate-600">
+                          {platLine && (
+                            <div className="font-medium text-slate-800">
+                              {platLine}
+                            </div>
+                          )}
+                          {row.notesList.length > 0 ? (
+                            <div>
+                              {row.notesList.slice(0, 3).join('; ')}
+                              {row.notesList.length > 3
+                                ? ` (+${row.notesList.length - 3} lainnya)`
+                                : ''}
+                            </div>
+                          ) : !platLine ? (
+                            '—'
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
               {rows.length > 0 && (
                 <tfoot>
                   <tr className="bg-slate-100 font-bold border-t-2 border-slate-300 text-slate-900">
-                    <td colSpan={3} className="px-3 py-2 text-right uppercase text-[10.5px]">
+                    <td
+                      colSpan={3}
+                      className="px-3 py-2 text-right uppercase text-[10.5px]"
+                    >
                       Total Keseluruhan
                     </td>
                     <td className="px-2 py-2 text-center font-mono text-emerald-800">
@@ -449,11 +560,11 @@ export function AttendanceRecapPdfModal({
                     <td className="px-2 py-2 text-center font-mono text-slate-600">
                       {totals.Libur}
                     </td>
-                    <td className="px-2.5 py-2 text-center font-mono text-[#064e2b]">
+                    <td className="px-2 py-2 text-center font-mono text-[#064e2b]">
                       {totals.effective > 0 ? `${totals.rate}%` : '—'}
                     </td>
                     <td className="px-2.5 py-2 text-[10px] font-normal text-slate-500">
-                      Keterangan: H=Hadir, I=Izin, S=Sakit, A=Alfa, L=Libur
+                      H=Hadir, I=Izin, S=Sakit, A=Alfa, L=Libur
                     </td>
                   </tr>
                 </tfoot>

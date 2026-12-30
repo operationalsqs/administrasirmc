@@ -33,7 +33,12 @@ import {
   serializeLetterDraftPayload,
   type RenderedOfficialLetter,
 } from '../../lib/letterTemplates.ts';
-import {getDivisionNameById, ROLE_PERMISSIONS} from '../../lib/rbac.ts';
+import {
+  getDivisionNameById,
+  getEffectiveManagementSubRole,
+  getUserRoleDisplayLabel,
+  ROLE_PERMISSIONS,
+} from '../../lib/rbac.ts';
 import {isAppsScriptSessionToken} from '../../lib/rmcApiClient.ts';
 import {
   deleteSqsAgenda,
@@ -112,7 +117,7 @@ export function CorrespondenceView({
   onPatchData,
   onConfirm,
 }: CorrespondenceViewProps) {
-  const canEdit = ROLE_PERMISSIONS.canManageLetters(data.user.role);
+  const canEdit = ROLE_PERMISSIONS.canManageLetters(data.user);
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'Semua' | LetterCategory>('Semua');
@@ -1371,7 +1376,7 @@ export function AgendasView({
   onPatchData,
   onConfirm,
 }: AgendasViewProps) {
-  const canEdit = ROLE_PERMISSIONS.canManageAgendas(data.user.role);
+  const canEdit = ROLE_PERMISSIONS.canManageAgendas(data.user);
 
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<AgendaRecord | null>(null);
@@ -2103,24 +2108,81 @@ export function AgendasView({
 // =========================================================================
 export function ReportsView({data}: {data: AppDataPayload}) {
   const role = data.user.role;
+  const mgmtSub = getEffectiveManagementSubRole(data.user);
+  const roleLabel = getUserRoleDisplayLabel(data.user);
+  const isHrd = mgmtSub === 'HRD';
+  const isWakilKetua = mgmtSub === 'Wakil Ketua';
+  const showFinancialReport =
+    role === 'Bendahara' || mgmtSub === 'Management 3' || mgmtSub === 'Ketua';
   const divId = data.user.divisionId || '';
   const divName = data.user.divisionName || getDivisionNameById(divId);
 
   const reportTitle =
     role === 'Management'
-      ? 'Laporan Konsolidasi Organisasi RMC'
+      ? isHrd
+        ? 'Laporan Organisasi · SDM, Presensi & Agenda'
+        : isWakilKetua
+          ? 'Laporan Organisasi · Operasional, Program & Divisi'
+          : 'Laporan Konsolidasi Organisasi RMC'
       : role === 'Sekretaris'
         ? 'Laporan Administrasi & Kesekretariatan'
         : role === 'Bendahara'
           ? 'Laporan Keuangan & Realisasi Anggaran'
           : `Laporan Kegiatan Divisi · ${divName}`;
 
+  const programs = data.programs ?? [];
+  const tasks = data.tasks ?? [];
+  const budgets = data.divisionBudgets ?? [];
+  const letters = data.letters ?? [];
+  const agendas = data.agendas ?? [];
+  const pengurus = data.pengurus ?? [];
+  const attendance = data.attendance ?? [];
+  const avgProgress =
+    programs.length > 0
+      ? Math.round(
+          programs.reduce((s, p) => s + p.progress, 0) / programs.length
+        )
+      : 0;
+  const completedTasks = tasks.filter((t) => t.status === 'Selesai').length;
+  const activePengurusCount = pengurus.filter((p) => p.status === 'Aktif').length;
+  const hadirCount = attendance.filter((a) => a.status === 'Hadir').length;
+
   function handleExportCsv() {
+    if (isHrd) {
+      downloadCsv(
+        `laporan-sdm-rmc-${todayYmd()}.csv`,
+        ['ID', 'Nama', 'Divisi', 'Jabatan', 'Periode', 'Status'],
+        pengurus.map((p) => [
+          p.id,
+          p.name,
+          p.divisionId,
+          p.position,
+          p.period,
+          p.status,
+        ])
+      );
+      return;
+    }
+    if (isWakilKetua) {
+      downloadCsv(
+        `laporan-operasional-rmc-${todayYmd()}.csv`,
+        ['ID Program', 'Divisi', 'Nama Program', 'PIC', 'Status', 'Progres %'],
+        programs.map((p) => [
+          p.id,
+          p.divisionId,
+          p.name,
+          p.pic,
+          p.status,
+          p.progress,
+        ])
+      );
+      return;
+    }
     if (role === 'Sekretaris') {
       downloadCsv(
         `laporan-administrasi-rmc-${todayYmd()}.csv`,
         ['No Dokumen', 'Jenis', 'Perihal', 'Mitra', 'Tanggal', 'Status'],
-        (data.letters ?? []).map((l) => [
+        letters.map((l) => [
           l.no,
           l.kind,
           l.subject,
@@ -2135,7 +2197,7 @@ export function ReportsView({data}: {data: AppDataPayload}) {
       downloadCsv(
         `laporan-kegiatan-${divId || 'divisi'}-${todayYmd()}.csv`,
         ['ID Program', 'Nama Program', 'PIC', 'Status', 'Progres %', 'Anggaran'],
-        (data.programs ?? []).map((p) => [
+        programs.map((p) => [
           p.id,
           p.name,
           p.pic,
@@ -2161,19 +2223,6 @@ export function ReportsView({data}: {data: AppDataPayload}) {
     );
   }
 
-  const programs = data.programs ?? [];
-  const tasks = data.tasks ?? [];
-  const budgets = data.divisionBudgets ?? [];
-  const letters = data.letters ?? [];
-  const agendas = data.agendas ?? [];
-  const avgProgress =
-    programs.length > 0
-      ? Math.round(
-          programs.reduce((s, p) => s + p.progress, 0) / programs.length
-        )
-      : 0;
-  const completedTasks = tasks.filter((t) => t.status === 'Selesai').length;
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -2183,7 +2232,7 @@ export function ReportsView({data}: {data: AppDataPayload}) {
           </h2>
           <p className="text-xs text-[#6b7280] mt-0.5">
             Ringkasan laporan resmi sesuai kewenangan akun {data.user.name} (
-            {role}).
+            {roleLabel}).
           </p>
         </div>
 
@@ -2208,6 +2257,64 @@ export function ReportsView({data}: {data: AppDataPayload}) {
       </div>
 
       {/* Role-specific summary strip */}
+      {isHrd && (
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Pengurus Aktif</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#111214]">
+              {activePengurusCount} / {pengurus.length}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Catatan Hadir Presensi</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#3f6212]">
+              {hadirCount} / {attendance.length}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Task Selesai</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#111214]">
+              {completedTasks} / {tasks.length}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Agenda &amp; Dokumen SDM</div>
+            <div className="mt-1 text-xl font-bold font-mono text-amber-700">
+              {agendas.length} / {letters.length}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isWakilKetua && (
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Total Program Kerja</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#111214]">
+              {programs.length}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Rata-rata Progres</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#3f6212]">
+              {avgProgress}%
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Task Selesai</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#111214]">
+              {completedTasks} / {tasks.length}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Pengajuan Dana</div>
+            <div className="mt-1 text-xl font-bold font-mono text-amber-700">
+              {(data.fundRequests ?? []).length}
+            </div>
+          </div>
+        </div>
+      )}
+
       {role === 'Sekretaris' && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
@@ -2231,13 +2338,13 @@ export function ReportsView({data}: {data: AppDataPayload}) {
           <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
             <div className="text-xs text-[#6b7280]">Agenda &amp; Pengurus</div>
             <div className="mt-1 text-xl font-bold font-mono text-amber-700">
-              {agendas.length} / {(data.pengurus ?? []).length}
+              {agendas.length} / {pengurus.length}
             </div>
           </div>
         </div>
       )}
 
-      {(role === 'Management' || role === 'Bendahara') && (
+      {showFinancialReport && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
             <div className="text-xs text-[#6b7280]">Pemasukan Kas</div>
@@ -2299,15 +2406,48 @@ export function ReportsView({data}: {data: AppDataPayload}) {
       <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
         <div className="px-6 py-4 border-b border-[#e6e8ec]">
           <h3 className="text-sm font-semibold text-[#111214]">
-            {role === 'Sekretaris'
-              ? 'Rekap Dokumen Surat, MoU & Agenda'
-              : role === 'Ketua Divisi'
-                ? `Rekap Program Kerja ${divId}`
-                : 'Realisasi Anggaran per Divisi RMC'}
+            {isHrd
+              ? 'Rekap Pengurus RMC'
+              : isWakilKetua
+                ? 'Rekap Program Kerja Seluruh Divisi'
+                : role === 'Sekretaris'
+                  ? 'Rekap Dokumen Surat, MoU & Agenda'
+                  : role === 'Ketua Divisi'
+                    ? `Rekap Program Kerja ${divId}`
+                    : 'Realisasi Anggaran per Divisi RMC'}
           </h3>
         </div>
         <div className="overflow-x-auto">
-          {role === 'Sekretaris' ? (
+          {isHrd ? (
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Nama</th>
+                  <th className="px-4 py-3 font-medium">Divisi</th>
+                  <th className="px-4 py-3 font-medium">Jabatan</th>
+                  <th className="px-4 py-3 font-medium">Periode</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eff1f5]">
+                {pengurus.map((p) => (
+                  <tr key={p.id}>
+                    <td className="px-4 py-3 font-medium text-[#111214]">
+                      {p.name}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-[#3f6212]">
+                      {p.divisionId}
+                    </td>
+                    <td className="px-4 py-3 text-[#4a505c]">{p.position}</td>
+                    <td className="px-4 py-3 font-mono text-[#6b7280]">
+                      {p.period || '-'}
+                    </td>
+                    <td className="px-4 py-3 text-[#3f6212]">{p.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : role === 'Sekretaris' ? (
             <table className="w-full text-left text-xs">
               <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
@@ -2334,7 +2474,7 @@ export function ReportsView({data}: {data: AppDataPayload}) {
                 ))}
               </tbody>
             </table>
-          ) : role === 'Ketua Divisi' ? (
+          ) : role === 'Ketua Divisi' || isWakilKetua ? (
             <table className="w-full text-left text-xs">
               <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>

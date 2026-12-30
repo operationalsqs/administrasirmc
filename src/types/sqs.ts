@@ -33,6 +33,26 @@ export const ROLES: Role[] = [
   'Ketua Divisi',
 ];
 
+export type ManagementSubRole =
+  | 'Management 3'
+  | 'Ketua'
+  | 'Wakil Ketua'
+  | 'HRD';
+
+export const MANAGEMENT_SUB_ROLES: ManagementSubRole[] = [
+  'Management 3',
+  'Ketua',
+  'Wakil Ketua',
+  'HRD',
+];
+
+export const MANAGEMENT_SUB_ROLE_LABELS: Record<ManagementSubRole, string> = {
+  'Management 3': 'Management 3 – Event & Partnership',
+  Ketua: 'Ketua',
+  'Wakil Ketua': 'Wakil Ketua',
+  HRD: 'HRD',
+};
+
 export interface OfficialDivisionSeed {
   id: string;
   code: string;
@@ -98,6 +118,7 @@ export const SQS_COMPANY = RMC_COMPANY;
 export interface SessionUser {
   userId: string;
   role: Role;
+  managementSubRole?: ManagementSubRole;
   name: string;
   divisionId?: string;
   divisionName?: string;
@@ -107,6 +128,7 @@ export interface SessionUser {
 export interface UserSummary {
   userId: string;
   role: Role;
+  managementSubRole?: ManagementSubRole;
   status: UserStatus;
   created: string;
   name: string;
@@ -372,6 +394,32 @@ export const ATTENDANCE_STATUSES: AttendanceStatus[] = [
   'Libur',
 ];
 
+export type AttendanceEventType =
+  | 'Rapat Umum'
+  | 'Rapat Divisi'
+  | 'Kajian Rutin'
+  | 'Event'
+  | 'Lainnya';
+
+export const ATTENDANCE_EVENT_TYPES: AttendanceEventType[] = [
+  'Rapat Umum',
+  'Rapat Divisi',
+  'Kajian Rutin',
+  'Event',
+  'Lainnya',
+];
+
+export type AttendancePlatform =
+  | 'Discord Only'
+  | 'Maps Only'
+  | 'Discord dan Maps';
+
+export const ATTENDANCE_PLATFORMS: AttendancePlatform[] = [
+  'Discord Only',
+  'Maps Only',
+  'Discord dan Maps',
+];
+
 export interface AttendanceRecord {
   id: string;
   date: string;
@@ -382,6 +430,8 @@ export interface AttendanceRecord {
   note: string;
   recordedBy: string;
   updatedAt: string;
+  eventType?: string;
+  platform?: AttendancePlatform | '';
 }
 
 export interface AuditLogRecord {

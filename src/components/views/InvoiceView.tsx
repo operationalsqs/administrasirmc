@@ -58,9 +58,9 @@ export function InvoiceView({
   onOpenArchiveDoc,
   onConfirm,
 }: InvoiceViewProps) {
-  const canCreateDraft = ROLE_PERMISSIONS.canCreateInvoiceDraft(data.user.role);
-  const canVerifyPayment = ROLE_PERMISSIONS.canVerifyInvoicePayment(data.user.role);
-  const canDelete = ROLE_PERMISSIONS.canDeleteInvoice(data.user.role);
+  const canCreateDraft = ROLE_PERMISSIONS.canCreateInvoiceDraft(data.user);
+  const canVerifyPayment = ROLE_PERMISSIONS.canVerifyInvoicePayment(data.user);
+  const canDelete = ROLE_PERMISSIONS.canDeleteInvoice(data.user);
 
   const [showBuilder, setShowBuilder] = useState(false);
   const [search, setSearch] = useState('');

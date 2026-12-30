@@ -113,6 +113,7 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Division ID',
     'Login Terakhir',
     'Member Division IDs',
+    'Sub-Role Management',
   ],
   'Document Archive': [
     'Tanggal',
@@ -233,6 +234,8 @@ export const SQS_TABLES: Record<string, string[]> = {
     'Keterangan',
     'Dicatat Oleh',
     'Diperbarui Pada',
+    'Acara',
+    'Kehadiran Di',
   ],
   'Audit Log': [
     'Waktu',

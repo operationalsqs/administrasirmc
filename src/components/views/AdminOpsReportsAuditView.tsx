@@ -460,11 +460,11 @@ export function CorrespondenceView({
       )}
 
       {isAppsScriptSessionToken(accessToken) && appsScriptOutdated && (
-        <div className="rounded-xl border border-amber-500/35 bg-amber-950/35 px-4 py-3 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
+            <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold text-amber-200">
+              <span className="font-semibold text-amber-800">
                 Pembaruan Apps Script v10 disarankan:
               </span>{' '}
               Agar kategori Internal/Eksternal dan isi template surat ikut
@@ -484,7 +484,7 @@ export function CorrespondenceView({
                   // ignore
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
             >
               {copiedCodeGs ? (
                 <>
@@ -502,7 +502,7 @@ export function CorrespondenceView({
               <button
                 type="button"
                 onClick={onOpenUsers}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-3 py-1.5 text-[11px] font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 Panduan Deploy
               </button>
@@ -515,8 +515,8 @@ export function CorrespondenceView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -525,10 +525,10 @@ export function CorrespondenceView({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display">
+          <h2 className="text-base font-bold text-[#111214] font-display">
             Surat Menyurat &amp; Template Resmi RMC ({counts.all})
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
+          <p className="text-xs text-[#6b7280] mt-0.5 tabular-nums">
             {counts.internal} Surat Internal · {counts.eksternal} Surat Eksternal
             · Terintegrasi 16 template resmi dengan TTD Ketua &amp; Sekretaris.
           </p>
@@ -540,7 +540,7 @@ export function CorrespondenceView({
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-semibold text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
               >
                 <X className="h-4 w-4" />
                 Tutup Form
@@ -550,15 +550,15 @@ export function CorrespondenceView({
                 <button
                   type="button"
                   onClick={() => openNew('manual')}
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#14201a] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-[#009846] cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3.5 py-2 text-xs font-semibold text-[#262a32] hover:border-[#111214] cursor-pointer whitespace-nowrap"
                 >
-                  <FileText className="h-4 w-4 text-slate-300" />
+                  <FileText className="h-4 w-4 text-[#4a505c]" />
                   Catat Surat Manual / Masuk
                 </button>
                 <button
                   type="button"
                   onClick={() => openNew('template')}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="h-4 w-4" />
                   Buat Surat dari Template
@@ -571,7 +571,7 @@ export function CorrespondenceView({
 
       {/* Category Filter Tabs + Search + Kind Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-xl">
+        <div className="inline-flex items-center gap-1 p-1 bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] rounded-xl">
           {(
             [
               {id: 'Semua', label: `Semua (${counts.all})`},
@@ -585,8 +585,8 @@ export function CorrespondenceView({
               onClick={() => setCategoryFilter(tab.id)}
               className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                 categoryFilter === tab.id
-                  ? 'bg-[#00823b] text-white font-semibold'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-[#111214] text-white font-semibold'
+                  : 'text-[#6b7280] hover:text-[#111214]'
               }`}
             >
               {tab.label}
@@ -596,13 +596,13 @@ export function CorrespondenceView({
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nomor, perihal, mitra, template..."
-              className="pl-10 pr-4 py-2 rounded-xl border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
+              className="pl-10 pr-4 py-2 rounded-xl border border-[#dce0e6] bg-[#f6f7f9] text-xs text-[#181a1f] placeholder:text-[#868d9b] w-64 focus:border-[#111214] focus:outline-none"
             />
           </div>
 
@@ -610,7 +610,7 @@ export function CorrespondenceView({
             aria-label="Filter Jenis Surat"
             value={kindFilter}
             onChange={(e) => setKindFilter(e.target.value as 'Semua' | LetterKind)}
-            className="rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+            className="rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#262a32] focus:border-[#111214] focus:outline-none"
           >
             <option value="Semua">Semua Jenis</option>
             <option value="Surat Keluar">Surat Keluar</option>
@@ -623,24 +623,24 @@ export function CorrespondenceView({
 
       {/* Form & Official Template Builder */}
       {showForm && canEdit && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#e6e8ec]">
             <div>
-              <h3 className="text-base font-bold text-white font-display">
+              <h3 className="text-base font-bold text-[#111214] font-display">
                 {editingNo
                   ? `Edit Surat · ${editingNo}`
                   : composerMode === 'template'
                     ? 'Buat Surat Resmi dari Template RMC'
                     : 'Catat Surat Masuk / Dokumen Manual'}
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[#6b7280] mt-0.5">
                 {composerMode === 'template'
                   ? 'Pilih kategori & template, lalu isi seluruh bagian manual [ ... ]. Nama dan TTD Ketua & Sekretaris terpasang otomatis.'
                   : 'Catat surat masuk atau lampirkan tautan arsip dokumen eksternal.'}
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 bg-[#0d1511] border border-white/10 rounded-xl">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#f6f7f9] border border-[#e6e8ec] rounded-xl">
               <button
                 type="button"
                 onClick={() => {
@@ -650,8 +650,8 @@ export function CorrespondenceView({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
                   composerMode === 'template'
-                    ? 'bg-[#00823b] text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-[#111214] text-white font-semibold'
+                    : 'text-[#6b7280] hover:text-[#111214]'
                 }`}
               >
                 Template Resmi (16)
@@ -665,8 +665,8 @@ export function CorrespondenceView({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
                   composerMode === 'manual'
-                    ? 'bg-[#00823b] text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-[#111214] text-white font-semibold'
+                    : 'text-[#6b7280] hover:text-[#111214]'
                 }`}
               >
                 Catat Manual / Surat Masuk
@@ -678,10 +678,10 @@ export function CorrespondenceView({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-xs font-medium text-slate-300 mb-1.5">
+                <div className="text-xs font-medium text-[#4a505c] mb-1.5">
                   Kategori Surat *
                 </div>
-                <div className="inline-flex items-center gap-1 p-1 bg-[#0d1511] border border-white/10 rounded-xl">
+                <div className="inline-flex items-center gap-1 p-1 bg-[#f6f7f9] border border-[#e6e8ec] rounded-xl">
                   {(['Internal', 'Eksternal'] as const).map((cat) => (
                     <button
                       key={cat}
@@ -689,8 +689,8 @@ export function CorrespondenceView({
                       onClick={() => handleCategorySwitch(cat)}
                       className={`px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                         category === cat
-                          ? 'bg-[#00823b] text-white'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-[#111214] text-white'
+                          : 'text-[#6b7280] hover:text-[#111214]'
                       }`}
                     >
                       {cat === 'Internal'
@@ -708,8 +708,8 @@ export function CorrespondenceView({
                     onClick={() => setIncludeStamp((v) => !v)}
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
                       includeStamp
-                        ? 'border-emerald-500/45 bg-emerald-950/50 text-emerald-300'
-                        : 'border-white/15 bg-[#0d1511] text-slate-400'
+                        ? 'border-emerald-300 bg-emerald-50 text-[#3f6212]'
+                        : 'border-[#dce0e6] bg-[#f6f7f9] text-[#6b7280]'
                     }`}
                   >
                     <Stamp className="h-3.5 w-3.5" />
@@ -718,14 +718,14 @@ export function CorrespondenceView({
                   <button
                     type="button"
                     onClick={() => setShowKopConfig((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0d1511] px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#dce0e6] bg-[#f6f7f9] px-3 py-1.5 text-xs font-medium text-[#4a505c] hover:text-[#111214] cursor-pointer"
                   >
                     {showKopConfig ? 'Tutup Kop Surat' : 'Ubah Alamat / Kontak Kop'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPreviewLetter(liveRendered)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-[#365314] hover:bg-emerald-100 cursor-pointer"
                   >
                     <Eye className="h-3.5 w-3.5" />
                     Pratinjau &amp; Cetak PDF
@@ -736,7 +736,7 @@ export function CorrespondenceView({
 
             {composerMode === 'template' && (
               <div>
-                <div className="text-xs font-medium text-slate-300 mb-2">
+                <div className="text-xs font-medium text-[#4a505c] mb-2">
                   Pilih Template Surat {category} ({templatesInSelectedCategory.length} Template)
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
@@ -755,22 +755,22 @@ export function CorrespondenceView({
                         onClick={() => applyTemplateSelection(tpl.id)}
                         className={`text-left rounded-xl border p-3 transition-colors cursor-pointer ${
                           active
-                            ? 'border-[#009846] bg-[#00823b]/15'
-                            : 'border-white/10 bg-[#0d1511] hover:border-white/25'
+                            ? 'border-[#111214] bg-[#f3fcca]'
+                            : 'border-[#e6e8ec] bg-[#f6f7f9] hover:border-[#d4d8e0]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-300">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#3f6212]">
                           <span>
                             {tpl.category.toUpperCase()} {tpl.numberLabel}
                           </span>
-                          <span className="text-[10px] text-slate-400 font-sans">
+                          <span className="text-[10px] text-[#6b7280] font-sans">
                             {signerLabel}
                           </span>
                         </div>
-                        <div className="mt-1 text-xs font-bold text-white leading-snug">
+                        <div className="mt-1 text-xs font-bold text-[#111214] leading-snug">
                           {tpl.name}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-slate-400 line-clamp-2">
+                        <div className="mt-0.5 text-[11px] text-[#6b7280] line-clamp-2">
                           {tpl.description}
                         </div>
                       </button>
@@ -781,9 +781,9 @@ export function CorrespondenceView({
             )}
 
             {composerMode === 'template' && showKopConfig && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl border border-white/10 bg-[#0d1511] p-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl border border-[#e6e8ec] bg-[#f6f7f9] p-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1">
                     Alamat Sekretariat (Kop Surat)
                   </label>
                   <input
@@ -791,11 +791,11 @@ export function CorrespondenceView({
                     value={headerAddress}
                     onChange={(e) => setHeaderAddress(e.target.value)}
                     placeholder="Masukkan alamat sekretariat resmi RMC"
-                    className="w-full rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1">
                     Email / No. Kontak Resmi (Kop Surat)
                   </label>
                   <input
@@ -803,7 +803,7 @@ export function CorrespondenceView({
                     value={headerContact}
                     onChange={(e) => setHeaderContact(e.target.value)}
                     placeholder="email@domain.com | +62..."
-                    className="w-full rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
               </div>
@@ -817,7 +817,7 @@ export function CorrespondenceView({
                 <div className="xl:col-span-6 space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-6">
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-[#4a505c] mb-1">
                         Nomor Surat (Kosong = Otomatis)
                       </label>
                       <input
@@ -829,12 +829,12 @@ export function CorrespondenceView({
                             ? 'SRT/RMC-INT/001/2026'
                             : 'SRT/RMC-EKS/001/2026'
                         }
-                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 focus:border-[#009846] focus:outline-none"
+                        className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs font-mono text-[#181a1f] focus:border-[#111214] focus:outline-none"
                       />
                     </div>
 
                     <div className="sm:col-span-3">
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-[#4a505c] mb-1">
                         Tanggal Surat *
                       </label>
                       <input
@@ -856,18 +856,18 @@ export function CorrespondenceView({
                             }));
                           }
                         }}
-                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                        className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                       />
                     </div>
 
                     <div className="sm:col-span-3">
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-[#4a505c] mb-1">
                         Status
                       </label>
                       <select
                         value={status}
                         onChange={(e) => setStatus(e.target.value as LetterStatus)}
-                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                        className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                       >
                         <option value="Draft">Draft</option>
                         <option value="Terkirim">Terkirim</option>
@@ -878,21 +878,21 @@ export function CorrespondenceView({
                   </div>
 
                   {/* Manual Template Fields */}
-                  <div className="rounded-xl border border-white/10 bg-[#0d1511] p-4 space-y-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+                  <div className="rounded-xl border border-[#e6e8ec] bg-[#f6f7f9] p-4 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#e6e8ec]">
                       <div>
-                        <div className="text-xs font-bold text-white">
+                        <div className="text-xs font-bold text-[#111214]">
                           Pengisian Manual · {activeTemplate.name}
                         </div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-[#6b7280]">
                           Isi bagian yang bertanda [ ... ] pada surat di bawah ini.
                         </div>
                       </div>
                       <span
                         className={`text-[11px] font-medium tabular-nums ${
                           liveRendered.missingFields.length === 0
-                            ? 'text-emerald-300'
-                            : 'text-amber-300'
+                            ? 'text-[#3f6212]'
+                            : 'text-amber-700'
                         }`}
                       >
                         {liveRendered.missingFields.length === 0
@@ -910,10 +910,10 @@ export function CorrespondenceView({
                             key={field.key}
                             className={isFull ? 'sm:col-span-2' : 'sm:col-span-1'}
                           >
-                            <label className="block text-xs font-medium text-slate-300 mb-1">
+                            <label className="block text-xs font-medium text-[#4a505c] mb-1">
                               {field.label}
                               {field.required && (
-                                <span className="text-amber-300 ml-1">*</span>
+                                <span className="text-amber-700 ml-1">*</span>
                               )}
                             </label>
                             {field.multiline ? (
@@ -927,7 +927,7 @@ export function CorrespondenceView({
                                   }))
                                 }
                                 placeholder={field.placeholder}
-                                className="w-full rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                                className="w-full rounded-xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                               />
                             ) : (
                               <input
@@ -940,7 +940,7 @@ export function CorrespondenceView({
                                   }))
                                 }
                                 placeholder={field.placeholder}
-                                className="w-full rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                                className="w-full rounded-xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                               />
                             )}
                           </div>
@@ -952,7 +952,7 @@ export function CorrespondenceView({
                   {/* Registry Metadata for Sheets */}
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-6">
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-[#4a505c] mb-1">
                         Perihal di Register Surat *
                       </label>
                       <input
@@ -963,11 +963,11 @@ export function CorrespondenceView({
                           setCustomSubjectOverride(true);
                           setSubject(e.target.value);
                         }}
-                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                        className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                       />
                     </div>
                     <div className="sm:col-span-6">
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-[#4a505c] mb-1">
                         Tujuan / Mitra di Register *
                       </label>
                       <input
@@ -978,17 +978,17 @@ export function CorrespondenceView({
                           setCustomRecipientOverride(true);
                           setRecipient(e.target.value);
                         }}
-                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                        className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                       />
                     </div>
                     <div className="sm:col-span-4">
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-[#4a505c] mb-1">
                         Jenis Register
                       </label>
                       <select
                         value={kind}
                         onChange={(e) => setKind(e.target.value as LetterKind)}
-                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                        className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                       >
                         <option value="Surat Keluar">Surat Keluar</option>
                         <option value="Surat Masuk">Surat Masuk</option>
@@ -997,13 +997,13 @@ export function CorrespondenceView({
                       </select>
                     </div>
                     <div className="sm:col-span-4">
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-[#4a505c] mb-1">
                         Divisi Terkait (Opsional)
                       </label>
                       <select
                         value={divisionId}
                         onChange={(e) => setDivisionId(e.target.value)}
-                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                        className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                       >
                         <option value="">— Umum Organisasi —</option>
                         {RMC_DIVISIONS.map((d) => (
@@ -1014,7 +1014,7 @@ export function CorrespondenceView({
                       </select>
                     </div>
                     <div className="sm:col-span-4">
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                      <label className="block text-xs font-medium text-[#4a505c] mb-1">
                         Link File Drive (Opsional)
                       </label>
                       <input
@@ -1022,7 +1022,7 @@ export function CorrespondenceView({
                         value={fileUrl}
                         onChange={(e) => setFileUrl(e.target.value)}
                         placeholder="https://drive.google.com/..."
-                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                        className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1031,19 +1031,19 @@ export function CorrespondenceView({
                 {/* Right Column: Live Paper Preview with Signatures */}
                 <div className="xl:col-span-6 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-semibold text-slate-200">
+                    <div className="text-xs font-semibold text-[#262a32]">
                       Pratinjau Langsung ({activeTemplate.code})
                     </div>
                     <button
                       type="button"
                       onClick={() => setPreviewLetter(liveRendered)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3f6212] hover:text-[#365314] cursor-pointer"
                     >
                       <Printer className="h-3.5 w-3.5" />
                       Perbesar &amp; Cetak PDF
                     </button>
                   </div>
-                  <div className="rounded-xl border border-white/15 bg-white overflow-hidden shadow-lg max-h-[760px] overflow-y-auto">
+                  <div className="rounded-xl border border-[#dce0e6] bg-white overflow-hidden shadow-lg max-h-[760px] overflow-y-auto">
                     <OfficialLetterPaper
                       rendered={liveRendered}
                       includeStamp={includeStamp}
@@ -1058,7 +1058,7 @@ export function CorrespondenceView({
               /* Manual Mode (Surat Masuk / Non-Template Record) */
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Nomor Surat (Kosong = Otomatis)
                   </label>
                   <input
@@ -1070,18 +1070,18 @@ export function CorrespondenceView({
                         ? 'SRT/RMC-INT/001/2026'
                         : 'SRT/RMC-EKS/001/2026'
                     }
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs font-mono text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Jenis Dokumen
                   </label>
                   <select
                     value={kind}
                     onChange={(e) => setKind(e.target.value as LetterKind)}
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   >
                     <option value="Surat Keluar">Surat Keluar</option>
                     <option value="Surat Masuk">Surat Masuk</option>
@@ -1091,7 +1091,7 @@ export function CorrespondenceView({
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Tanggal Dokumen *
                   </label>
                   <input
@@ -1099,18 +1099,18 @@ export function CorrespondenceView({
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Status
                   </label>
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as LetterStatus)}
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   >
                     <option value="Draft">Draft</option>
                     <option value="Terkirim">Terkirim</option>
@@ -1120,7 +1120,7 @@ export function CorrespondenceView({
                 </div>
 
                 <div className="md:col-span-6">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Perihal / Judul Surat *
                   </label>
                   <input
@@ -1129,12 +1129,12 @@ export function CorrespondenceView({
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     placeholder="Contoh: Undangan Kolaborasi Komunitas Muslim"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-6">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Tujuan / Pengirim / Mitra Kerja Sama *
                   </label>
                   <input
@@ -1143,12 +1143,12 @@ export function CorrespondenceView({
                     value={recipient}
                     onChange={(e) => setRecipient(e.target.value)}
                     placeholder="Instansi / Komunitas / Penerima"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-6">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Tautan File / Arsip PDF (Google Drive / URL)
                   </label>
                   <input
@@ -1156,18 +1156,18 @@ export function CorrespondenceView({
                     value={fileUrl}
                     onChange={(e) => setFileUrl(e.target.value)}
                     placeholder="https://drive.google.com/..."
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-6">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Tautkan ke Divisi (Opsional, agar tampil di Arsip Divisi)
                   </label>
                   <select
                     value={divisionId}
                     onChange={(e) => setDivisionId(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   >
                     <option value="">— Administrasi Umum Organisasi —</option>
                     {RMC_DIVISIONS.map((d) => (
@@ -1180,11 +1180,11 @@ export function CorrespondenceView({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-white/10">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#e6e8ec]">
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 Batal
               </button>
@@ -1192,7 +1192,7 @@ export function CorrespondenceView({
                 <button
                   type="button"
                   onClick={() => setPreviewLetter(liveRendered)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50/80 px-4 py-2 text-xs font-semibold text-[#365314] hover:bg-emerald-100 cursor-pointer"
                 >
                   <Printer className="h-3.5 w-3.5" />
                   Pratinjau &amp; Cetak PDF
@@ -1201,7 +1201,7 @@ export function CorrespondenceView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-lg bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-lg bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Simpan Surat'}
               </button>
@@ -1211,10 +1211,10 @@ export function CorrespondenceView({
       )}
 
       {/* Registered Letters Table */}
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400 space-y-3">
-            <FileSignature className="h-6 w-6 text-emerald-300 mx-auto" />
+          <div className="p-10 text-center text-sm text-[#6b7280] space-y-3">
+            <FileSignature className="h-6 w-6 text-[#3f6212] mx-auto" />
             <div>
               {categoryFilter === 'Semua'
                 ? 'Belum ada catatan surat atau dokumen kerja sama.'
@@ -1229,7 +1229,7 @@ export function CorrespondenceView({
                     categoryFilter === 'Semua' ? 'Internal' : categoryFilter
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Buat Surat{' '}
@@ -1240,7 +1240,7 @@ export function CorrespondenceView({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">No. Dokumen</th>
                   <th className="px-4 py-3 font-medium">Kategori</th>
@@ -1252,44 +1252,44 @@ export function CorrespondenceView({
                   <th className="px-4 py-3 font-medium text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {filtered.map((l) => {
                   const cat = resolveLetterCategory(l);
                   const draft = parseLetterDraftPayload(l.documentPayload);
                   const tpl = getLetterTemplateById(draft?.templateId || l.templateId);
                   return (
-                    <tr key={l.no} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
+                    <tr key={l.no} className="hover:bg-[#f4f5f8]">
+                      <td className="px-4 py-3 font-mono text-[#3f6212] whitespace-nowrap">
                         {l.no}
                       </td>
                       <td
                         className={`px-4 py-3 font-semibold whitespace-nowrap ${
-                          cat === 'Internal' ? 'text-emerald-300' : 'text-amber-300'
+                          cat === 'Internal' ? 'text-[#3f6212]' : 'text-amber-700'
                         }`}
                       >
                         {cat}
                       </td>
-                      <td className="px-4 py-3 text-slate-300">
+                      <td className="px-4 py-3 text-[#4a505c]">
                         <div>{l.kind}</div>
                         {tpl && (
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[11px] text-[#6b7280]">
                             Template {tpl.numberLabel} · {tpl.name}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-semibold text-white">
+                      <td className="px-4 py-3 font-semibold text-[#111214]">
                         {l.subject}
                         {l.divisionId && (
-                          <span className="ml-2 text-[11px] font-mono text-emerald-300">
+                          <span className="ml-2 text-[11px] font-mono text-[#3f6212]">
                             {l.divisionId}
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-200">{l.recipient}</td>
-                      <td className="px-4 py-3 text-slate-400 whitespace-nowrap tabular-nums">
+                      <td className="px-4 py-3 text-[#262a32]">{l.recipient}</td>
+                      <td className="px-4 py-3 text-[#6b7280] whitespace-nowrap tabular-nums">
                         {formatDateIndo(l.date)}
                       </td>
-                      <td className="px-4 py-3 font-medium text-emerald-300 whitespace-nowrap">
+                      <td className="px-4 py-3 font-medium text-[#3f6212] whitespace-nowrap">
                         {l.status}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -1298,7 +1298,7 @@ export function CorrespondenceView({
                             <button
                               type="button"
                               onClick={() => openSavedLetterPreview(l)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-[#365314] hover:bg-emerald-100 cursor-pointer"
                             >
                               <Printer className="h-3 w-3" />
                               Cetak / PDF
@@ -1309,7 +1309,7 @@ export function CorrespondenceView({
                               href={l.fileUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100"
                             >
                               <ExternalLink className="h-3 w-3" />
                               Link
@@ -1320,7 +1320,7 @@ export function CorrespondenceView({
                               <button
                                 type="button"
                                 onClick={() => openEdit(l)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
                               >
                                 <Pencil className="h-3 w-3" />
                                 Edit
@@ -1328,7 +1328,7 @@ export function CorrespondenceView({
                               <button
                                 type="button"
                                 onClick={() => handleDelete(l)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
                               >
                                 <Trash2 className="h-3 w-3" />
                                 Hapus
@@ -1620,9 +1620,9 @@ export function AgendasView({
   return (
     <div className="space-y-6">
       {appsScriptOutdated && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-950/55 px-5 py-3.5 text-xs text-amber-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-3.5 text-xs text-amber-900 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="leading-relaxed">
-            <strong className="text-amber-300">
+            <strong className="text-amber-700">
               Code.gs di Google Sheet perlu diperbarui:
             </strong>{' '}
             Versi Apps Script aktif belum mendukung kolom lengkap Jadwal Kajian &amp; Agenda Kegiatan (Jenis, Pemateri/PIC, Tema). Salin Code.gs terbaru lalu di Apps Script pilih{' '}
@@ -1650,7 +1650,7 @@ export function AgendasView({
               <button
                 type="button"
                 onClick={onOpenUsers}
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-white/5 hover:bg-white/10 text-amber-100 px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#f2f4f7] hover:bg-[#e9ecf1] text-amber-900 px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
               >
                 Panduan di Manajemen Akun
               </button>
@@ -1663,8 +1663,8 @@ export function AgendasView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -1673,10 +1673,10 @@ export function AgendasView({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display">
+          <h2 className="text-base font-bold text-[#111214] font-display">
             Agenda, Rapat &amp; Jadwal Kajian ({agendas.length})
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             Kelola jadwal kajian keislaman, agenda kegiatan komunitas, jadwal
             rapat pengurus, beserta notulen dan ringkasan materi.
           </p>
@@ -1688,7 +1688,7 @@ export function AgendasView({
               <button
                 type="button"
                 onClick={() => openNew('Jadwal Kajian')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-[#064e2b]/60 hover:bg-[#064e2b] px-4 py-2 text-xs font-semibold text-emerald-200 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#d4e38c] bg-[#f3fcca] hover:bg-[#e7f7a3] px-4 py-2 text-xs font-semibold text-[#3f6212] cursor-pointer whitespace-nowrap"
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 + Jadwal Kajian
@@ -1697,7 +1697,7 @@ export function AgendasView({
             <button
               type="button"
               onClick={() => (showForm ? setShowForm(false) : openNew('Rapat'))}
-              className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
             >
               {showForm ? (
                 <>
@@ -1716,15 +1716,15 @@ export function AgendasView({
       </div>
 
       {showForm && canEdit && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h3 className="text-base font-bold text-white font-display">
+            <h3 className="text-base font-bold text-[#111214] font-display">
               {editing
                 ? `Edit ${resolveAgendaKind(editing)} · ${editing.id}`
                 : 'Buat Jadwal Kajian / Agenda Rapat & Kegiatan'}
             </h3>
 
-            <div className="flex items-center gap-1 p-1 rounded-full bg-[#0d1511] border border-white/10">
+            <div className="flex items-center gap-1 p-1 rounded-full bg-[#f6f7f9] border border-[#e6e8ec]">
               {(['Jadwal Kajian', 'Agenda Kegiatan', 'Rapat'] as const).map(
                 (k) => (
                   <button
@@ -1733,8 +1733,8 @@ export function AgendasView({
                     onClick={() => applyKindDefaults(k)}
                     className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer ${
                       kind === k
-                        ? 'bg-[#00823b] text-white font-semibold'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-[#111214] text-white font-semibold'
+                        : 'text-[#6b7280] hover:text-[#111214]'
                     }`}
                   >
                     {k}
@@ -1749,7 +1749,7 @@ export function AgendasView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-5">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 {kind === 'Jadwal Kajian'
                   ? 'Judul / Materi Kajian *'
                   : kind === 'Agenda Kegiatan'
@@ -1768,12 +1768,12 @@ export function AgendasView({
                       ? 'Contoh: Gathering & Mabar Edukatif Ramadhan'
                       : 'Contoh: Rapat Koordinasi Pengurus Q2'
                 }
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Tanggal *
               </label>
               <input
@@ -1781,12 +1781,12 @@ export function AgendasView({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Waktu &amp; Lokasi / Link
               </label>
               <input
@@ -1794,18 +1794,18 @@ export function AgendasView({
                 value={timePlace}
                 onChange={(e) => setTimePlace(e.target.value)}
                 placeholder="19:30 WIB · Discord / Masjid"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Status
               </label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as AgendaStatus)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 <option value="Terjadwal">Terjadwal</option>
                 <option value="Berlangsung">Berlangsung</option>
@@ -1815,7 +1815,7 @@ export function AgendasView({
             </div>
 
             <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 {speakerLabel}
               </label>
               <input
@@ -1823,12 +1823,12 @@ export function AgendasView({
                 value={speaker}
                 onChange={(e) => setSpeaker(e.target.value)}
                 placeholder={speakerPlaceholder}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 {kind === 'Rapat'
                   ? 'Peserta Rapat'
                   : 'Sasaran Peserta / Divisi'}
@@ -1844,12 +1844,12 @@ export function AgendasView({
                       ? 'Anggota RMC / Divisi Program & Community'
                       : 'Management, Sekretaris, Bendahara, seluruh Ketua Divisi'
                 }
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 {kind === 'Jadwal Kajian'
                   ? 'Tema / Link Live / Poster (Opsional)'
                   : 'Tautan Materi / Poster / Catatan Singkat (Opsional)'}
@@ -1859,12 +1859,12 @@ export function AgendasView({
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
                 placeholder="https://discord.gg/... atau Tema Singkat"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-12">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 {minutesLabel}
               </label>
               <textarea
@@ -1878,7 +1878,7 @@ export function AgendasView({
                       ? 'Catat rundown acara, kebutuhan perlengkapan, dan hasil evaluasi kegiatan...'
                       : 'Catat poin pembahasan, keputusan rapat, dan tindak lanjut...'
                 }
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
@@ -1886,14 +1886,14 @@ export function AgendasView({
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : `Simpan ${kind}`}
               </button>
@@ -1905,13 +1905,13 @@ export function AgendasView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari judul, pemateri, lokasi..."
-              className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
+              className="pl-10 pr-4 py-2 rounded-full border border-[#dce0e6] bg-[#f6f7f9] text-xs text-[#181a1f] placeholder:text-[#868d9b] w-64 focus:border-[#111214] focus:outline-none"
             />
           </div>
 
@@ -1920,7 +1920,7 @@ export function AgendasView({
             onChange={(e) =>
               setStatusFilter(e.target.value as 'Semua' | AgendaStatus)
             }
-            className="rounded-full border border-white/15 bg-[#14201a] px-3.5 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+            className="rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3.5 py-2 text-xs text-[#262a32] focus:border-[#111214] focus:outline-none"
           >
             <option value="Semua">Semua Status</option>
             <option value="Terjadwal">Terjadwal</option>
@@ -1930,7 +1930,7 @@ export function AgendasView({
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] rounded-full">
           {(
             [
               {key: 'Semua', label: `Semua (${counts.total})`},
@@ -1948,8 +1948,8 @@ export function AgendasView({
               onClick={() => setKindFilter(item.key)}
               className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer ${
                 kindFilter === item.key
-                  ? 'bg-[#00823b] text-white font-semibold'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-[#111214] text-white font-semibold'
+                  : 'text-[#6b7280] hover:text-[#111214]'
               }`}
             >
               {item.label}
@@ -1959,8 +1959,8 @@ export function AgendasView({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-[#14201a] p-10 text-center text-sm text-slate-400">
-          <CalendarClock className="h-6 w-6 text-emerald-300 mx-auto mb-2" />
+        <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-10 text-center text-sm text-[#6b7280]">
+          <CalendarClock className="h-6 w-6 text-[#3f6212] mx-auto mb-2" />
           {agendas.length === 0
             ? 'Belum ada jadwal kajian, agenda kegiatan, atau rapat tercatat.'
             : 'Tidak ada jadwal yang sesuai dengan filter saat ini.'}
@@ -1972,14 +1972,14 @@ export function AgendasView({
             const aKind = resolveAgendaKind(a);
             const kindStyle =
               aKind === 'Jadwal Kajian'
-                ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                ? 'border-emerald-200 bg-emerald-50 text-[#3f6212]'
                 : aKind === 'Agenda Kegiatan'
-                  ? 'border-amber-500/35 bg-amber-500/15 text-amber-300'
-                  : 'border-white/15 bg-white/5 text-slate-300';
+                  ? 'border-amber-200 bg-amber-50 text-amber-700'
+                  : 'border-[#dce0e6] bg-[#f2f4f7] text-[#4a505c]';
             return (
               <article
                 key={a.id}
-                className="rounded-2xl border border-white/10 bg-[#14201a] p-5 space-y-3"
+                className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5 space-y-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -1989,20 +1989,20 @@ export function AgendasView({
                       >
                         {aKind}
                       </span>
-                      <span className="font-mono font-bold text-emerald-300">
+                      <span className="font-mono font-bold text-[#3f6212]">
                         {a.id}
                       </span>
-                      <span className="text-slate-400">
+                      <span className="text-[#6b7280]">
                         · {formatDateIndo(a.date)} · {a.timePlace}
                       </span>
-                      <span className="font-semibold text-amber-300">
+                      <span className="font-semibold text-amber-700">
                         · {a.status}
                       </span>
                     </div>
-                    <h3 className="text-sm font-bold text-white font-display mt-1.5">
+                    <h3 className="text-sm font-bold text-[#111214] font-display mt-1.5">
                       {a.title}
                     </h3>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400 mt-1">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6b7280] mt-1">
                       {a.speaker && (
                         <span>
                           {aKind === 'Jadwal Kajian'
@@ -2010,7 +2010,7 @@ export function AgendasView({
                             : aKind === 'Agenda Kegiatan'
                               ? 'PIC: '
                               : 'Pimpinan: '}
-                          <span className="text-slate-200 font-medium">
+                          <span className="text-[#262a32] font-medium">
                             {a.speaker}
                           </span>
                         </span>
@@ -2027,7 +2027,7 @@ export function AgendasView({
                             href={a.topic}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-emerald-300 hover:underline"
+                            className="inline-flex items-center gap-1 text-[#3f6212] hover:underline"
                           >
                             <ExternalLink className="h-3 w-3" />
                             Buka Tautan / Poster
@@ -2042,7 +2042,7 @@ export function AgendasView({
                     <button
                       type="button"
                       onClick={() => setExpandedId(isOpen ? null : a.id)}
-                      className="rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-emerald-300 hover:bg-white/10 cursor-pointer"
+                      className="rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-3 py-1 text-xs font-medium text-[#3f6212] hover:bg-[#e9ecf1] cursor-pointer"
                     >
                       {isOpen
                         ? aKind === 'Jadwal Kajian'
@@ -2061,7 +2061,7 @@ export function AgendasView({
                         <button
                           type="button"
                           onClick={() => openEdit(a)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
                         >
                           <Pencil className="h-3 w-3" />
                           Edit
@@ -2069,7 +2069,7 @@ export function AgendasView({
                         <button
                           type="button"
                           onClick={() => handleDelete(a)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
                         >
                           <Trash2 className="h-3 w-3" />
                           Hapus
@@ -2080,7 +2080,7 @@ export function AgendasView({
                 </div>
 
                 {isOpen && (
-                  <div className="rounded-xl border border-white/10 bg-[#0d1511] p-4 text-xs text-slate-200 whitespace-pre-line leading-relaxed">
+                  <div className="rounded-xl border border-[#e6e8ec] bg-[#f6f7f9] p-4 text-xs text-[#262a32] whitespace-pre-line leading-relaxed">
                     {a.minutes ||
                       (aKind === 'Jadwal Kajian'
                         ? 'Ringkasan materi kajian belum diisi.'
@@ -2178,10 +2178,10 @@ export function ReportsView({data}: {data: AppDataPayload}) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display">
+          <h2 className="text-base font-bold text-[#111214] font-display">
             {reportTitle}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             Ringkasan laporan resmi sesuai kewenangan akun {data.user.name} (
             {role}).
           </p>
@@ -2191,7 +2191,7 @@ export function ReportsView({data}: {data: AppDataPayload}) {
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#14201a] hover:border-[#009846] px-4 py-2 text-xs font-semibold text-emerald-300 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] hover:border-[#111214] px-4 py-2 text-xs font-semibold text-[#3f6212] cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             Unduh CSV
@@ -2199,7 +2199,7 @@ export function ReportsView({data}: {data: AppDataPayload}) {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#00823b] hover:bg-[#009846] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] hover:bg-[#24272d] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
           >
             <Printer className="h-3.5 w-3.5" />
             Cetak Laporan
@@ -2210,27 +2210,27 @@ export function ReportsView({data}: {data: AppDataPayload}) {
       {/* Role-specific summary strip */}
       {role === 'Sekretaris' && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Total Klien / Mitra</div>
-            <div className="mt-1 text-xl font-bold font-mono text-white">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Total Klien / Mitra</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#111214]">
               {data.mitra.length}
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Quotation &amp; Invoice</div>
-            <div className="mt-1 text-xl font-bold font-mono text-emerald-300">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Quotation &amp; Invoice</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#3f6212]">
               {data.quotations.length} / {data.invoices.length}
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Surat &amp; MoU</div>
-            <div className="mt-1 text-xl font-bold font-mono text-white">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Surat &amp; MoU</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#111214]">
               {letters.length}
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Agenda &amp; Pengurus</div>
-            <div className="mt-1 text-xl font-bold font-mono text-amber-300">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Agenda &amp; Pengurus</div>
+            <div className="mt-1 text-xl font-bold font-mono text-amber-700">
               {agendas.length} / {(data.pengurus ?? []).length}
             </div>
           </div>
@@ -2239,27 +2239,27 @@ export function ReportsView({data}: {data: AppDataPayload}) {
 
       {(role === 'Management' || role === 'Bendahara') && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Pemasukan Kas</div>
-            <div className="mt-1 text-lg font-bold font-mono text-emerald-300">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Pemasukan Kas</div>
+            <div className="mt-1 text-lg font-bold font-mono text-[#3f6212]">
               {formatRupiah(data.stats.income)}
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Pengeluaran Kas</div>
-            <div className="mt-1 text-lg font-bold font-mono text-rose-300">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Pengeluaran Kas</div>
+            <div className="mt-1 text-lg font-bold font-mono text-rose-700">
               {formatRupiah(data.stats.expense)}
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Saldo Bersih</div>
-            <div className="mt-1 text-lg font-bold font-mono text-white">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Saldo Bersih</div>
+            <div className="mt-1 text-lg font-bold font-mono text-[#111214]">
               {formatRupiah(data.stats.balance)}
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Piutang Invoice</div>
-            <div className="mt-1 text-lg font-bold font-mono text-amber-300">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Piutang Invoice</div>
+            <div className="mt-1 text-lg font-bold font-mono text-amber-700">
               {formatRupiah(data.stats.outstandingDue)}
             </div>
           </div>
@@ -2268,27 +2268,27 @@ export function ReportsView({data}: {data: AppDataPayload}) {
 
       {role === 'Ketua Divisi' && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Program Divisi</div>
-            <div className="mt-1 text-xl font-bold font-mono text-white">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Program Divisi</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#111214]">
               {programs.length}
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Rata-rata Progres</div>
-            <div className="mt-1 text-xl font-bold font-mono text-emerald-300">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Rata-rata Progres</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#3f6212]">
               {avgProgress}%
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Tugas Selesai</div>
-            <div className="mt-1 text-xl font-bold font-mono text-white">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Tugas Selesai</div>
+            <div className="mt-1 text-xl font-bold font-mono text-[#111214]">
               {completedTasks} / {tasks.length}
             </div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-5">
-            <div className="text-xs text-slate-400">Pengeluaran Divisi</div>
-            <div className="mt-1 text-lg font-bold font-mono text-amber-300">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5">
+            <div className="text-xs text-[#6b7280]">Pengeluaran Divisi</div>
+            <div className="mt-1 text-lg font-bold font-mono text-amber-700">
               {formatRupiah(data.stats.expense)}
             </div>
           </div>
@@ -2296,9 +2296,9 @@ export function ReportsView({data}: {data: AppDataPayload}) {
       )}
 
       {/* Breakdown Table */}
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
-        <div className="px-6 py-4 border-b border-white/10">
-          <h3 className="text-sm font-semibold text-white">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#e6e8ec]">
+          <h3 className="text-sm font-semibold text-[#111214]">
             {role === 'Sekretaris'
               ? 'Rekap Dokumen Surat, MoU & Agenda'
               : role === 'Ketua Divisi'
@@ -2309,7 +2309,7 @@ export function ReportsView({data}: {data: AppDataPayload}) {
         <div className="overflow-x-auto">
           {role === 'Sekretaris' ? (
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">No. Dokumen</th>
                   <th className="px-4 py-3 font-medium">Jenis</th>
@@ -2318,25 +2318,25 @@ export function ReportsView({data}: {data: AppDataPayload}) {
                   <th className="px-4 py-3 font-medium">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {letters.map((l) => (
                   <tr key={l.no}>
-                    <td className="px-4 py-3 font-mono text-emerald-300">
+                    <td className="px-4 py-3 font-mono text-[#3f6212]">
                       {l.no}
                     </td>
-                    <td className="px-4 py-3 text-slate-300">{l.kind}</td>
-                    <td className="px-4 py-3 text-white font-medium">
+                    <td className="px-4 py-3 text-[#4a505c]">{l.kind}</td>
+                    <td className="px-4 py-3 text-[#111214] font-medium">
                       {l.subject}
                     </td>
-                    <td className="px-4 py-3 text-slate-300">{l.recipient}</td>
-                    <td className="px-4 py-3 text-emerald-300">{l.status}</td>
+                    <td className="px-4 py-3 text-[#4a505c]">{l.recipient}</td>
+                    <td className="px-4 py-3 text-[#3f6212]">{l.status}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : role === 'Ketua Divisi' ? (
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">ID</th>
                   <th className="px-4 py-3 font-medium">Program</th>
@@ -2346,21 +2346,21 @@ export function ReportsView({data}: {data: AppDataPayload}) {
                   <th className="px-4 py-3 font-medium text-right">Anggaran</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {programs.map((p) => (
                   <tr key={p.id}>
-                    <td className="px-4 py-3 font-mono text-emerald-300">
+                    <td className="px-4 py-3 font-mono text-[#3f6212]">
                       {p.id}
                     </td>
-                    <td className="px-4 py-3 text-white font-medium">
+                    <td className="px-4 py-3 text-[#111214] font-medium">
                       {p.name}
                     </td>
-                    <td className="px-4 py-3 text-slate-300">{p.pic}</td>
-                    <td className="px-4 py-3 text-amber-300">{p.status}</td>
-                    <td className="px-4 py-3 text-right font-mono text-emerald-300">
+                    <td className="px-4 py-3 text-[#4a505c]">{p.pic}</td>
+                    <td className="px-4 py-3 text-amber-700">{p.status}</td>
+                    <td className="px-4 py-3 text-right font-mono text-[#3f6212]">
                       {p.progress}%
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-white">
+                    <td className="px-4 py-3 text-right font-mono text-[#111214]">
                       {formatRupiah(p.budget)}
                     </td>
                   </tr>
@@ -2369,7 +2369,7 @@ export function ReportsView({data}: {data: AppDataPayload}) {
             </table>
           ) : (
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">Divisi</th>
                   <th className="px-4 py-3 font-medium">Periode</th>
@@ -2378,25 +2378,25 @@ export function ReportsView({data}: {data: AppDataPayload}) {
                   <th className="px-4 py-3 font-medium text-right">Sisa</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {budgets.map((b) => (
                   <tr key={b.id}>
-                    <td className="px-4 py-3 text-white font-medium">
-                      <span className="font-mono text-emerald-300 mr-2">
+                    <td className="px-4 py-3 text-[#111214] font-medium">
+                      <span className="font-mono text-[#3f6212] mr-2">
                         {b.divisionId}
                       </span>
                       {getDivisionNameById(b.divisionId)}
                     </td>
-                    <td className="px-4 py-3 font-mono text-slate-400">
+                    <td className="px-4 py-3 font-mono text-[#6b7280]">
                       {b.period}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-white">
+                    <td className="px-4 py-3 text-right font-mono text-[#111214]">
                       {formatRupiah(b.allocated)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-amber-300">
+                    <td className="px-4 py-3 text-right font-mono text-amber-700">
                       {formatRupiah(b.spent)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-emerald-300">
+                    <td className="px-4 py-3 text-right font-mono text-[#3f6212]">
                       {formatRupiah(b.allocated - b.spent)}
                     </td>
                   </tr>
@@ -2465,11 +2465,11 @@ export function AuditLogView({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-300" />
+          <h2 className="text-base font-bold text-[#111214] font-display flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-[#3f6212]" />
             Audit Log Aktivitas Organisasi
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             Rekaman aktivitas login, pengelolaan akun, keuangan, pengajuan dana,
             dan perubahan data penting.
           </p>
@@ -2479,7 +2479,7 @@ export function AuditLogView({
           type="button"
           onClick={() => void handleRefreshLogs()}
           disabled={refreshing}
-          className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#14201a] hover:border-[#009846] px-4 py-2 text-xs font-semibold text-emerald-300 cursor-pointer disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] hover:border-[#111214] px-4 py-2 text-xs font-semibold text-[#3f6212] cursor-pointer disabled:opacity-60"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           Segarkan Log
@@ -2488,20 +2488,20 @@ export function AuditLogView({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari user, aksi, target, detail..."
-            className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
+            className="pl-10 pr-4 py-2 rounded-full border border-[#dce0e6] bg-[#f6f7f9] text-xs text-[#181a1f] placeholder:text-[#868d9b] w-64 focus:border-[#111214] focus:outline-none"
           />
         </div>
 
         <select
           value={userFilter}
           onChange={(e) => setUserFilter(e.target.value)}
-          className="rounded-full border border-white/15 bg-[#14201a] px-4 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+          className="rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-4 py-2 text-xs text-[#262a32] focus:border-[#111214] focus:outline-none"
         >
           <option value="Semua">Semua Pengguna</option>
           {uniqueUsers.map((u) => (
@@ -2512,15 +2512,15 @@ export function AuditLogView({
         </select>
       </div>
 
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">
+          <div className="p-10 text-center text-sm text-[#6b7280]">
             Belum ada catatan aktivitas yang tercatat.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">Waktu</th>
                   <th className="px-4 py-3 font-medium">User ID</th>
@@ -2530,33 +2530,33 @@ export function AuditLogView({
                   <th className="px-4 py-3 font-medium">Detail</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {filtered.map((log, idx) => (
                   <tr
                     key={`${log.timestamp}-${log.userId}-${log.action}-${idx}`}
-                    className="hover:bg-white/[0.03]"
+                    className="hover:bg-[#f4f5f8]"
                   >
-                    <td className="px-4 py-3 font-mono text-slate-400 whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono text-[#6b7280] whitespace-nowrap">
                       {log.timestamp}
                     </td>
-                    <td className="px-4 py-3 font-mono font-semibold text-white whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono font-semibold text-[#111214] whitespace-nowrap">
                       {log.userId}
                     </td>
-                    <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
+                    <td className="px-4 py-3 text-[#4a505c] whitespace-nowrap">
                       {log.role}
                       {log.divisionId && log.divisionId !== '-' && (
-                        <span className="ml-1.5 font-mono text-[11px] text-emerald-300">
+                        <span className="ml-1.5 font-mono text-[11px] text-[#3f6212]">
                           ({log.divisionId})
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 font-mono font-semibold text-emerald-300 whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono font-semibold text-[#3f6212] whitespace-nowrap">
                       {log.action}
                     </td>
-                    <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono text-[#262a32] whitespace-nowrap">
                       {log.target}
                     </td>
-                    <td className="px-4 py-3 text-slate-300">{log.detail}</td>
+                    <td className="px-4 py-3 text-[#4a505c]">{log.detail}</td>
                   </tr>
                 ))}
               </tbody>

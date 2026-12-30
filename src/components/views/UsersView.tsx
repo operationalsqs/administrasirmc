@@ -622,8 +622,8 @@ export function UsersView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -632,10 +632,10 @@ export function UsersView({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-sm font-semibold text-white">
+          <h2 className="text-sm font-semibold text-[#111214]">
             Pengelolaan Akun, Role &amp; Penempatan Divisi
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             Khusus Management. Kelola akun Management, Sekretaris, Bendahara, dan
             Ketua Divisi (terhubung ke 6 divisi resmi RMC).
           </p>
@@ -644,7 +644,7 @@ export function UsersView({
         <button
           type="button"
           onClick={() => setShowForm(!showForm)}
-          className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
         >
           {showForm ? (
             <>
@@ -661,8 +661,8 @@ export function UsersView({
       </div>
 
       {showForm && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
-          <h3 className="text-base font-bold text-white font-display mb-4">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
+          <h3 className="text-base font-bold text-[#111214] font-display mb-4">
             Tambah Akun Pengguna
           </h3>
           <form
@@ -670,7 +670,7 @@ export function UsersView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 User ID
               </label>
               <input
@@ -679,12 +679,12 @@ export function UsersView({
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
                 placeholder="4-30 karakter"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Nama Lengkap
               </label>
               <input
@@ -693,12 +693,12 @@ export function UsersView({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Nama pengguna"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Role / Jabatan
               </label>
               <select
@@ -714,7 +714,7 @@ export function UsersView({
                     setDivisionId('');
                   }
                 }}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -725,7 +725,7 @@ export function UsersView({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Password Awal (min 10 karakter)
               </label>
               <input
@@ -735,13 +735,13 @@ export function UsersView({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimal 10 karakter"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             {role === 'Ketua Divisi' ? (
               <div className="md:col-span-6">
-                <label className="block text-xs font-medium text-emerald-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#3f6212] mb-1.5">
                   Divisi Utama RMC (Wajib untuk Ketua Divisi) *
                 </label>
                 <select
@@ -752,7 +752,7 @@ export function UsersView({
                     setDivisionId(val);
                     setMemberDivisionIds((prev) => prev.filter((d) => d !== val));
                   }}
-                  className="w-full rounded-xl border border-emerald-500/40 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-emerald-300 bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 >
                   {RMC_DIVISIONS.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -763,7 +763,7 @@ export function UsersView({
               </div>
             ) : (
               <div className="md:col-span-6">
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                <label className="block text-xs font-medium text-[#6b7280] mb-1.5">
                   Divisi Utama RMC (Opsional untuk {role})
                 </label>
                 <select
@@ -775,7 +775,7 @@ export function UsersView({
                       setMemberDivisionIds((prev) => prev.filter((d) => d !== val));
                     }
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 >
                   <option value="">— Umum / Lintas Divisi —</option>
                   {RMC_DIVISIONS.map((d) => (
@@ -788,21 +788,21 @@ export function UsersView({
             )}
 
             <div className="md:col-span-6 flex items-end">
-              <label className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#0d1511] px-3.5 py-2 text-xs text-slate-300 cursor-pointer w-full">
+              <label className="inline-flex items-center gap-2 rounded-xl border border-[#e6e8ec] bg-[#f6f7f9] px-3.5 py-2 text-xs text-[#4a505c] cursor-pointer w-full">
                 <input
                   type="checkbox"
                   checked={syncPengurus}
                   onChange={(e) => setSyncPengurus(e.target.checked)}
-                  className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
+                  className="rounded border-[#d4d8e0] bg-[#f6f7f9] text-[#3f6212] focus:ring-[#111214]"
                 />
                 <span>
-                  Otomatis catat juga di daftar <strong className="text-white">Pengurus RMC</strong>
+                  Otomatis catat juga di daftar <strong className="text-[#111214]">Pengurus RMC</strong>
                 </span>
               </label>
             </div>
 
             <div className="md:col-span-12">
-              <label className="block text-xs font-medium text-slate-300 mb-2">
+              <label className="block text-xs font-medium text-[#4a505c] mb-2">
                 Rangkap Jabatan · Anggota di Divisi RMC (Opsional, bisa pilih beberapa)
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -814,10 +814,10 @@ export function UsersView({
                       key={d.id}
                       className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs transition-colors ${
                         isPrimary
-                          ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300/70 cursor-not-allowed'
+                          ? 'border-emerald-200 bg-emerald-50/80 text-[#4d7c0f] cursor-not-allowed'
                           : checked
-                            ? 'border-[#009846] bg-[#064e2b]/35 text-white cursor-pointer'
-                            : 'border-white/10 bg-[#0d1511] text-slate-300 hover:border-white/20 cursor-pointer'
+                            ? 'border-[#111214] bg-[#f3fcca] text-[#3f6212] font-semibold cursor-pointer'
+                            : 'border-[#e6e8ec] bg-[#f6f7f9] text-[#4a505c] hover:border-[#cfd4dc] cursor-pointer'
                       }`}
                     >
                       <input
@@ -829,10 +829,10 @@ export function UsersView({
                             toggleMemberDivision(prev, d.id)
                           )
                         }
-                        className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
+                        className="rounded border-[#d4d8e0] bg-[#f6f7f9] text-[#3f6212] focus:ring-[#111214]"
                       />
                       <span className="truncate">
-                        <span className="font-mono text-[11px] text-emerald-300">
+                        <span className="font-mono text-[11px] text-[#3f6212]">
                           {d.id}
                         </span>{' '}
                         · {d.name}
@@ -842,7 +842,7 @@ export function UsersView({
                   );
                 })}
               </div>
-              <p className="text-[11px] text-slate-400 mt-1.5">
+              <p className="text-[11px] text-[#6b7280] mt-1.5">
                 Menempatkan akun sebagai anggota divisi membuka akses program, task, dan data anggota divisi tersebut tanpa menambah hak ubah keuangan atau akun.
               </p>
             </div>
@@ -851,7 +851,7 @@ export function UsersView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#111214] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Buat Akun'}
               </button>
@@ -861,15 +861,15 @@ export function UsersView({
       )}
 
       {/* Users Table */}
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-400">
+          <div className="p-8 text-center text-sm text-[#6b7280]">
             Memuat daftar akun dari Google Sheets...
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">User ID</th>
                   <th className="px-4 py-3 font-medium">Nama</th>
@@ -880,40 +880,40 @@ export function UsersView({
                   <th className="px-4 py-3 font-medium text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {users.map((u) => {
                   const isSelf = u.userId === currentUser.userId;
                   const divName = u.divisionId
                     ? u.divisionName || getDivisionNameById(u.divisionId)
                     : '';
                   return (
-                    <tr key={u.userId} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-mono font-medium text-white whitespace-nowrap">
+                    <tr key={u.userId} className="hover:bg-[#f4f5f8]">
+                      <td className="px-4 py-3 font-mono font-medium text-[#111214] whitespace-nowrap">
                         {u.userId}
                         {isSelf && (
-                          <span className="ml-2 text-[11px] text-emerald-400 font-sans">
+                          <span className="ml-2 text-[11px] text-[#3f6212] font-sans">
                             (Anda)
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-200">{u.name}</td>
-                      <td className="px-4 py-3 font-medium text-emerald-300 whitespace-nowrap">
+                      <td className="px-4 py-3 text-[#262a32]">{u.name}</td>
+                      <td className="px-4 py-3 font-medium text-[#3f6212] whitespace-nowrap">
                         {u.role}
                       </td>
-                      <td className="px-4 py-3 text-slate-300">
+                      <td className="px-4 py-3 text-[#4a505c]">
                         {u.divisionId ? (
                           <div className="inline-flex items-center gap-1.5 text-xs">
-                            <span className="font-mono text-[11px] text-emerald-300">
+                            <span className="font-mono text-[11px] text-[#3f6212]">
                               {u.divisionId}
                             </span>
-                            <span className="text-slate-300">{divName}</span>
+                            <span className="text-[#4a505c]">{divName}</span>
                           </div>
                         ) : (
-                          <span className="text-slate-500">Lintas Divisi</span>
+                          <span className="text-[#7b8290]">Lintas Divisi</span>
                         )}
                         {(u.memberDivisionIds?.length ?? 0) > 0 && (
                           <div
-                            className="text-[11px] text-emerald-300/90 mt-0.5"
+                            className="text-[11px] text-[#3f6212] mt-0.5"
                             title={u.memberDivisionIds
                               ?.map((id) => `${id} (${getDivisionNameById(id)})`)
                               .join(', ')}
@@ -928,7 +928,7 @@ export function UsersView({
                       <td className="px-4 py-3">
                         <UserStatusLabel status={u.status} />
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-400 whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono text-[#6b7280] whitespace-nowrap">
                         {u.lastLogin || u.created || '-'}
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -937,7 +937,7 @@ export function UsersView({
                             type="button"
                             onClick={() => openEditModal(u)}
                             title="Ubah data & role akun"
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
                           >
                             <Pencil className="h-3 w-3" />
                             Edit
@@ -946,7 +946,7 @@ export function UsersView({
                             type="button"
                             onClick={() => openResetModal(u)}
                             title="Atur ulang password"
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
                           >
                             <KeyRound className="h-3 w-3" />
                             Reset PW
@@ -955,7 +955,7 @@ export function UsersView({
                             type="button"
                             onClick={() => void openHistoryModal(u)}
                             title="Lihat riwayat aktivitas"
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#3f6212] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
                           >
                             <History className="h-3 w-3" />
                             Riwayat
@@ -964,7 +964,7 @@ export function UsersView({
                             type="button"
                             disabled={isSelf && u.status === 'Aktif'}
                             onClick={() => handleToggleStatus(u)}
-                            className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                            className="rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] disabled:opacity-40 cursor-pointer whitespace-nowrap"
                           >
                             {u.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
                           </button>
@@ -982,24 +982,24 @@ export function UsersView({
       {/* Edit Account Modal */}
       {editingUser && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-40 bg-[#111214]/40 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-base font-bold text-white font-display">
+                <h3 className="text-base font-bold text-[#111214] font-display">
                   Ubah Data Akun · {editingUser.userId}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#6b7280] mt-0.5">
                   Perbarui nama, role, divisi utama, atau rangkap anggota divisi.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1007,7 +1007,7 @@ export function UsersView({
 
             <form onSubmit={handleSaveEdit} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   Nama Lengkap
                 </label>
                 <input
@@ -1015,12 +1015,12 @@ export function UsersView({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   Role / Jabatan
                 </label>
                 <select
@@ -1037,7 +1037,7 @@ export function UsersView({
                       );
                     }
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 disabled:opacity-50 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] disabled:opacity-50 focus:border-[#111214] focus:outline-none"
                 >
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -1048,7 +1048,7 @@ export function UsersView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   {editRole === 'Ketua Divisi'
                     ? 'Divisi Utama RMC (Wajib) *'
                     : 'Divisi Utama RMC (Opsional)'}
@@ -1065,7 +1065,7 @@ export function UsersView({
                       );
                     }
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 >
                   {editRole !== 'Ketua Divisi' && (
                     <option value="">— Umum / Lintas Divisi —</option>
@@ -1079,7 +1079,7 @@ export function UsersView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-2">
+                <label className="block text-xs font-medium text-[#4a505c] mb-2">
                   Rangkap Jabatan · Anggota di Divisi RMC
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1092,10 +1092,10 @@ export function UsersView({
                         key={d.id}
                         className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
                           isPrimary
-                            ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300/70 cursor-not-allowed'
+                            ? 'border-emerald-200 bg-emerald-50/80 text-[#4d7c0f] cursor-not-allowed'
                             : checked
-                              ? 'border-[#009846] bg-[#064e2b]/35 text-white cursor-pointer'
-                              : 'border-white/10 bg-[#0d1511] text-slate-300 hover:border-white/20 cursor-pointer'
+                              ? 'border-[#111214] bg-[#f3fcca] text-[#3f6212] font-semibold cursor-pointer'
+                              : 'border-[#e6e8ec] bg-[#f6f7f9] text-[#4a505c] hover:border-[#cfd4dc] cursor-pointer'
                         }`}
                       >
                         <input
@@ -1107,10 +1107,10 @@ export function UsersView({
                               toggleMemberDivision(prev, d.id)
                             )
                           }
-                          className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
+                          className="rounded border-[#d4d8e0] bg-[#f6f7f9] text-[#3f6212] focus:ring-[#111214]"
                         />
                         <span className="truncate">
-                          <span className="font-mono text-[11px] text-emerald-300">
+                          <span className="font-mono text-[11px] text-[#3f6212]">
                             {d.id}
                           </span>{' '}
                           · {d.code}
@@ -1126,14 +1126,14 @@ export function UsersView({
                 <button
                   type="button"
                   onClick={() => setEditingUser(null)}
-                  className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                  className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                  className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
@@ -1146,24 +1146,24 @@ export function UsersView({
       {/* Reset Password Modal */}
       {resetTarget && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-40 bg-[#111214]/40 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-base font-bold text-white font-display">
+                <h3 className="text-base font-bold text-[#111214] font-display">
                   Atur Ulang Password · {resetTarget.userId}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#6b7280] mt-0.5">
                   {resetTarget.name} ({resetTarget.role})
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setResetTarget(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1171,7 +1171,7 @@ export function UsersView({
 
             <form onSubmit={handleSubmitResetPassword} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   Password Baru (min 10 karakter)
                 </label>
                 <input
@@ -1180,12 +1180,12 @@ export function UsersView({
                   minLength={10}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   Konfirmasi Password Baru
                 </label>
                 <input
@@ -1194,7 +1194,7 @@ export function UsersView({
                   minLength={10}
                   value={confirmNewPassword}
                   onChange={(e) => setConfirmNewPassword(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 />
               </div>
 
@@ -1202,14 +1202,14 @@ export function UsersView({
                 <button
                   type="button"
                   onClick={() => setResetTarget(null)}
-                  className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                  className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                  className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? 'Menyimpan...' : 'Simpan Password Baru'}
                 </button>
@@ -1222,17 +1222,17 @@ export function UsersView({
       {/* User Activity History Modal */}
       {historyTarget && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-40 bg-[#111214]/40 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-white font-display">
+                <h3 className="text-base font-bold text-[#111214] font-display">
                   Riwayat Aktivitas · {historyTarget.userId}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#6b7280] mt-0.5">
                   {historyTarget.name} · {historyTarget.role}
                   {historyTarget.divisionId ? ` (${historyTarget.divisionId})` : ''}
                   {(historyTarget.memberDivisionIds?.length ?? 0) > 0
@@ -1243,41 +1243,41 @@ export function UsersView({
               <button
                 type="button"
                 onClick={() => setHistoryTarget(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {loadingHistory ? (
-              <div className="py-10 text-center text-xs text-slate-400">
+              <div className="py-10 text-center text-xs text-[#6b7280]">
                 Memuat catatan audit log pengguna...
               </div>
             ) : historyLogs.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-400 rounded-xl border border-white/10 bg-[#0d1511]">
+              <div className="py-10 text-center text-xs text-[#6b7280] rounded-xl border border-[#e6e8ec] bg-[#f6f7f9]">
                 Belum ada riwayat aktivitas tercatat untuk akun ini.
               </div>
             ) : (
-              <div className="max-h-80 overflow-y-auto rounded-xl border border-white/10 bg-[#0d1511] divide-y divide-white/[0.06]">
+              <div className="max-h-80 overflow-y-auto rounded-xl border border-[#e6e8ec] bg-[#f6f7f9] divide-y divide-[#f1f3f6]">
                 {historyLogs.map((log, i) => (
                   <div
                     key={`${log.timestamp}-${log.action}-${i}`}
                     className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                   >
                     <div>
-                      <span className="font-mono font-semibold text-emerald-300">
+                      <span className="font-mono font-semibold text-[#3f6212]">
                         {log.action}
                       </span>{' '}
-                      <span className="text-white font-medium">
+                      <span className="text-[#111214] font-medium">
                         {log.target}
                       </span>
                       {log.detail && (
-                        <div className="text-[11px] text-slate-400 mt-0.5">
+                        <div className="text-[11px] text-[#6b7280] mt-0.5">
                           {log.detail}
                         </div>
                       )}
                     </div>
-                    <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                    <span className="font-mono text-[11px] text-[#6b7280] shrink-0">
                       {log.timestamp}
                     </span>
                   </div>
@@ -1289,7 +1289,7 @@ export function UsersView({
               <button
                 type="button"
                 onClick={() => setHistoryTarget(null)}
-                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 Tutup
               </button>
@@ -1299,20 +1299,20 @@ export function UsersView({
       )}
 
       {/* Apps Script (Code.gs) Setup for Cross-Device Login */}
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6 space-y-5">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5">
-              <h3 className="text-base font-bold text-white font-display">
+              <h3 className="text-base font-bold text-[#111214] font-display">
                 Login Semua Device via Apps Script (Code.gs)
               </h3>
               <span
                 className={`text-[11px] font-semibold ${
                   appsScriptOutdated
-                    ? 'text-amber-300'
+                    ? 'text-amber-700'
                     : crossDeviceReady
-                      ? 'text-emerald-300'
-                      : 'text-amber-300'
+                      ? 'text-[#3f6212]'
+                      : 'text-amber-700'
                 }`}
               >
                 {appsScriptOutdated
@@ -1323,14 +1323,14 @@ export function UsersView({
               </span>
             </div>
             {appsScriptOutdated && (
-              <div className="mt-2 rounded-lg border border-amber-500/35 bg-amber-950/50 px-3 py-2 text-xs text-amber-200">
+              <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                 Ada pembaruan penting di <strong>Code.gs</strong> (sistem multi-role RBAC dan dukungan rangkap jabatan / anggota multi-divisi RMC). Klik{' '}
                 <strong>Salin Code.gs</strong> di kanan, tempel ke Apps Script Google Sheet, lalu pilih{' '}
                 <strong>Deploy &rarr; Kelola deployment &rarr; Edit &rarr; Versi baru</strong>.
               </div>
             )}
-            <p className="text-xs text-slate-400 mt-1 max-w-2xl leading-relaxed">
-              Pasang <code className="text-emerald-300">Code.gs</code> di
+            <p className="text-xs text-[#6b7280] mt-1 max-w-2xl leading-relaxed">
+              Pasang <code className="text-[#3f6212]">Code.gs</code> di
               Google Sheet RMC agar semua akun di atas bisa langsung masuk dari
               HP atau laptop lain hanya dengan <strong>User ID &amp; Password</strong>,
               tanpa perlu login akun Google pemilik sheet.
@@ -1341,7 +1341,7 @@ export function UsersView({
             <button
               type="button"
               onClick={() => void handleCopyCodeGs()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#00823b] hover:bg-[#009846] px-4 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] hover:bg-[#24272d] px-4 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
             >
               {copiedCode ? (
                 <>
@@ -1358,7 +1358,7 @@ export function UsersView({
             <button
               type="button"
               onClick={() => setShowCode((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-medium text-slate-200 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#dce0e6] bg-[#f2f4f7] hover:bg-[#e9ecf1] px-3.5 py-2 text-xs font-medium text-[#262a32] cursor-pointer whitespace-nowrap"
             >
               <Code2 className="h-3.5 w-3.5" />
               {showCode ? 'Sembunyikan Kode' : 'Lihat Code.gs'}
@@ -1366,32 +1366,32 @@ export function UsersView({
           </div>
         </div>
 
-        <ol className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs text-slate-300">
-          <li className="rounded-xl bg-[#0d1511] border border-white/[0.08] p-3.5">
-            <div className="font-bold text-emerald-300 mb-1">1. Buka Apps Script</div>
+        <ol className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs text-[#4a505c]">
+          <li className="rounded-xl bg-[#f6f7f9] border border-[#eef0f4] p-3.5">
+            <div className="font-bold text-[#3f6212] mb-1">1. Buka Apps Script</div>
             Di Google Sheet RMC, klik menu{' '}
-            <strong className="text-white">Ekstensi &rarr; Apps Script</strong>.
+            <strong className="text-[#111214]">Ekstensi &rarr; Apps Script</strong>.
           </li>
-          <li className="rounded-xl bg-[#0d1511] border border-white/[0.08] p-3.5">
-            <div className="font-bold text-emerald-300 mb-1">2. Tempel Code.gs</div>
-            Hapus isi lama, klik <strong className="text-white">Salin Code.gs</strong>{' '}
-            di atas lalu tempel &amp; simpan (<code className="text-slate-200">Ctrl+S</code>).
+          <li className="rounded-xl bg-[#f6f7f9] border border-[#eef0f4] p-3.5">
+            <div className="font-bold text-[#3f6212] mb-1">2. Tempel Code.gs</div>
+            Hapus isi lama, klik <strong className="text-[#111214]">Salin Code.gs</strong>{' '}
+            di atas lalu tempel &amp; simpan (<code className="text-[#262a32]">Ctrl+S</code>).
           </li>
-          <li className="rounded-xl bg-[#0d1511] border border-white/[0.08] p-3.5">
-            <div className="font-bold text-emerald-300 mb-1">3. Deploy Web App</div>
-            Klik <strong className="text-white">Deploy &rarr; Deployment baru &rarr; Aplikasi web</strong>.
+          <li className="rounded-xl bg-[#f6f7f9] border border-[#eef0f4] p-3.5">
+            <div className="font-bold text-[#3f6212] mb-1">3. Deploy Web App</div>
+            Klik <strong className="text-[#111214]">Deploy &rarr; Deployment baru &rarr; Aplikasi web</strong>.
             Pilih <em>Jalankan sebagai: Saya</em> &amp; <em>Akses: Semua orang (Anyone)</em>.
           </li>
-          <li className="rounded-xl bg-[#0d1511] border border-white/[0.08] p-3.5">
-            <div className="font-bold text-emerald-300 mb-1">4. Tempel URL /exec</div>
-            Salin URL <code className="text-slate-200">/exec</code> hasil deploy ke
+          <li className="rounded-xl bg-[#f6f7f9] border border-[#eef0f4] p-3.5">
+            <div className="font-bold text-[#3f6212] mb-1">4. Tempel URL /exec</div>
+            Salin URL <code className="text-[#262a32]">/exec</code> hasil deploy ke
             kolom di bawah, lalu bagikan link website ke tim.
           </li>
         </ol>
 
         {showCode && (
-          <div className="rounded-xl border border-white/15 bg-[#070b09] p-4">
-            <pre className="max-h-72 overflow-auto text-[11px] font-mono text-emerald-200/90 leading-relaxed whitespace-pre">
+          <div className="rounded-xl border border-[#dce0e6] bg-[#f2f4f7] p-4">
+            <pre className="max-h-72 overflow-auto text-[11px] font-mono text-[#365314] leading-relaxed whitespace-pre">
               {RMC_APPS_SCRIPT_CODE}
             </pre>
           </div>
@@ -1407,12 +1407,12 @@ export function UsersView({
             value={scriptInput}
             onChange={(e) => setScriptInput(e.target.value)}
             placeholder="https://script.google.com/macros/s/.../exec"
-            className="flex-1 rounded-xl border border-white/15 bg-[#0d1511] px-4 py-2.5 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+            className="flex-1 rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-4 py-2.5 text-xs font-mono text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
           />
           <button
             type="submit"
             disabled={testingScript}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#00823b] hover:bg-[#009846] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#111214] hover:bg-[#24272d] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer whitespace-nowrap"
           >
             {testingScript ? 'Menguji Koneksi...' : 'Uji & Simpan URL'}
           </button>
@@ -1420,7 +1420,7 @@ export function UsersView({
             <button
               type="button"
               onClick={onClearAppsScriptUrl}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-4 py-2.5 text-xs font-medium text-rose-300 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-rose-200 bg-rose-50/80 hover:bg-rose-100 px-4 py-2.5 text-xs font-medium text-rose-700 cursor-pointer whitespace-nowrap"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Putus
@@ -1428,9 +1428,9 @@ export function UsersView({
           )}
         </form>
 
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-4 space-y-3 text-xs">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 space-y-3 text-xs">
           {isPrivatePreview && !customShortLink && (
-            <div className="rounded-lg border border-amber-500/35 bg-amber-950/50 px-3 py-2 text-xs text-amber-200 leading-relaxed">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 leading-relaxed">
               Aplikasi sedang dibuka di <strong>preview editor privat (ais-dev)</strong> yang akan menampilkan{' '}
               <strong>error 403</strong> jika dibuka orang lain. <strong>Publish / Deploy</strong> aplikasi terlebih dahulu,
               lalu buka alamat publiknya agar link pendek <span className="font-mono">https://is.gd/administrasi-rmc</span>{' '}
@@ -1440,10 +1440,10 @@ export function UsersView({
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="font-semibold text-white">
+              <div className="font-semibold text-[#111214]">
                 Link Login Pendek (Langsung ke Halaman Login)
               </div>
-              <div className="mt-1 font-mono text-emerald-300 break-all">
+              <div className="mt-1 font-mono text-[#3f6212] break-all">
                 {shortShareUrl}
               </div>
             </div>
@@ -1451,7 +1451,7 @@ export function UsersView({
               type="button"
               disabled={shorteningUrl}
               onClick={() => void handleCopyShareUrl()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white text-[#064e2b] hover:bg-emerald-100 disabled:opacity-60 px-4 py-2 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white text-[#111214] hover:bg-emerald-100 disabled:opacity-60 px-4 py-2 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
             >
               {shorteningUrl ? (
                 <>Memendekkan Link...</>
@@ -1470,13 +1470,13 @@ export function UsersView({
           </div>
 
           {onSaveCustomShortLink && (
-            <div className="pt-2.5 border-t border-emerald-500/20 space-y-2.5">
+            <div className="pt-2.5 border-t border-emerald-200 space-y-2.5">
               <form
                 onSubmit={(e) => void handleCreateAliasShortLink(e)}
                 className="flex flex-col sm:flex-row gap-2"
               >
-                <div className="flex-1 flex items-center rounded-xl border border-white/15 bg-[#0d1511] px-3 py-1.5 focus-within:border-[#009846]">
-                  <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                <div className="flex-1 flex items-center rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-1.5 focus-within:border-[#111214]">
+                  <span className="text-[11px] font-mono text-[#6b7280] shrink-0">
                     https://is.gd/
                   </span>
                   <input
@@ -1484,13 +1484,13 @@ export function UsersView({
                     value={customAliasInput}
                     onChange={(e) => setCustomAliasInput(e.target.value)}
                     placeholder="administrasi-rmc"
-                    className="flex-1 bg-transparent px-1 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                    className="flex-1 bg-transparent px-1 text-xs font-mono text-[#181a1f] placeholder:text-[#868d9b] focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={creatingAlias || !customAliasInput.trim()}
-                  className="rounded-full bg-[#00823b] hover:bg-[#009846] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                  className="rounded-full bg-[#111214] hover:bg-[#24272d] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
                 >
                   {creatingAlias ? 'Membuat...' : 'Buat Link Custom'}
                 </button>
@@ -1505,11 +1505,11 @@ export function UsersView({
                   value={shortLinkInput}
                   onChange={(e) => setShortLinkInput(e.target.value)}
                   placeholder="Atau tempel link pendek sendiri (misal: s.id/rmc-admin)"
-                  className="flex-1 rounded-xl border border-white/15 bg-[#0d1511] px-3.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                  className="flex-1 rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3.5 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="rounded-full border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2 text-xs font-semibold text-emerald-200 cursor-pointer whitespace-nowrap"
+                  className="rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-4 py-2 text-xs font-semibold text-[#365314] cursor-pointer whitespace-nowrap"
                 >
                   Simpan Link Custom
                 </button>

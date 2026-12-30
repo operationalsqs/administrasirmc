@@ -35,7 +35,7 @@ function renderInlineSafe(line: string, keyPrefix: string): ReactNode[] {
   return tokens.map((tok, idx) => {
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
       return (
-        <strong key={`${keyPrefix}-b-${idx}`} className="font-semibold text-white">
+        <strong key={`${keyPrefix}-b-${idx}`} className="font-semibold text-[#111214]">
           {tok.slice(2, -2)}
         </strong>
       );
@@ -44,7 +44,7 @@ function renderInlineSafe(line: string, keyPrefix: string): ReactNode[] {
       return (
         <code
           key={`${keyPrefix}-c-${idx}`}
-          className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11.5px] text-emerald-300"
+          className="rounded bg-[#e9ecf1] px-1.5 py-0.5 font-mono text-[11.5px] text-[#3f6212]"
         >
           {tok.slice(1, -1)}
         </code>
@@ -57,7 +57,7 @@ function renderInlineSafe(line: string, keyPrefix: string): ReactNode[] {
 function FormattedAiText({text}: {text: string}) {
   const lines = text.split('\n');
   return (
-    <div className="space-y-1.5 text-[13.5px] leading-relaxed text-slate-200">
+    <div className="space-y-1.5 text-[13.5px] leading-relaxed text-[#262a32]">
       {lines.map((rawLine, idx) => {
         const line = rawLine.trimEnd();
         if (!line.trim()) {
@@ -68,7 +68,7 @@ function FormattedAiText({text}: {text: string}) {
           return (
             <div
               key={`h-${idx}`}
-              className="font-bold text-white text-sm pt-1.5"
+              className="font-bold text-[#111214] text-sm pt-1.5"
             >
               {renderInlineSafe(heading, `h-${idx}`)}
             </div>
@@ -78,7 +78,7 @@ function FormattedAiText({text}: {text: string}) {
           const item = line.replace(/^\s*[-*•]\s+/, '');
           return (
             <div key={`ul-${idx}`} className="flex items-start gap-2 pl-1">
-              <span className="mt-2 h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+              <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[#a3e635] shrink-0" />
               <div className="flex-1 min-w-0">
                 {renderInlineSafe(item, `ul-${idx}`)}
               </div>
@@ -89,7 +89,7 @@ function FormattedAiText({text}: {text: string}) {
         if (numbered) {
           return (
             <div key={`ol-${idx}`} className="flex items-start gap-2 pl-1">
-              <span className="font-mono text-xs font-semibold text-emerald-400 mt-0.5 shrink-0">
+              <span className="font-mono text-xs font-semibold text-[#3f6212] mt-0.5 shrink-0">
                 {numbered[1]}
               </span>
               <div className="flex-1 min-w-0">
@@ -285,15 +285,15 @@ export function AiAssistantView({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Sparkles className="h-5 w-5 text-emerald-400" />
-            <h1 className="text-xl sm:text-2xl font-bold text-white font-display tracking-tight">
+            <Sparkles className="h-5 w-5 text-[#3f6212]" />
+            <h1 className="text-xl sm:text-2xl font-bold text-[#111214] font-display tracking-tight">
               {persona.title}
             </h1>
-            <span className="rounded-lg bg-emerald-950/70 border border-emerald-500/35 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+            <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-[#3f6212]">
               {persona.badge}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-[#6b7280] mt-1">
             {persona.description}
           </p>
         </div>
@@ -308,7 +308,7 @@ export function AiAssistantView({
                 setMessages([]);
                 setError(null);
               }}
-              className="rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs font-semibold text-white focus:border-[#009846] focus:outline-none"
+              className="rounded-xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3 py-2 text-xs font-semibold text-[#111214] focus:border-[#111214] focus:outline-none"
             >
               {contextOptions.map((opt) => (
                 <option key={opt.value || 'default'} value={opt.value}>
@@ -321,7 +321,7 @@ export function AiAssistantView({
             <button
               type="button"
               onClick={handleResetChat}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-3.5 py-2 text-xs font-semibold text-[#262a32] hover:bg-[#e9ecf1] transition-colors cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Percakapan Baru
@@ -331,19 +331,19 @@ export function AiAssistantView({
       </div>
 
       {/* Main Chat Container */}
-      <div className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden flex flex-col min-h-[540px] max-h-[72vh]">
+      <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden flex flex-col min-h-[540px] max-h-[72vh]">
         {/* Messages Area */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[#0d1511]/60">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[#f6f7f9]">
           {messages.length === 0 ? (
             <div className="max-w-2xl mx-auto py-4 sm:py-8 space-y-6">
               <div className="text-center space-y-2">
-                <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#00823b] text-white shadow-sm">
+                <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111214] text-white shadow-sm">
                   <Sparkles className="h-6 w-6" />
                 </div>
-                <h2 className="text-base sm:text-lg font-bold text-white font-display">
+                <h2 className="text-base sm:text-lg font-bold text-[#111214] font-display">
                   Siap membantu tugas {persona.badge}
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto">
+                <p className="text-xs sm:text-sm text-[#6b7280] max-w-lg mx-auto">
                   Pilih salah satu ide cepat di bawah ini atau langsung ketik
                   kebutuhanmu. Jawaban otomatis disesuaikan dengan peran dan
                   divisimu di RMC.
@@ -357,12 +357,12 @@ export function AiAssistantView({
                     type="button"
                     disabled={sending}
                     onClick={() => void sendPrompt(qp.prompt)}
-                    className="text-left rounded-2xl border border-white/10 bg-[#14201a] p-4 hover:border-emerald-500/50 hover:bg-[#192b22] transition-all cursor-pointer group"
+                    className="text-left rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-4 hover:border-emerald-400 hover:bg-[#f2f4f7] transition-all cursor-pointer group"
                   >
-                    <div className="text-xs font-bold text-emerald-300 group-hover:text-emerald-200">
+                    <div className="text-xs font-bold text-[#3f6212] group-hover:text-[#365314]">
                       {qp.label}
                     </div>
-                    <p className="text-xs text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-[#6b7280] mt-1.5 line-clamp-2 leading-relaxed">
                       {qp.prompt}
                     </p>
                   </button>
@@ -380,7 +380,7 @@ export function AiAssistantView({
                   }`}
                 >
                   {!isUser && (
-                    <div className="h-8 w-8 rounded-xl bg-[#00823b] text-white flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="h-8 w-8 rounded-xl bg-[#111214] text-white flex items-center justify-center shrink-0 mt-0.5">
                       <Sparkles className="h-4 w-4" />
                     </div>
                   )}
@@ -388,8 +388,8 @@ export function AiAssistantView({
                   <div
                     className={`max-w-[85%] sm:max-w-[78%] rounded-2xl px-4 py-3 ${
                       isUser
-                        ? 'bg-[#00823b] text-white shadow-xs'
-                        : 'bg-[#14201a] border border-white/10 text-slate-100'
+                        ? 'bg-[#111214] text-white shadow-xs'
+                        : 'bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] text-[#181a1f]'
                     }`}
                   >
                     {isUser ? (
@@ -403,8 +403,8 @@ export function AiAssistantView({
                     <div
                       className={`mt-2 pt-1.5 flex items-center justify-between gap-3 text-[10.5px] ${
                         isUser
-                          ? 'text-emerald-100/80 border-t border-white/15'
-                          : 'text-slate-400 border-t border-white/[0.08]'
+                          ? 'text-white/70 border-t border-white/15'
+                          : 'text-[#6b7280] border-t border-[#eef0f4]'
                       }`}
                     >
                       <span>{msg.createdAt}</span>
@@ -412,11 +412,11 @@ export function AiAssistantView({
                         <button
                           type="button"
                           onClick={() => void handleCopyMessage(msg)}
-                          className="inline-flex items-center gap-1 font-medium text-slate-400 hover:text-emerald-300 cursor-pointer"
+                          className="inline-flex items-center gap-1 font-medium text-[#6b7280] hover:text-[#3f6212] cursor-pointer"
                         >
                           {copiedId === msg.id ? (
                             <>
-                              <Check className="h-3 w-3 text-emerald-400" />
+                              <Check className="h-3 w-3 text-[#3f6212]" />
                               Tersalin
                             </>
                           ) : (
@@ -431,7 +431,7 @@ export function AiAssistantView({
                   </div>
 
                   {isUser && (
-                    <div className="h-8 w-8 rounded-xl bg-white/10 text-slate-200 flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="h-8 w-8 rounded-xl bg-[#e9ecf1] text-[#262a32] flex items-center justify-center shrink-0 mt-0.5">
                       <User className="h-4 w-4" />
                     </div>
                   )}
@@ -442,18 +442,18 @@ export function AiAssistantView({
 
           {sending && (
             <div className="flex items-start gap-3">
-              <div className="h-8 w-8 rounded-xl bg-[#00823b] text-white flex items-center justify-center shrink-0">
+              <div className="h-8 w-8 rounded-xl bg-[#111214] text-white flex items-center justify-center shrink-0">
                 <Sparkles className="h-4 w-4" />
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#14201a] px-4 py-3 text-xs text-slate-300 inline-flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+              <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-4 py-3 text-xs text-[#4a505c] inline-flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin text-[#3f6212]" />
                 Menyusun ide &amp; rekomendasi untuk {persona.badge}...
               </div>
             </div>
           )}
 
           {error && (
-            <div className="rounded-xl border border-rose-500/35 bg-rose-950/60 px-4 py-2.5 text-xs font-medium text-rose-200">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
               {error}
             </div>
           )}
@@ -467,7 +467,7 @@ export function AiAssistantView({
             e.preventDefault();
             void sendPrompt(input);
           }}
-          className="p-3 sm:p-4 border-t border-white/10 bg-[#101a15]"
+          className="p-3 sm:p-4 border-t border-[#e6e8ec] bg-[#f6f7f9]"
         >
           <div className="flex items-end gap-2">
             <textarea
@@ -483,12 +483,12 @@ export function AiAssistantView({
               placeholder={`Tanya Asisten ${persona.badge}... (Enter untuk kirim, Shift+Enter baris baru)`}
               maxLength={4000}
               disabled={sending}
-              className="flex-1 resize-none rounded-xl border border-white/15 bg-[#0d1511] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#009846] focus:outline-none disabled:opacity-60"
+              className="flex-1 resize-none rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3.5 py-2.5 text-sm text-[#111214] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="inline-flex h-[46px] items-center justify-center gap-2 rounded-xl bg-[#00823b] px-4 sm:px-5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+              className="inline-flex h-[46px] items-center justify-center gap-2 rounded-xl bg-[#111214] px-4 sm:px-5 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-50 transition-colors cursor-pointer shrink-0"
             >
               {sending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

@@ -23,22 +23,24 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#111214]/40 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={request.title}
     >
-      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border border-[#e2e5eb] bg-white p-6 shadow-[0_24px_60px_rgba(17,18,20,0.18)] text-[#111214]">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <AlertTriangle
-              className={`h-5 w-5 shrink-0 ${
+            <span
+              className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
                 request.variant === 'danger'
-                  ? 'text-rose-400'
-                  : 'text-emerald-400'
+                  ? 'bg-rose-50 text-rose-600'
+                  : 'bg-[#111214] text-[#CCFF00]'
               }`}
-            />
-            <h3 className="text-base font-bold text-white font-display">
+            >
+              <AlertTriangle className="h-4.5 w-4.5" />
+            </span>
+            <h3 className="text-base font-bold text-[#111214] font-display">
               {request.title}
             </h3>
           </div>
@@ -46,13 +48,13 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="text-slate-400 hover:text-white cursor-pointer"
+            className="text-[#7b8290] hover:text-[#111214] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mt-3 text-sm text-slate-300 leading-relaxed">
+        <p className="mt-3 text-sm text-[#5a606d] leading-relaxed">
           {request.description}
         </p>
 
@@ -61,7 +63,7 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+            className="rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] px-4 py-2 text-xs font-semibold text-[#3b4049] hover:bg-[#ebedf2] cursor-pointer"
           >
             Batal
           </button>
@@ -69,10 +71,10 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={() => void request.onConfirm()}
-            className={`rounded-xl px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-60 ${
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 ${
               request.variant === 'danger'
-                ? 'bg-rose-700 hover:bg-rose-600'
-                : 'bg-[#00823b] hover:bg-[#009846]'
+                ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                : 'bg-[#CCFF00] hover:bg-[#b8eb00] text-[#111214]'
             }`}
           >
             {busy

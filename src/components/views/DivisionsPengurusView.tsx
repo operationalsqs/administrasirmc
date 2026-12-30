@@ -152,8 +152,8 @@ export function DivisionsView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -161,25 +161,25 @@ export function DivisionsView({
       )}
 
       <div>
-        <h2 className="text-base font-bold text-white font-display">
+        <h2 className="text-base font-bold text-[#111214] font-display">
           Struktur 6 Divisi Resmi RMC
         </h2>
-        <p className="text-xs text-slate-400 mt-0.5">
+        <p className="text-xs text-[#6b7280] mt-0.5">
           Setiap divisi memiliki ruang kerja terisolasi, anggaran, program kerja,
           dan akun Ketua Divisi masing-masing.
         </p>
       </div>
 
       {editingDiv && canManage && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-bold text-white font-display">
+            <h3 className="text-base font-bold text-[#111214] font-display">
               Edit Divisi · {editingDiv.id}
             </h3>
             <button
               type="button"
               onClick={() => setEditingDiv(null)}
-              className="text-slate-400 hover:text-white cursor-pointer"
+              className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -189,7 +189,7 @@ export function DivisionsView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-5">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Nama Divisi *
               </label>
               <input
@@ -197,11 +197,11 @@ export function DivisionsView({
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Kode
               </label>
               <input
@@ -209,11 +209,11 @@ export function DivisionsView({
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono uppercase text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs font-mono uppercase text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 User ID Ketua Divisi
               </label>
               <input
@@ -221,45 +221,45 @@ export function DivisionsView({
                 value={headUserId}
                 onChange={(e) => setHeadUserId(e.target.value)}
                 placeholder="Contoh: kadiv_std"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs font-mono text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Status
               </label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as UserStatus)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 <option value="Aktif">Aktif</option>
                 <option value="Nonaktif">Nonaktif</option>
               </select>
             </div>
             <div className="md:col-span-12">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Deskripsi &amp; Mandat Divisi
               </label>
               <input
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
             <div className="md:col-span-12 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingDiv(null)}
-                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Simpan Divisi'}
               </button>
@@ -292,22 +292,22 @@ export function DivisionsView({
           return (
             <article
               key={d.id}
-              className="rounded-2xl border border-white/10 bg-[#14201a] p-5 flex flex-col justify-between gap-4 hover:border-[#009846]/60 transition-colors"
+              className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5 flex flex-col justify-between gap-4 hover:border-[#111214]/60 transition-colors"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <span className="h-10 w-10 rounded-xl bg-[#064e2b] border border-emerald-400/20 text-emerald-200 flex items-center justify-center shrink-0">
+                    <span className="h-10 w-10 rounded-xl bg-[#f3fcca] border border-[#dbe89b] text-[#3f6212] flex items-center justify-center shrink-0">
                       <Building2 className="h-5 w-5" />
                     </span>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] font-bold text-emerald-300">
+                        <span className="font-mono text-[11px] font-bold text-[#3f6212]">
                           {d.id} · {d.code}
                         </span>
                         <UserStatusLabel status={d.status} />
                       </div>
-                      <h3 className="text-sm font-bold text-white font-display mt-0.5">
+                      <h3 className="text-sm font-bold text-[#111214] font-display mt-0.5">
                         {d.name}
                       </h3>
                     </div>
@@ -316,7 +316,7 @@ export function DivisionsView({
                     <button
                       type="button"
                       onClick={() => openEdit(d)}
-                      className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                      className="rounded-lg border border-[#dce0e6] bg-[#f2f4f7] p-1.5 text-[#4a505c] hover:text-[#111214] hover:bg-[#e9ecf1] cursor-pointer"
                       title={`Edit ${d.name}`}
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -324,41 +324,41 @@ export function DivisionsView({
                   )}
                 </div>
 
-                <p className="text-xs text-slate-400 mt-3 leading-relaxed">
+                <p className="text-xs text-[#6b7280] mt-3 leading-relaxed">
                   {d.description || '-'}
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-white/[0.08] space-y-2 text-xs">
-                <div className="flex items-center justify-between text-slate-300">
-                  <span className="text-slate-400">Ketua Divisi (PIC)</span>
-                  <span className="font-mono text-emerald-300">
+              <div className="pt-3 border-t border-[#eef0f4] space-y-2 text-xs">
+                <div className="flex items-center justify-between text-[#4a505c]">
+                  <span className="text-[#6b7280]">Ketua Divisi (PIC)</span>
+                  <span className="font-mono text-[#3f6212]">
                     {d.headUserId || 'Belum ditautkan'}
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 pt-1">
-                  <div className="rounded-xl bg-[#0d1511] border border-white/[0.06] px-2.5 py-2 text-center">
-                    <div className="text-[10px] text-slate-400">Program</div>
-                    <div className="font-mono font-bold text-white">
+                  <div className="rounded-xl bg-[#f6f7f9] border border-[#f0f2f5] px-2.5 py-2 text-center">
+                    <div className="text-[10px] text-[#6b7280]">Program</div>
+                    <div className="font-mono font-bold text-[#111214]">
                       {progCount}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-[#0d1511] border border-white/[0.06] px-2.5 py-2 text-center">
-                    <div className="text-[10px] text-slate-400">Anggota</div>
-                    <div className="font-mono font-bold text-white">
+                  <div className="rounded-xl bg-[#f6f7f9] border border-[#f0f2f5] px-2.5 py-2 text-center">
+                    <div className="text-[10px] text-[#6b7280]">Anggota</div>
+                    <div className="font-mono font-bold text-[#111214]">
                       {memberCount}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-[#0d1511] border border-white/[0.06] px-2.5 py-2 text-center">
-                    <div className="text-[10px] text-slate-400">Pengajuan</div>
-                    <div className="font-mono font-bold text-amber-300">
+                  <div className="rounded-xl bg-[#f6f7f9] border border-[#f0f2f5] px-2.5 py-2 text-center">
+                    <div className="text-[10px] text-[#6b7280]">Pengajuan</div>
+                    <div className="font-mono font-bold text-amber-700">
                       {pendingReqCount}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center justify-between text-[11px] pt-1">
-                  <span className="text-slate-400">Realisasi Anggaran</span>
-                  <span className="font-mono text-slate-200">
+                  <span className="text-[#6b7280]">Realisasi Anggaran</span>
+                  <span className="font-mono text-[#262a32]">
                     {formatRupiah(divBudget.spent)} /{' '}
                     {formatRupiah(divBudget.allocated)}
                   </span>
@@ -719,9 +719,9 @@ export function PengurusView({
   return (
     <div className="space-y-6">
       {appsScriptOutdated && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-950/55 px-5 py-3.5 text-xs text-amber-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-3.5 text-xs text-amber-900 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="leading-relaxed">
-            <strong className="text-amber-300">
+            <strong className="text-amber-700">
               Code.gs di Google Sheet perlu diperbarui:
             </strong>{' '}
             Versi Apps Script yang sedang aktif belum mendukung penyimpanan multi-divisi &amp; jabatan berbeda per divisi pada 1 pengurus. Salin Code.gs terbaru lalu di Apps Script pilih{' '}
@@ -749,7 +749,7 @@ export function PengurusView({
               <button
                 type="button"
                 onClick={onOpenUsers}
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-white/5 hover:bg-white/10 text-amber-100 px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#f2f4f7] hover:bg-[#e9ecf1] text-amber-900 px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
               >
                 Panduan di Manajemen Akun
               </button>
@@ -762,8 +762,8 @@ export function PengurusView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -772,12 +772,12 @@ export function PengurusView({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display">
+          <h2 className="text-base font-bold text-[#111214] font-display">
             {isKetuaDivisi
               ? `Anggota Divisi · ${data.user.divisionName || getDivisionNameById(lockedDivId)}`
               : `Manajemen Pengurus RMC (${list.length})`}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             {isKetuaDivisi
               ? 'Kelola anggota dan PIC kegiatan khusus di divisi Anda.'
               : 'Data struktur kepengurusan organisasi dan penempatan divisi RMC.'}
@@ -788,7 +788,7 @@ export function PengurusView({
           <button
             type="button"
             onClick={() => (showForm ? setShowForm(false) : openNew())}
-            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
           >
             {showForm ? (
               <>
@@ -806,9 +806,9 @@ export function PengurusView({
       </div>
 
       {showForm && canEdit && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-bold text-white font-display">
+            <h3 className="text-base font-bold text-[#111214] font-display">
               {editing
                 ? `Edit Data · ${editing.name}`
                 : isKetuaDivisi
@@ -818,7 +818,7 @@ export function PengurusView({
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="text-slate-400 hover:text-white cursor-pointer"
+              className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -828,7 +828,7 @@ export function PengurusView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Nama Lengkap *
               </label>
               <input
@@ -837,13 +837,13 @@ export function PengurusView({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Nama pengurus / anggota"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             {isKetuaDivisi && (
               <div className="md:col-span-4">
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   Jabatan di {lockedDivId} *
                 </label>
                 <input
@@ -852,13 +852,13 @@ export function PengurusView({
                   value={lockedPosition}
                   onChange={(e) => setLockedPosition(e.target.value)}
                   placeholder="Contoh: Staff Kreatif / Koordinator Acara"
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 />
               </div>
             )}
 
             <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Kontak (WhatsApp / Discord / Email)
               </label>
               <input
@@ -866,12 +866,12 @@ export function PengurusView({
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
                 placeholder="08xx / @username"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Periode
               </label>
               <input
@@ -879,18 +879,18 @@ export function PengurusView({
                 value={period}
                 onChange={(e) => setPeriod(e.target.value)}
                 placeholder="2026-2027"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Status
               </label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as UserStatus)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 <option value="Aktif">Aktif</option>
                 <option value="Nonaktif">Nonaktif</option>
@@ -898,7 +898,7 @@ export function PengurusView({
             </div>
 
             <div className={isKetuaDivisi ? 'md:col-span-12' : 'md:col-span-12'}>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Catatan Administrasi
               </label>
               <input
@@ -906,18 +906,18 @@ export function PengurusView({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Opsional"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-12">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <label className="block text-xs font-medium text-slate-300">
+                <label className="block text-xs font-medium text-[#4a505c]">
                   Divisi Penempatan &amp; Jabatan{' '}
                   {!isKetuaDivisi && '(Bisa Pilih Beberapa Divisi & Jabatan Berbeda)'}
                 </label>
                 {!isKetuaDivisi && (
-                  <span className="text-[11px] text-emerald-300 font-medium">
+                  <span className="text-[11px] text-[#3f6212] font-medium">
                     {placements.length} divisi dipilih
                     {placements.length > 0
                       ? `: ${placements.map((pl) => `${pl.divisionId}${pl.position.trim() ? ` (${pl.position.trim()})` : ''}`).join(', ')}`
@@ -926,7 +926,7 @@ export function PengurusView({
                 )}
               </div>
               {isKetuaDivisi ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-[#0d1511] px-3 py-2 text-xs font-medium text-emerald-300">
+                <div className="rounded-xl border border-emerald-200 bg-[#f6f7f9] px-3 py-2 text-xs font-medium text-[#3f6212]">
                   {lockedDivId} — {getDivisionNameById(lockedDivId)}
                 </div>
               ) : (
@@ -944,8 +944,8 @@ export function PengurusView({
                         key={d.id}
                         className={`rounded-xl border p-3 transition-colors ${
                           checked
-                            ? 'border-[#009846] bg-[#064e2b]/35 text-white'
-                            : 'border-white/10 bg-[#0d1511] text-slate-300 hover:border-white/25'
+                            ? 'border-[#111214] bg-[#f3fcca] text-[#3f6212] font-semibold'
+                            : 'border-[#e6e8ec] bg-[#f6f7f9] text-[#4a505c] hover:border-[#d4d8e0]'
                         }`}
                       >
                         <label className="flex items-center gap-2 text-xs cursor-pointer">
@@ -953,10 +953,10 @@ export function PengurusView({
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleDivisionPlacement(d.id)}
-                            className="rounded border-white/25 bg-[#0d1511] text-[#00823b] focus:ring-[#009846]"
+                            className="rounded border-[#d4d8e0] bg-[#f6f7f9] text-[#3f6212] focus:ring-[#111214]"
                           />
                           <span className="truncate font-medium">
-                            <span className="font-mono text-[11px] text-emerald-300">
+                            <span className="font-mono text-[11px] text-[#3f6212]">
                               {d.id}
                             </span>{' '}
                             · {d.name}
@@ -972,7 +972,7 @@ export function PengurusView({
                                 updatePlacementPosition(d.id, e.target.value)
                               }
                               placeholder={`Jabatan di ${d.id} (mis: Ketua / Staff) *`}
-                              className="w-full rounded-lg border border-emerald-500/35 bg-[#0a110d] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                              className="w-full rounded-lg border border-emerald-200 bg-[#f4f5f8] px-2.5 py-1.5 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                             />
                           </div>
                         )}
@@ -987,14 +987,14 @@ export function PengurusView({
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Simpan Data'}
               </button>
@@ -1005,13 +1005,13 @@ export function PengurusView({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari nama, jabatan, kontak..."
-            className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
+            className="pl-10 pr-4 py-2 rounded-full border border-[#dce0e6] bg-[#f6f7f9] text-xs text-[#181a1f] placeholder:text-[#868d9b] w-64 focus:border-[#111214] focus:outline-none"
           />
         </div>
 
@@ -1019,7 +1019,7 @@ export function PengurusView({
           <select
             value={divFilter}
             onChange={(e) => setDivFilter(e.target.value)}
-            className="rounded-full border border-white/15 bg-[#14201a] px-4 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+            className="rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-4 py-2 text-xs text-[#262a32] focus:border-[#111214] focus:outline-none"
           >
             <option value="Semua">Semua Divisi</option>
             {!isKetuaDivisi && data.user.role !== 'Bendahara' && (
@@ -1037,16 +1037,16 @@ export function PengurusView({
         )}
       </div>
 
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">
-            <UserCheck className="h-6 w-6 text-emerald-300 mx-auto mb-2" />
+          <div className="p-10 text-center text-sm text-[#6b7280]">
+            <UserCheck className="h-6 w-6 text-[#3f6212] mx-auto mb-2" />
             Belum ada data pengurus / anggota tercatat.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">Nama</th>
                   <th className="px-4 py-3 font-medium">Divisi &amp; Jabatan</th>
@@ -1058,7 +1058,7 @@ export function PengurusView({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {filtered.map((p) => {
                   const canMutateRow =
                     isManagementOrSekretaris ||
@@ -1076,21 +1076,21 @@ export function PengurusView({
                       : getDivisionNameById(divId);
 
                   return (
-                    <tr key={p.id} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-semibold text-white whitespace-nowrap">
+                    <tr key={p.id} className="hover:bg-[#f4f5f8]">
+                      <td className="px-4 py-3 font-semibold text-[#111214] whitespace-nowrap">
                         {p.name}
                       </td>
-                      <td className="px-4 py-3 text-slate-300">
+                      <td className="px-4 py-3 text-[#4a505c]">
                         {rowPlacements.length <= 1 && activePlacement ? (
-                          <div className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#0d1511] px-2.5 py-1.5 text-xs">
-                            <span className="font-mono text-[11px] font-semibold text-emerald-300">
+                          <div className="inline-flex items-center gap-2 rounded-lg border border-[#eef0f4] bg-[#f6f7f9] px-2.5 py-1.5 text-xs">
+                            <span className="font-mono text-[11px] font-semibold text-[#3f6212]">
                               {activePlacement.divisionId}
                             </span>
-                            <span className="text-slate-300">
+                            <span className="text-[#4a505c]">
                               {getDivShortLabel(activePlacement.divisionId)}
                             </span>
-                            <span className="text-slate-500">·</span>
-                            <span className="font-semibold text-white">
+                            <span className="text-[#7b8290]">·</span>
+                            <span className="font-semibold text-[#111214]">
                               {activePlacement.position}
                             </span>
                           </div>
@@ -1104,52 +1104,52 @@ export function PengurusView({
                               aria-expanded={isDropdownOpen}
                               className={`w-full flex items-center justify-between gap-2.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
                                 isDropdownOpen
-                                  ? 'border-[#009846] bg-[#064e2b]/35 text-white'
-                                  : 'border-white/15 bg-[#0d1511] text-slate-200 hover:border-[#009846]/70'
+                                  ? 'border-[#111214] bg-[#f3fcca] text-[#3f6212] font-semibold'
+                                  : 'border-[#dce0e6] bg-[#f6f7f9] text-[#262a32] hover:border-[#111214]/70'
                               }`}
                             >
                               <div className="flex items-center gap-1.5 min-w-0 truncate">
-                                <span className="font-mono text-[11px] font-semibold text-emerald-300 shrink-0">
+                                <span className="font-mono text-[11px] font-semibold text-[#3f6212] shrink-0">
                                   {activePlacement?.divisionId}
                                 </span>
-                                <span className="text-slate-300 truncate">
+                                <span className="text-[#4a505c] truncate">
                                   {activePlacement
                                     ? getDivShortLabel(activePlacement.divisionId)
                                     : '-'}
                                 </span>
-                                <span className="text-slate-500 shrink-0">·</span>
-                                <span className="font-semibold text-white shrink-0">
+                                <span className="text-[#7b8290] shrink-0">·</span>
+                                <span className="font-semibold text-[#111214] shrink-0">
                                   {activePlacement?.position}
                                 </span>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="rounded-md border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                <span className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#3f6212]">
                                   +{extraCount} divisi
                                 </span>
                                 <ChevronDown
-                                  className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
-                                    isDropdownOpen ? 'rotate-180 text-emerald-300' : ''
+                                  className={`h-3.5 w-3.5 text-[#6b7280] transition-transform ${
+                                    isDropdownOpen ? 'rotate-180 text-[#3f6212]' : ''
                                   }`}
                                 />
                               </div>
                             </button>
 
                             {isDropdownOpen && (
-                              <div className="mt-1.5 rounded-xl border border-emerald-500/30 bg-[#0b130f] p-1.5 space-y-1 shadow-lg">
+                              <div className="mt-1.5 rounded-xl border border-emerald-200 bg-[#f6f7f9] p-1.5 space-y-1 shadow-lg">
                                 {rowPlacements.map((pl) => (
                                   <div
                                     key={pl.divisionId}
-                                    className="flex items-center justify-between gap-3 rounded-lg bg-[#111c16] px-2.5 py-1.5 text-xs"
+                                    className="flex items-center justify-between gap-3 rounded-lg bg-[#f4f5f8] px-2.5 py-1.5 text-xs"
                                   >
                                     <div className="flex items-center gap-1.5 min-w-0">
-                                      <span className="font-mono text-[11px] font-semibold text-emerald-300 shrink-0">
+                                      <span className="font-mono text-[11px] font-semibold text-[#3f6212] shrink-0">
                                         {pl.divisionId}
                                       </span>
-                                      <span className="text-slate-300 truncate">
+                                      <span className="text-[#4a505c] truncate">
                                         {getDivShortLabel(pl.divisionId)}
                                       </span>
                                     </div>
-                                    <span className="font-semibold text-white shrink-0">
+                                    <span className="font-semibold text-[#111214] shrink-0">
                                       {pl.position}
                                     </span>
                                   </div>
@@ -1159,10 +1159,10 @@ export function PengurusView({
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-300">
+                      <td className="px-4 py-3 text-[#4a505c]">
                         {p.contact || '-'}
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-400">
+                      <td className="px-4 py-3 font-mono text-[#6b7280]">
                         {p.period || '-'}
                       </td>
                       <td className="px-4 py-3">
@@ -1175,7 +1175,7 @@ export function PengurusView({
                               <button
                                 type="button"
                                 onClick={() => openEdit(p)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
                               >
                                 <Pencil className="h-3 w-3" />
                                 Edit
@@ -1183,14 +1183,14 @@ export function PengurusView({
                               <button
                                 type="button"
                                 onClick={() => handleDelete(p)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
                               >
                                 <Trash2 className="h-3 w-3" />
                                 Hapus
                               </button>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-500">
+                            <span className="text-[11px] text-[#7b8290]">
                               Rangkap (Lihat)
                             </span>
                           )}

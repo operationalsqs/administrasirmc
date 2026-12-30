@@ -31,10 +31,10 @@ const COOP_STATUS_OPTIONS: CooperationStatus[] = [
 
 function CoopStatusBadge({status}: {status: CooperationStatus}) {
   const styleMap: Record<CooperationStatus, string> = {
-    Prospek: 'bg-white/10 text-slate-300 border-white/15',
-    Negosiasi: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    Aktif: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    Nonaktif: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    Prospek: 'bg-[#e9ecf1] text-[#4a505c] border-[#dce0e6]',
+    Negosiasi: 'bg-amber-50 text-amber-700 border-amber-200',
+    Aktif: 'bg-emerald-50 text-[#3f6212] border-emerald-200',
+    Nonaktif: 'bg-rose-50 text-rose-700 border-rose-200',
   };
   return (
     <span
@@ -213,8 +213,8 @@ export function DatabaseView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -223,10 +223,10 @@ export function DatabaseView({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display">
+          <h2 className="text-base font-bold text-[#111214] font-display">
             Database Klien ({data.mitra.length})
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             Daftar klien, komunitas, dan mitra kerja sama untuk pembuatan
             Quotation serta Invoice.
           </p>
@@ -238,7 +238,7 @@ export function DatabaseView({
             onClick={() =>
               showMitraForm ? setShowMitraForm(false) : openNewMitra()
             }
-            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
           >
             {showMitraForm ? (
               <>
@@ -253,22 +253,22 @@ export function DatabaseView({
             )}
           </button>
         ) : (
-          <span className="rounded-full border border-white/15 bg-[#14201a] px-3.5 py-1.5 text-[11px] font-medium text-slate-300">
+          <span className="rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3.5 py-1.5 text-[11px] font-medium text-[#4a505c]">
             Akses Terbatas · Hanya Lihat Data Klien
           </span>
         )}
       </div>
 
       {showMitraForm && canEdit && (
-            <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
+            <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h2 className="text-base font-bold text-white font-display">
+                  <h2 className="text-base font-bold text-[#111214] font-display">
                     {editingMitra
                       ? `Edit Data Klien · ${editingMitra.id}`
                       : 'Tambah Data Klien'}
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-[#6b7280] mt-0.5">
                     Data ini otomatis terhubung untuk pembuatan Quotation dan
                     Invoice Tagihan.
                   </p>
@@ -276,7 +276,7 @@ export function DatabaseView({
                 <button
                   type="button"
                   onClick={() => setShowMitraForm(false)}
-                  className="text-slate-400 hover:text-white cursor-pointer"
+                  className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -287,7 +287,7 @@ export function DatabaseView({
                 className="grid grid-cols-1 md:grid-cols-12 gap-4"
               >
                 <div className="md:col-span-4">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Nama Klien / Komunitas / Instansi *
                   </label>
                   <input
@@ -296,12 +296,12 @@ export function DatabaseView({
                     value={mName}
                     onChange={(e) => setMName(e.target.value)}
                     placeholder="Contoh: Komunitas Muslim / Sponsor Event"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-4">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Nama Organisasi / Badan Hukum
                   </label>
                   <input
@@ -309,12 +309,12 @@ export function DatabaseView({
                     value={mLegalName}
                     onChange={(e) => setMLegalName(e.target.value)}
                     placeholder="Contoh: PT / Yayasan / Komunitas"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-4">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Status Klien / Kerja Sama
                   </label>
                   <select
@@ -322,7 +322,7 @@ export function DatabaseView({
                     onChange={(e) =>
                       setMCoopStatus(e.target.value as CooperationStatus)
                     }
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   >
                     {COOP_STATUS_OPTIONS.map((st) => (
                       <option key={st} value={st}>
@@ -333,7 +333,7 @@ export function DatabaseView({
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Nama Pimpinan / Penanggung Jawab
                   </label>
                   <input
@@ -341,12 +341,12 @@ export function DatabaseView({
                     value={mDirectorName}
                     onChange={(e) => setMDirectorName(e.target.value)}
                     placeholder="Nama penanggung jawab"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     PIC Utama
                   </label>
                   <input
@@ -354,12 +354,12 @@ export function DatabaseView({
                     value={mPic}
                     onChange={(e) => setMPic(e.target.value)}
                     placeholder="Nama PIC utama"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Nomor Telepon / WhatsApp
                   </label>
                   <input
@@ -367,12 +367,12 @@ export function DatabaseView({
                     value={mPhone}
                     onChange={(e) => setMPhone(e.target.value)}
                     placeholder="08xx xxxx xxxx"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Email Perusahaan / PIC
                   </label>
                   <input
@@ -380,12 +380,12 @@ export function DatabaseView({
                     value={mEmail}
                     onChange={(e) => setMEmail(e.target.value)}
                     placeholder="kontak@klien.id"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-12">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Alamat Kantor / Domisili
                   </label>
                   <input
@@ -393,19 +393,19 @@ export function DatabaseView({
                     value={mAddress}
                     onChange={(e) => setMAddress(e.target.value)}
                     placeholder="Alamat lengkap klien atau instansi"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-12">
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-medium text-slate-300">
+                    <label className="block text-xs font-medium text-[#4a505c]">
                       Riwayat Komunikasi
                     </label>
                     <button
                       type="button"
                       onClick={handleAppendTodayComm}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#3f6212] hover:underline cursor-pointer"
                     >
                       <CalendarPlus className="h-3.5 w-3.5" />
                       Tambah Tanggal Hari Ini
@@ -416,7 +416,7 @@ export function DatabaseView({
                     value={mCommHistory}
                     onChange={(e) => setMCommHistory(e.target.value)}
                     placeholder="Contoh: [07 Desember 2026] Follow-up penawaran sponsorship event via WhatsApp, dijadwalkan meeting pekan depan."
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
@@ -424,14 +424,14 @@ export function DatabaseView({
                   <button
                     type="button"
                     onClick={() => setShowMitraForm(false)}
-                    className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                    className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                    className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
                   >
                     {submitting
                       ? 'Menyimpan...'
@@ -447,16 +447,16 @@ export function DatabaseView({
           {/* Filter & Search Klien */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="relative">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="h-4 w-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={mitraSearch}
                 onChange={(e) => setMitraSearch(e.target.value)}
                 placeholder="Cari klien, instansi, penanggung jawab, PIC..."
-                className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-full sm:w-72 focus:border-[#009846] focus:outline-none"
+                className="pl-10 pr-4 py-2 rounded-full border border-[#dce0e6] bg-[#f6f7f9] text-xs text-[#181a1f] placeholder:text-[#868d9b] w-full sm:w-72 focus:border-[#111214] focus:outline-none"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] rounded-full">
               {(['Semua', ...COOP_STATUS_OPTIONS] as const).map((st) => (
                 <button
                   key={st}
@@ -464,8 +464,8 @@ export function DatabaseView({
                   onClick={() => setCoopFilter(st)}
                   className={`px-3 py-1 text-[11px] font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                     coopFilter === st
-                      ? 'bg-[#00823b] text-white font-semibold'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[#111214] text-white font-semibold'
+                      : 'text-[#6b7280] hover:text-[#111214]'
                   }`}
                 >
                   {st}
@@ -474,10 +474,10 @@ export function DatabaseView({
             </div>
           </div>
 
-          <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+          <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
             {filteredMitra.length === 0 ? (
               <div className="p-10 text-center">
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-[#6b7280]">
                   {data.mitra.length === 0
                     ? 'Belum ada data klien tersimpan di Database Klien.'
                     : 'Tidak ada data klien yang cocok dengan pencarian/filter.'}
@@ -486,7 +486,7 @@ export function DatabaseView({
                   <button
                     type="button"
                     onClick={openNewMitra}
-                    className="mt-3 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer"
+                    className="mt-3 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer"
                   >
                     Tambah Klien Pertama
                   </button>
@@ -495,7 +495,7 @@ export function DatabaseView({
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+                  <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                     <tr>
                       <th className="px-4 py-3 font-medium">ID</th>
                       <th className="px-4 py-3 font-medium">
@@ -517,52 +517,52 @@ export function DatabaseView({
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.08]">
+                  <tbody className="divide-y divide-[#eff1f5]">
                     {filteredMitra.map((m) => {
                       const isExpanded = expandedCommId === m.id;
                       return (
                         <tr
                           key={m.id}
-                          className="hover:bg-white/[0.03] align-top"
+                          className="hover:bg-[#f4f5f8] align-top"
                         >
-                          <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
+                          <td className="px-4 py-3 font-mono text-[#3f6212] whitespace-nowrap">
                             {m.id}
                           </td>
                           <td className="px-4 py-3 min-w-[180px]">
-                            <div className="font-semibold text-white">
+                            <div className="font-semibold text-[#111214]">
                               {m.name}
                             </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5">
+                            <div className="text-[11px] text-[#6b7280] mt-0.5">
                               {m.legalName || 'Badan hukum belum diisi'}
                             </div>
                           </td>
                           <td className="px-4 py-3 min-w-[160px]">
-                            <div className="text-slate-200 font-medium">
+                            <div className="text-[#262a32] font-medium">
                               {m.directorName || '-'}
                             </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5">
+                            <div className="text-[11px] text-[#6b7280] mt-0.5">
                               PIC: {m.pic || '-'}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-300 min-w-[150px]">
+                          <td className="px-4 py-3 text-[#4a505c] min-w-[150px]">
                             <div>{m.phone || '-'}</div>
-                            <div className="text-[11px] text-slate-400 mt-0.5">
+                            <div className="text-[11px] text-[#6b7280] mt-0.5">
                               {m.email || '-'}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-400 max-w-[210px]">
+                          <td className="px-4 py-3 text-[#6b7280] max-w-[210px]">
                             <div className="line-clamp-2">
                               {m.address || '-'}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-300 max-w-[230px]">
+                          <td className="px-4 py-3 text-[#4a505c] max-w-[230px]">
                             {m.commHistory ? (
                               <div>
                                 <div
                                   className={
                                     isExpanded
-                                      ? 'whitespace-pre-line text-[11px] text-slate-300'
-                                      : 'line-clamp-2 text-[11px] text-slate-300'
+                                      ? 'whitespace-pre-line text-[11px] text-[#4a505c]'
+                                      : 'line-clamp-2 text-[11px] text-[#4a505c]'
                                   }
                                 >
                                   {m.commHistory}
@@ -575,7 +575,7 @@ export function DatabaseView({
                                         isExpanded ? null : m.id
                                       )
                                     }
-                                    className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300 hover:underline cursor-pointer"
+                                    className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#3f6212] hover:underline cursor-pointer"
                                   >
                                     <MessageSquareText className="h-3 w-3" />
                                     {isExpanded ? 'Ringkas' : 'Lihat lengkap'}
@@ -583,7 +583,7 @@ export function DatabaseView({
                                 )}
                               </div>
                             ) : (
-                              <span className="text-slate-500">-</span>
+                              <span className="text-[#7b8290]">-</span>
                             )}
                           </td>
                           <td className="px-4 py-3">
@@ -594,7 +594,7 @@ export function DatabaseView({
                               <button
                                 type="button"
                                 onClick={() => openEditMitra(m)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-[#009846] hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#262a32] hover:border-[#111214] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
                               >
                                 <Pencil className="h-3 w-3" />
                                 Edit

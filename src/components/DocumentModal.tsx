@@ -66,7 +66,7 @@ export function DocumentModal({entry, onClose}: DocumentModalProps) {
 
   return (
     <div
-      className="print-modal-root fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] overflow-y-auto p-4 sm:p-8 flex justify-center items-start"
+      className="print-modal-root fixed inset-0 z-50 bg-[#0c1f16]/40 backdrop-blur-xs overflow-y-auto p-4 sm:p-8 flex justify-center items-start"
       role="dialog"
       aria-modal="true"
       aria-label={`Pratinjau ${doc.type} ${doc.no}`}

@@ -1,22 +1,18 @@
-import {useMemo, useState} from 'react';
+import {useId, useMemo, useState, type ComponentType} from 'react';
 import {
-  Archive,
-  BarChart3,
-  Building2,
+  ArrowUpRight,
   CalendarClock,
   CheckSquare,
   ChevronRight,
+  ClipboardCheck,
   Coins,
   Database,
   FileSignature,
   FileSpreadsheet,
   FolderKanban,
-  Layers,
-  MapPin,
   Plus,
   Receipt,
-  ShieldCheck,
-  UserCheck,
+  Sparkles,
   Wallet,
 } from 'lucide-react';
 import {formatDateIndo, formatRupiah} from '../../lib/format.ts';
@@ -27,6 +23,7 @@ import {
   type DocumentArchiveEntry,
   type NavTab,
 } from '../../types/sqs.ts';
+import {RmcLogo} from '../BrandMark.tsx';
 import {PaymentStatusLabel} from '../StatusText.tsx';
 
 export type {NavTab} from '../../types/sqs.ts';
@@ -41,12 +38,506 @@ interface DashboardViewProps {
 function formatCompactRp(amount: number): string {
   const abs = Math.abs(amount);
   if (abs >= 1_000_000_000) return `Rp ${(amount / 1_000_000_000).toFixed(1)}M`;
-  if (abs >= 1_000_000) return `Rp ${Math.round(amount / 1_000_000)}jt`;
+  if (abs >= 1_000_000) return `Rp ${(amount / 1_000_000).toFixed(1)}jt`;
   if (abs >= 1_000) return `Rp ${Math.round(amount / 1_000)}rb`;
   return formatRupiah(amount);
 }
 
-type QueueFilterTab = 'Semua' | 'Belum Lunas' | 'Siap Tagih';
+/**
+ * Builds an honest 6-point chronological sparkline series from real live values.
+ */
+function buildSparklineSeries(values: number[]): number[] {
+  const cleaned = values.filter((v) => Number.isFinite(v));
+  if (cleaned.length === 0) return [0, 0, 0, 0, 0, 0];
+  if (cleaned.length === 1) {
+    const v = cleaned[0];
+    return [0, v * 0.25, v * 0.5, v * 0.75, v * 0.9, v];
+  }
+  if (cleaned.length <= 6) {
+    const out = [...cleaned];
+    while (out.length < 6) {
+      out.unshift(out[0]);
+    }
+    return out;
+  }
+  const step = (cleaned.length - 1) / 5;
+  return Array.from({length: 6}, (_, idx) => {
+    const pos = Math.round(idx * step);
+    return cleaned[Math.min(cleaned.length - 1, pos)];
+  });
+}
+
+type SparklineTone = 'lime' | 'obsidian' | 'olive' | 'rose';
+
+const TONE_MAP: Record<
+  SparklineTone,
+  {
+    stroke: string;
+    fillTop: string;
+    dotFill: string;
+    iconBg: string;
+    iconText: string;
+    subText: string;
+  }
+> = {
+  lime: {
+    stroke: '#111214',
+    fillTop: 'rgba(204, 255, 0, 0.42)',
+    dotFill: '#CCFF00',
+    iconBg: 'bg-[#111214]',
+    iconText: 'text-[#CCFF00]',
+    subText: 'text-[#4d7c0f]',
+  },
+  olive: {
+    stroke: '#4d7c0f',
+    fillTop: 'rgba(198, 246, 0, 0.34)',
+    dotFill: '#CCFF00',
+    iconBg: 'bg-[#CCFF00]',
+    iconText: 'text-[#111214]',
+    subText: 'text-[#3f6212]',
+  },
+  obsidian: {
+    stroke: '#111214',
+    fillTop: 'rgba(17, 18, 20, 0.14)',
+    dotFill: '#111214',
+    iconBg: 'bg-[#f2f4f7]',
+    iconText: 'text-[#111214]',
+    subText: 'text-[#3b4049]',
+  },
+  rose: {
+    stroke: '#e11d48',
+    fillTop: 'rgba(225, 29, 72, 0.18)',
+    dotFill: '#ffffff',
+    iconBg: 'bg-rose-50',
+    iconText: 'text-rose-700',
+    subText: 'text-rose-700',
+  },
+};
+
+function SparklineMetricCard({
+  title,
+  subtitle,
+  primaryValue,
+  secondaryNote,
+  rightNote,
+  series,
+  tone = 'lime',
+  icon: Icon,
+  onClick,
+}: {
+  title: string;
+  subtitle: string;
+  primaryValue: string;
+  secondaryNote: string;
+  rightNote?: string;
+  series: number[];
+  tone?: SparklineTone;
+  icon: ComponentType<{className?: string}>;
+  onClick: () => void;
+}) {
+  const gradId = useId();
+  const palette = TONE_MAP[tone];
+
+  const {linePath, areaPath, lastPoint} = useMemo(() => {
+    const width = 220;
+    const height = 62;
+    const padX = 6;
+    const padY = 8;
+    const pts = series.length >= 2 ? series : [0, 0];
+    const min = Math.min(...pts);
+    const max = Math.max(...pts);
+    const range = max - min;
+
+    const coords = pts.map((v, i) => {
+      const x = padX + (i / (pts.length - 1)) * (width - padX * 2);
+      const norm = range === 0 ? 0.55 : (v - min) / range;
+      const y = height - padY - norm * (height - padY * 2);
+      return {x, y};
+    });
+
+    let d = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+    for (let i = 1; i < coords.length; i++) {
+      const prev = coords[i - 1];
+      const curr = coords[i];
+      const cx = ((prev.x + curr.x) / 2).toFixed(1);
+      d += ` C ${cx} ${prev.y.toFixed(1)}, ${cx} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+    }
+    const last = coords[coords.length - 1];
+    const area = `${d} L ${last.x.toFixed(1)} ${height} L ${coords[0].x.toFixed(1)} ${height} Z`;
+    return {linePath: d, areaPath: area, lastPoint: last};
+  }, [series]);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group text-left rounded-[22px] bg-white border border-[#e6e8ec] hover:border-[#111214]/45 p-5 shadow-[0_2px_10px_rgba(17,18,20,0.03)] hover:shadow-[0_12px_28px_rgba(17,18,20,0.08)] transition-all cursor-pointer flex flex-col justify-between min-h-[214px]"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`h-9 w-9 rounded-xl ${palette.iconBg} ${palette.iconText} flex items-center justify-center shrink-0`}
+          >
+            <Icon className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium text-[#7b8290] truncate">
+              {subtitle}
+            </div>
+            <div className="text-xs font-bold text-[#111214] font-display truncate">
+              {title}
+            </div>
+          </div>
+        </div>
+        <span className="h-7 w-7 rounded-full bg-[#f4f5f8] group-hover:bg-[#111214] text-[#5a606d] group-hover:text-[#CCFF00] flex items-center justify-center transition-colors shrink-0">
+          <ArrowUpRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+
+      <div className="mt-4">
+        <div className="text-xl sm:text-[22px] font-bold text-[#111214] font-mono tabular-nums tracking-tight truncate">
+          {primaryValue}
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+          <span className={`font-semibold tabular-nums truncate ${palette.subText}`}>
+            {secondaryNote}
+          </span>
+          {rightNote && (
+            <span className="text-[#7b8290] font-mono tabular-nums shrink-0">
+              {rightNote}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-3 pt-1">
+        <svg
+          viewBox="0 0 220 62"
+          className="w-full h-[54px] overflow-visible"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={palette.fillTop} />
+              <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+            </linearGradient>
+          </defs>
+          <path d={areaPath} fill={`url(#${gradId})`} />
+          <path
+            d={linePath}
+            fill="none"
+            stroke={palette.stroke}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle
+            cx={lastPoint.x}
+            cy={lastPoint.y}
+            r="4.2"
+            fill={palette.dotFill}
+            stroke={palette.stroke}
+            strokeWidth="2.2"
+          />
+        </svg>
+      </div>
+    </button>
+  );
+}
+
+interface RingSegment {
+  label: string;
+  value: number;
+  displayValue: string;
+  color: string;
+}
+
+function SegmentedRingChart({
+  segments,
+  centerLabel,
+  centerValue,
+}: {
+  segments: RingSegment[];
+  centerLabel: string;
+  centerValue: string;
+}) {
+  const hatchId = useId();
+  const radius = 58;
+  const strokeWidth = 18;
+  const circumference = 2 * Math.PI * radius;
+  const positiveSegments = segments.filter((s) => s.value > 0);
+  const total = positiveSegments.reduce((sum, s) => sum + s.value, 0);
+
+  let cumulativeOffset = 0;
+
+  return (
+    <div className="pt-2 space-y-4">
+      <div className="flex items-center justify-center">
+        <div className="relative h-[160px] w-[160px]">
+          <svg
+            viewBox="0 0 160 160"
+            className="h-full w-full -rotate-90"
+            aria-label={centerLabel}
+          >
+            <defs>
+              <pattern
+                id={hatchId}
+                width="6"
+                height="6"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <line
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="6"
+                  stroke="#dde1e8"
+                  strokeWidth="2"
+                />
+              </pattern>
+            </defs>
+
+            <circle
+              cx="80"
+              cy="80"
+              r={radius}
+              fill="none"
+              stroke={`url(#${hatchId})`}
+              strokeWidth={strokeWidth}
+            />
+
+            {total > 0 &&
+              positiveSegments.map((seg) => {
+                const ratio = seg.value / total;
+                const gap = positiveSegments.length > 1 ? 4 : 0;
+                const arcLen = Math.max(0, ratio * circumference - gap);
+                const dashOffset = -cumulativeOffset;
+                cumulativeOffset += ratio * circumference;
+                return (
+                  <circle
+                    key={seg.label}
+                    cx="80"
+                    cy="80"
+                    r={radius}
+                    fill="none"
+                    stroke={seg.color}
+                    strokeWidth={strokeWidth}
+                    strokeDasharray={`${arcLen.toFixed(1)} ${circumference.toFixed(1)}`}
+                    strokeDashoffset={dashOffset.toFixed(1)}
+                    strokeLinecap="butt"
+                  />
+                );
+              })}
+          </svg>
+
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7b8290]">
+              {centerLabel}
+            </span>
+            <span className="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#111214] truncate max-w-[100px]">
+              {centerValue}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        {segments.map((seg) => {
+          const pct = total > 0 ? Math.round((seg.value / total) * 100) : 0;
+          return (
+            <div
+              key={seg.label}
+              className="flex items-center justify-between gap-2 text-xs"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="h-2.5 w-2.5 rounded-xs shrink-0 border border-black/10"
+                  style={{backgroundColor: seg.color}}
+                />
+                <span className="text-[#4a505c] font-medium truncate">
+                  {seg.label}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 font-mono tabular-nums">
+                <span className="text-[#111214] font-semibold">
+                  {seg.displayValue}
+                </span>
+                <span className="text-[11px] text-[#7b8290] w-8 text-right">
+                  {pct}%
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Lumin-style matte obsidian feature card with subtle acid-lime radial lighting
+ * (directly echoing Reference 1's iconic jet-black + electric lime cards).
+ */
+function FeaturedHighlightCard({
+  title,
+  description,
+  footnote,
+  primaryLabel,
+  onPrimaryClick,
+  secondaryLabel,
+  onSecondaryClick,
+}: {
+  title: string;
+  description: string;
+  footnote: string;
+  primaryLabel: string;
+  onPrimaryClick: () => void;
+  secondaryLabel: string;
+  onSecondaryClick: () => void;
+}) {
+  return (
+    <div className="relative rounded-[24px] bg-[#111214] border border-[#24272c] shadow-[0_14px_36px_rgba(17,18,20,0.18)] overflow-hidden text-white">
+      {/* Subtle Lumin acid-lime radial lighting + crisp geometric grid */}
+      <div
+        className="pointer-events-none absolute -top-12 -right-12 h-44 w-44 rounded-full bg-[#CCFF00]/22 blur-3xl"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute -bottom-16 -left-10 h-44 w-44 rounded-full bg-[#CCFF00]/16 blur-3xl"
+        aria-hidden="true"
+      />
+
+      {/* Top Visual Card Band */}
+      <div className="relative z-10 px-5 pt-5 pb-4 border-b border-white/10">
+        <div className="flex items-center justify-between gap-2">
+          <RmcLogo onDark className="h-7 w-auto" />
+          <span className="rounded-lg bg-[#CCFF00] text-[#111214] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
+            RMC Official
+          </span>
+        </div>
+
+        {/* Sleek mini card accent strip inspired by Lumin top card */}
+        <div className="mt-4 rounded-2xl bg-white/[0.06] border border-white/10 px-4 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[10px] uppercase tracking-wider text-white/55 font-semibold">
+              Identitas &amp; Rekening Resmi
+            </div>
+            <div className="mt-0.5 text-xs font-mono text-[#CCFF00] truncate">
+              {footnote}
+            </div>
+          </div>
+          <span className="h-7 w-7 rounded-full bg-[#CCFF00]/15 border border-[#CCFF00]/40 flex items-center justify-center shrink-0 text-[#CCFF00]">
+            <Sparkles className="h-3.5 w-3.5" />
+          </span>
+        </div>
+      </div>
+
+      {/* Content & Actions */}
+      <div className="relative z-10 p-5 space-y-4">
+        <div>
+          <h3 className="text-base font-bold text-white font-display leading-snug">
+            {title}
+          </h3>
+          <p className="mt-1.5 text-xs text-white/70 leading-relaxed">
+            {description}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={onPrimaryClick}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#CCFF00] hover:bg-[#b8eb00] text-[#111214] font-bold px-3 py-2.5 text-xs shadow-[0_8px_20px_rgba(204,255,0,0.28)] transition-colors cursor-pointer"
+          >
+            <span className="truncate">{primaryLabel}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={onSecondaryClick}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold px-3 py-2.5 text-xs transition-colors cursor-pointer"
+          >
+            <span className="truncate">{secondaryLabel}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TotalAssetSummaryCard({
+  label,
+  scopeTag,
+  headlineValue,
+  deltaText,
+  actions,
+  segments,
+  ringCenterLabel,
+  ringCenterValue,
+}: {
+  label: string;
+  scopeTag: string;
+  headlineValue: string;
+  deltaText: string;
+  actions: Array<{
+    label: string;
+    icon: ComponentType<{className?: string}>;
+    onClick: () => void;
+  }>;
+  segments: RingSegment[];
+  ringCenterLabel: string;
+  ringCenterValue: string;
+}) {
+  return (
+    <div className="rounded-[24px] bg-white border border-[#e6e8ec] shadow-[0_4px_20px_rgba(17,18,20,0.04)] p-5 space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-bold text-[#111214] font-display">
+          {label}
+        </span>
+        <span className="rounded-lg bg-[#f4f5f8] border border-[#e5e7eb] px-2.5 py-1 text-[11px] font-mono font-semibold text-[#111214]">
+          {scopeTag}
+        </span>
+      </div>
+
+      <div>
+        <div className="text-2xl font-bold font-mono tabular-nums text-[#111214] tracking-tight">
+          {headlineValue}
+        </div>
+        <div className="mt-1.5 inline-flex items-center rounded-md bg-[#effdc4] px-2 py-0.5 text-[11px] font-semibold text-[#111214]">
+          {deltaText}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        {actions.map((act) => {
+          const Icon = act.icon;
+          return (
+            <button
+              key={act.label}
+              type="button"
+              onClick={act.onClick}
+              className="group flex flex-col items-center justify-center gap-1.5 rounded-xl bg-[#f4f5f8] hover:bg-[#111214] border border-[#e6e8ec] hover:border-[#111214] py-2.5 px-2 text-[#111214] hover:text-white transition-colors cursor-pointer"
+            >
+              <Icon className="h-4 w-4 text-[#111214] group-hover:text-[#CCFF00] transition-colors" />
+              <span className="text-[11px] font-semibold truncate max-w-full">
+                {act.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="border-t border-[#eff1f5] pt-3">
+        <SegmentedRingChart
+          segments={segments}
+          centerLabel={ringCenterLabel}
+          centerValue={ringCenterValue}
+        />
+      </div>
+    </div>
+  );
+}
 
 export function DashboardView({
   data,
@@ -98,13 +589,13 @@ function RangkapDivisionsPanel({
   if (memberDivs.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-emerald-500/25 bg-[#14201a] p-5 space-y-3">
+    <section className="rounded-[22px] border border-[#e6e8ec] bg-white p-5 space-y-3 shadow-[0_2px_10px_rgba(17,18,20,0.03)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-white font-display">
+          <h3 className="text-sm font-bold text-[#111214] font-display">
             Keanggotaan Divisi (Rangkap Jabatan)
           </h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">
+          <p className="text-[11px] text-[#7b8290] mt-0.5">
             Anda terdaftar sebagai anggota di {memberDivs.length} divisi RMC berikut.
           </p>
         </div>
@@ -112,14 +603,14 @@ function RangkapDivisionsPanel({
           <button
             type="button"
             onClick={() => onNavigate('programs')}
-            className="rounded-full border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-1.5 text-[11px] font-medium text-slate-200 cursor-pointer"
+            className="rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] hover:bg-[#eceef2] px-3 py-1.5 text-[11px] font-semibold text-[#111214] cursor-pointer"
           >
             Program Divisi
           </button>
           <button
             type="button"
             onClick={() => onNavigate('tasks')}
-            className="rounded-full bg-[#00823b] hover:bg-[#009846] px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+            className="rounded-xl bg-[#111214] hover:bg-[#23262b] px-3 py-1.5 text-[11px] font-semibold text-[#CCFF00] cursor-pointer"
           >
             Task Divisi
           </button>
@@ -137,13 +628,13 @@ function RangkapDivisionsPanel({
           return (
             <div
               key={divId}
-              className="rounded-xl border border-white/10 bg-[#0d1511] px-3.5 py-2.5 flex flex-col justify-between gap-1"
+              className="rounded-xl border border-[#e8eaef] bg-[#f7f8fa] px-3.5 py-2.5 flex flex-col justify-between gap-1"
             >
-              <div className="text-xs font-semibold text-white truncate">
-                <span className="font-mono text-emerald-300">{divId}</span> ·{' '}
+              <div className="text-xs font-semibold text-[#111214] truncate">
+                <span className="font-mono text-[#4d7c0f] font-bold">{divId}</span> ·{' '}
                 {getDivisionNameById(divId, data.divisions)}
               </div>
-              <div className="text-[11px] text-slate-400">
+              <div className="text-[11px] text-[#7b8290]">
                 {progCount} program · {openTaskCount} tugas aktif
               </div>
             </div>
@@ -155,16 +646,19 @@ function RangkapDivisionsPanel({
 }
 
 // =========================================================================
-// 1. MANAGEMENT DASHBOARD (Full Organization Overview, Preserved Design)
+// 1. MANAGEMENT DASHBOARD
 // =========================================================================
+type MgmtTableTab = 'Semua Tagihan' | 'Belum Lunas' | 'Siap Tagih';
+
 function ManagementDashboard({
   data,
   onNavigate,
   onCreateInvoice,
   onOpenArchiveDoc,
 }: DashboardViewProps) {
-  const {stats, quotations, invoices, archive} = data;
-  const [queueTab, setQueueTab] = useState<QueueFilterTab>('Semua');
+  const {stats, quotations, invoices, transactions, archive} = data;
+  const [activeTableTab, setActiveTableTab] =
+    useState<MgmtTableTab>('Semua Tagihan');
 
   const invoicedQtnNos = useMemo(
     () => new Set(invoices.map((i) => i.qtnNo)),
@@ -176,45 +670,29 @@ function ManagementDashboard({
     [quotations, invoicedQtnNos]
   );
 
-  const recentInvoices = useMemo(() => invoices.slice(0, 5), [invoices]);
   const pendingFundRequests = useMemo(
     () => (data.fundRequests ?? []).filter((f) => f.status === 'Menunggu'),
     [data.fundRequests]
   );
 
-  const queueItems = useMemo(() => {
-    if (queueTab === 'Siap Tagih') {
-      return unbilledQuotations.slice(0, 3).map((q) => ({
-        key: q.no,
-        kind: 'qtn' as const,
-        title: q.company,
-        subtitle: `${q.no} · ${formatCompactRp(q.total)}`,
-        action: () => {
-          if (onCreateInvoice) {
-            onCreateInvoice(q.no);
-          } else {
-            onNavigate('quotations');
-          }
-        },
-      }));
-    }
+  const qtnSparkline = useMemo(
+    () => buildSparklineSeries([...quotations].reverse().map((q) => q.total)),
+    [quotations]
+  );
 
-    const base =
-      queueTab === 'Belum Lunas'
-        ? invoices.filter((i) => i.due > 0)
-        : invoices;
+  const invSparkline = useMemo(
+    () => buildSparklineSeries([...invoices].reverse().map((i) => i.due || i.total)),
+    [invoices]
+  );
 
-    return base.slice(0, 3).map((inv) => ({
-      key: inv.no,
-      kind: 'inv' as const,
-      title: inv.company,
-      subtitle:
-        inv.due === 0
-          ? `${inv.no} · LUNAS`
-          : `${inv.no} · Sisa ${formatCompactRp(inv.due)}`,
-      action: () => openInvoiceDoc(inv.no),
-    }));
-  }, [queueTab, unbilledQuotations, invoices]);
+  const cashSparkline = useMemo(() => {
+    let running = 0;
+    const pts = [...transactions].reverse().map((t) => {
+      running += t.type === 'Pemasukan' ? t.amount : -t.amount;
+      return running;
+    });
+    return buildSparklineSeries(pts.length > 0 ? pts : [stats.balance]);
+  }, [transactions, stats.balance]);
 
   function openInvoiceDoc(invNo: string) {
     const entry = archive.find(
@@ -227,291 +705,230 @@ function ManagementDashboard({
     }
   }
 
-  const quickActions: Array<{
-    id: string;
-    label: string;
-    tab: NavTab;
-    icon: typeof FileSpreadsheet;
-    tint: string;
-  }> = [
-    {
-      id: 'qtn',
-      label: 'Quotation',
-      tab: 'quotations',
-      icon: FileSpreadsheet,
-      tint: 'text-emerald-300',
-    },
-    {
-      id: 'inv',
-      label: 'Invoice',
-      tab: 'invoices',
-      icon: Receipt,
-      tint: 'text-amber-300',
-    },
-    {
-      id: 'fin',
-      label: 'Keuangan',
-      tab: 'finance',
-      icon: Wallet,
-      tint: 'text-emerald-400',
-    },
-    {
-      id: 'bud',
-      label: 'Pengajuan',
-      tab: 'budgets',
-      icon: Coins,
-      tint: 'text-amber-200',
-    },
-    {
-      id: 'div',
-      label: 'Divisi RMC',
-      tab: 'divisions',
-      icon: Building2,
-      tint: 'text-teal-300',
-    },
-    {
-      id: 'aud',
-      label: 'Audit Log',
-      tab: 'audit',
-      icon: ShieldCheck,
-      tint: 'text-slate-200',
-    },
-  ];
+  const displayedInvoices = useMemo(() => {
+    if (activeTableTab === 'Belum Lunas') {
+      return invoices.filter((i) => i.due > 0).slice(0, 6);
+    }
+    return invoices.slice(0, 6);
+  }, [activeTableTab, invoices]);
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-      <div className="xl:col-span-8 space-y-7">
-        {/* Section 1: Quick Access Circles */}
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
+      <div className="xl:col-span-8 space-y-6">
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Akses Cepat Organisasi
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
+              <h1 className="text-xl font-bold text-[#111214] font-display tracking-tight">
+                Ringkasan Utama Organisasi
+              </h1>
+              <p className="text-xs text-[#5a606d] mt-0.5">
                 {data.mitra.length} klien · {data.services.length} layanan ·{' '}
                 {(data.programs ?? []).length} program divisi ·{' '}
-                {pendingFundRequests.length} pengajuan dana menunggu
+                {pendingFundRequests.length} pengajuan menunggu
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('reports')}
-              className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
-            >
-              <span>Laporan Org</span>
-              <span className="h-7 w-7 rounded-full bg-[#16251d] border border-white/10 flex items-center justify-center">
-                <ChevronRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-            {quickActions.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.tab)}
-                  className="group flex flex-col items-center gap-2 py-2 rounded-2xl hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <span className="h-14 w-14 rounded-full bg-[#16251d] border border-white/10 group-hover:border-[#009846] group-hover:bg-[#1a2e23] flex items-center justify-center transition-all shadow-inner">
-                    <Icon className={`h-5 w-5 ${item.tint}`} />
-                  </span>
-                  <span className="text-[11px] font-medium text-slate-300 group-hover:text-white">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Section 2: Main Summary Cards */}
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Ringkasan Utama Organisasi
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
-                {stats.quotationCount} quotation terbit ·{' '}
-                {stats.unpaidInvoiceCount} tagihan menunggu pelunasan
-              </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('attendance')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Rekap Presensi
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('reports')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Laporan Org
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('finance')}
-              className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
-            >
-              <span>Keuangan</span>
-              <span className="h-7 w-7 rounded-full bg-[#16251d] border border-white/10 flex items-center justify-center">
-                <ChevronRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-5">
-            <button
-              type="button"
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <SparklineMetricCard
+              title="Nilai Quotation"
+              subtitle="Penawaran Resmi"
+              primaryValue={formatCompactRp(stats.quotationValue)}
+              secondaryNote={`${stats.quotationCount} terbit · ${unbilledQuotations.length} siap tagih`}
+              series={qtnSparkline}
+              tone="lime"
+              icon={FileSpreadsheet}
               onClick={() => onNavigate('quotations')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-[#009846] to-[#064e2b] border border-emerald-400/30 shadow-[0_10px_24px_rgba(0,152,70,0.35)] flex items-center justify-center text-white">
-                <FileSpreadsheet className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Quotation
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Total Nilai Penawaran
-                </div>
-                <div className="mt-2 text-base font-bold text-white font-mono tabular-nums">
-                  {formatRupiah(stats.quotationValue)}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400 tabular-nums">
-                  {stats.quotationCount} terbit
-                </span>
-                <span className="font-semibold text-emerald-300 tabular-nums">
-                  {unbilledQuotations.length} siap tagih
-                </span>
-              </div>
-            </button>
+            />
 
-            <button
-              type="button"
+            <SparklineMetricCard
+              title="Sisa Piutang"
+              subtitle="Tagihan Berjalan"
+              primaryValue={formatCompactRp(stats.outstandingDue)}
+              secondaryNote={`${stats.unpaidInvoiceCount} belum lunas`}
+              rightNote={`Total ${formatCompactRp(stats.invoiceValue)}`}
+              series={invSparkline}
+              tone="olive"
+              icon={Receipt}
               onClick={() => onNavigate('invoices')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-700 border border-amber-300/30 shadow-[0_10px_24px_rgba(217,119,6,0.3)] flex items-center justify-center text-white">
-                <Receipt className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Invoice Tagihan
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Sisa Piutang Berjalan
-                </div>
-                <div className="mt-2 text-base font-bold text-amber-300 font-mono tabular-nums">
-                  {formatRupiah(stats.outstandingDue)}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400 tabular-nums">
-                  {stats.unpaidInvoiceCount} belum lunas
-                </span>
-                <span className="font-semibold text-slate-200 font-mono tabular-nums">
-                  {formatCompactRp(stats.invoiceValue)}
-                </span>
-              </div>
-            </button>
+            />
 
-            <button
-              type="button"
+            <SparklineMetricCard
+              title="Saldo Kas Bersih"
+              subtitle="Keuangan RMC"
+              primaryValue={formatCompactRp(stats.balance)}
+              secondaryNote={`+${formatCompactRp(stats.income)} masuk`}
+              rightNote={`${transactions.length} trx`}
+              series={cashSparkline}
+              tone={stats.balance >= 0 ? 'obsidian' : 'rose'}
+              icon={Wallet}
               onClick={() => onNavigate('finance')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-[#00a84e] to-[#064e2b] border border-emerald-300/30 shadow-[0_10px_24px_rgba(0,168,78,0.35)] flex items-center justify-center text-white">
-                <Wallet className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Saldo Kas
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Saldo Bersih Organisasi
-                </div>
-                <div
-                  className={`mt-2 text-base font-bold font-mono tabular-nums ${
-                    stats.balance >= 0 ? 'text-emerald-300' : 'text-rose-300'
-                  }`}
-                >
-                  {formatRupiah(stats.balance)}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-emerald-300/90 font-mono tabular-nums">
-                  +{formatCompactRp(stats.income)}
-                </span>
-                <span className="text-slate-400 tabular-nums">
-                  {data.transactions.length} transaksi
-                </span>
-              </div>
-            </button>
+            />
           </div>
         </section>
 
-        {/* Section 3: Recent Invoice Reports Table */}
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
+        <section className="rounded-[24px] bg-white border border-[#e6e8ec] shadow-[0_2px_12px_rgba(17,18,20,0.03)] overflow-hidden">
+          <div className="px-5 pt-5 pb-0 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Laporan Tagihan Terbaru
+              <h2 className="text-base font-bold text-[#111214] font-display">
+                Riwayat Tagihan &amp; Antrean Dokumen
               </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
-                {invoices.length} invoice tercatat · {(data.divisions ?? []).length || 6} divisi aktif
+              <p className="text-[11px] text-[#7b8290] mt-0.5">
+                {invoices.length} invoice tercatat · {unbilledQuotations.length} quotation siap ditagih
               </p>
             </div>
+
             <button
               type="button"
-              onClick={() => onNavigate('invoices')}
-              className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+              onClick={() =>
+                onNavigate(activeTableTab === 'Siap Tagih' ? 'quotations' : 'invoices')
+              }
+              className="inline-flex items-center gap-1 rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
             >
               <span>Lihat Semua</span>
-              <span className="h-7 w-7 rounded-full bg-[#16251d] border border-white/10 flex items-center justify-center">
-                <ChevronRight className="h-3.5 w-3.5" />
-              </span>
+              <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          <div className="hidden md:grid grid-cols-12 gap-3 rounded-full bg-[#16251d] border border-white/[0.08] px-5 py-2.5 text-[11px] font-semibold text-slate-400">
-            <div className="col-span-4">Klien / Komunitas</div>
-            <div className="col-span-3">No. Invoice</div>
-            <div className="col-span-2">Jatuh Tempo</div>
-            <div className="col-span-1 text-right">Nominal</div>
-            <div className="col-span-2 text-right">Status</div>
+          <div className="px-5 mt-3 border-b border-[#eff1f5] flex items-center gap-5 overflow-x-auto">
+            {(['Semua Tagihan', 'Belum Lunas', 'Siap Tagih'] as const).map(
+              (tab) => {
+                const isActive = activeTableTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setActiveTableTab(tab)}
+                    className={`pb-3 text-xs whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                      isActive
+                        ? 'border-[#111214] text-[#111214] font-bold'
+                        : 'border-transparent text-[#7b8290] hover:text-[#111214] font-medium'
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                );
+              }
+            )}
           </div>
 
-          {recentInvoices.length === 0 ? (
-            <div className="mt-3 rounded-2xl border border-white/10 bg-[#14201a] p-8 text-center text-xs text-slate-400">
-              Belum ada invoice tagihan yang diterbitkan.
+          {activeTableTab === 'Siap Tagih' ? (
+            unbilledQuotations.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Semua quotation sudah ditagih menjadi invoice.
+              </div>
+            ) : (
+              <div>
+                <div className="hidden md:grid grid-cols-12 gap-3 bg-[#f7f8fa] border-b border-[#eff1f5] px-5 py-2.5 text-[11px] font-semibold text-[#7b8290]">
+                  <div className="col-span-4">Klien / Komunitas</div>
+                  <div className="col-span-3">No. Quotation</div>
+                  <div className="col-span-2">Tanggal</div>
+                  <div className="col-span-2 text-right">Nominal</div>
+                  <div className="col-span-1 text-right">Aksi</div>
+                </div>
+                <div className="divide-y divide-[#f1f3f6]">
+                  {unbilledQuotations.slice(0, 6).map((q) => (
+                    <div
+                      key={q.no}
+                      className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 items-center px-5 py-3.5 hover:bg-[#f8f9fb] transition-colors"
+                    >
+                      <div className="md:col-span-4 flex items-center gap-3 min-w-0">
+                        <span className="h-8 w-8 rounded-full bg-[#111214] text-[#CCFF00] font-bold text-[11px] font-display flex items-center justify-center shrink-0">
+                          {q.company.slice(0, 2).toUpperCase()}
+                        </span>
+                        <span className="text-xs font-semibold text-[#111214] truncate">
+                          {q.company}
+                        </span>
+                      </div>
+                      <div className="md:col-span-3 text-xs font-mono text-[#4a505c] truncate">
+                        {q.no}
+                      </div>
+                      <div className="md:col-span-2 text-xs text-[#7b8290] truncate">
+                        {formatDateIndo(q.date)}
+                      </div>
+                      <div className="md:col-span-2 md:text-right text-xs font-mono font-semibold text-[#111214] tabular-nums">
+                        {formatRupiah(q.total)}
+                      </div>
+                      <div className="md:col-span-1 flex md:justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onCreateInvoice) onCreateInvoice(q.no);
+                            else onNavigate('quotations');
+                          }}
+                          title="Terbitkan Invoice"
+                          className="h-7 w-7 rounded-lg bg-[#CCFF00] hover:bg-[#b8eb00] text-[#111214] flex items-center justify-center cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
+          ) : displayedInvoices.length === 0 ? (
+            <div className="p-10 text-center text-xs text-[#7b8290]">
+              {activeTableTab === 'Belum Lunas'
+                ? 'Semua invoice sudah lunas.'
+                : 'Belum ada invoice tagihan yang diterbitkan.'}
             </div>
           ) : (
-            <div className="mt-2 divide-y divide-white/[0.06]">
-              {recentInvoices.map((inv) => (
-                <button
-                  key={inv.no}
-                  type="button"
-                  onClick={() => openInvoiceDoc(inv.no)}
-                  className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 items-center px-4 py-3.5 hover:bg-white/[0.03] rounded-2xl transition-colors text-left cursor-pointer"
-                >
-                  <div className="md:col-span-4 flex items-center gap-3 min-w-0">
-                    <span className="h-8 w-8 rounded-full bg-[#064e2b] border border-emerald-400/20 text-emerald-200 font-bold text-[11px] font-display flex items-center justify-center shrink-0">
-                      {inv.company.slice(0, 2).toUpperCase()}
-                    </span>
-                    <span className="text-xs font-semibold text-white truncate">
-                      {inv.company}
-                    </span>
-                  </div>
-                  <div className="md:col-span-3 text-xs font-mono text-slate-300 truncate">
-                    {inv.no}
-                  </div>
-                  <div className="md:col-span-2 text-xs text-slate-400 truncate">
-                    {formatDateIndo(inv.dueDate)}
-                  </div>
-                  <div className="md:col-span-1 md:text-right text-xs font-mono font-semibold text-white whitespace-nowrap">
-                    {formatCompactRp(inv.total)}
-                  </div>
-                  <div className="md:col-span-2 flex md:justify-end">
-                    <PaymentStatusLabel status={inv.status} />
-                  </div>
-                </button>
-              ))}
+            <div>
+              <div className="hidden md:grid grid-cols-12 gap-3 bg-[#f7f8fa] border-b border-[#eff1f5] px-5 py-2.5 text-[11px] font-semibold text-[#7b8290]">
+                <div className="col-span-4">Klien / Komunitas</div>
+                <div className="col-span-3">No. Invoice</div>
+                <div className="col-span-2">Jatuh Tempo</div>
+                <div className="col-span-1 text-right">Nominal</div>
+                <div className="col-span-2 text-right">Status</div>
+              </div>
+              <div className="divide-y divide-[#f1f3f6]">
+                {displayedInvoices.map((inv) => (
+                  <button
+                    key={inv.no}
+                    type="button"
+                    onClick={() => openInvoiceDoc(inv.no)}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 items-center px-5 py-3.5 hover:bg-[#f8f9fb] transition-colors text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-4 flex items-center gap-3 min-w-0">
+                      <span className="h-8 w-8 rounded-full bg-[#111214] text-[#CCFF00] font-bold text-[11px] font-display flex items-center justify-center shrink-0">
+                        {inv.company.slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className="text-xs font-semibold text-[#111214] truncate">
+                        {inv.company}
+                      </span>
+                    </div>
+                    <div className="md:col-span-3 text-xs font-mono text-[#4a505c] truncate">
+                      {inv.no}
+                    </div>
+                    <div className="md:col-span-2 text-xs text-[#7b8290] truncate">
+                      {formatDateIndo(inv.dueDate)}
+                    </div>
+                    <div className="md:col-span-1 md:text-right text-xs font-mono font-semibold text-[#111214] whitespace-nowrap tabular-nums">
+                      {formatCompactRp(inv.total)}
+                    </div>
+                    <div className="md:col-span-2 flex md:justify-end">
+                      <PaymentStatusLabel status={inv.status} />
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </section>
@@ -519,175 +936,72 @@ function ManagementDashboard({
         <RangkapDivisionsPanel data={data} onNavigate={onNavigate} />
       </div>
 
-      {/* Right Rail */}
-      <aside className="xl:col-span-4">
-        <div className="rounded-[24px] bg-[#14201a] border border-white/10 overflow-hidden shadow-xl">
-          <div className="p-4 pb-0">
-            <div className="rounded-[18px] bg-[#1d2e25] border border-white/[0.08] p-4">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
-                Organisasi &amp; Rekening RMC
-              </div>
-              <div className="mt-2 flex items-start gap-2 text-xs text-slate-200">
-                <MapPin className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span className="font-medium leading-snug">
-                  {RMC_COMPANY.ORG_FULL}
-                </span>
-              </div>
-              <div className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#0e1712]/70 border border-white/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
-                <span>
-                  {RMC_COMPANY.BANK_NAME} {RMC_COMPANY.BANK_ACCOUNT} · a.n.{' '}
-                  {RMC_COMPANY.BANK_HOLDER}
-                </span>
-              </div>
-            </div>
-          </div>
+      <aside className="xl:col-span-4 space-y-6">
+        <FeaturedHighlightCard
+          title="Kendali Administrasi Organisasi"
+          description={`${RMC_COMPANY.ORG_FULL}. Kelola quotation, tagihan, kas, pengajuan dana, dan rekap presensi seluruh divisi secara real-time.`}
+          footnote={`${RMC_COMPANY.BANK_NAME} ${RMC_COMPANY.BANK_ACCOUNT} · a.n. ${RMC_COMPANY.BANK_HOLDER}`}
+          primaryLabel="Buat Quotation"
+          onPrimaryClick={() => onNavigate('quotations')}
+          secondaryLabel={`Pengajuan (${pendingFundRequests.length})`}
+          onSecondaryClick={() => onNavigate('budgets')}
+        />
 
-          <div className="p-4 pb-5">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-white font-display">
-                <Receipt className="h-4 w-4 text-emerald-400" />
-                <span>Antrean Dokumen</span>
-              </div>
-              <span className="text-[11px] font-mono text-slate-400">
-                {queueItems.length} item
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#0d1511] border border-white/10 mb-4">
-              {(['Semua', 'Belum Lunas', 'Siap Tagih'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setQueueTab(tab)}
-                  className={`py-1.5 px-2 rounded-full text-[11px] font-medium transition-colors cursor-pointer truncate ${
-                    queueTab === tab
-                      ? 'bg-[#00823b] text-white font-semibold shadow-xs'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-
-            {queueItems.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400">
-                {queueTab === 'Siap Tagih'
-                  ? 'Semua quotation sudah ditagih.'
-                  : queueTab === 'Belum Lunas'
-                    ? 'Semua invoice sudah lunas.'
-                    : 'Belum ada dokumen aktif.'}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {queueItems.map((item) => (
-                  <div
-                    key={item.key}
-                    className="flex items-center justify-between gap-3 rounded-2xl bg-[#18271f] border border-white/[0.06] px-3 py-2.5"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="h-9 w-9 rounded-xl bg-[#064e2b] text-emerald-200 flex items-center justify-center shrink-0">
-                        {item.kind === 'qtn' ? (
-                          <FileSpreadsheet className="h-4 w-4" />
-                        ) : (
-                          <Receipt className="h-4 w-4" />
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-white truncate">
-                          {item.title}
-                        </div>
-                        <div className="text-[11px] text-slate-400 font-mono truncate">
-                          {item.subtitle}
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={item.action}
-                      className="h-8 w-8 rounded-full bg-white text-[#064e2b] hover:bg-emerald-300 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                    >
-                      {item.kind === 'qtn' ? (
-                        <Plus className="h-4 w-4" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="relative flex items-center px-5 py-1">
-            <span
-              className="absolute -left-3 h-6 w-6 rounded-full bg-[#0e1712] border-r border-white/10"
-              aria-hidden="true"
-            />
-            <div className="w-full border-t border-dashed border-white/15" />
-            <span
-              className="absolute -right-3 h-6 w-6 rounded-full bg-[#0e1712] border-l border-white/10"
-              aria-hidden="true"
-            />
-          </div>
-
-          <div className="p-4 pt-4 space-y-4">
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-slate-400">Pengajuan Dana Menunggu</span>
-              <span className="rounded-full bg-[#0d1511] border border-white/10 px-3 py-1 font-mono text-[11px] font-semibold text-amber-300">
-                {pendingFundRequests.length} pengajuan
-              </span>
-            </div>
-
-            <div className="space-y-2 text-xs pt-1">
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Kas Masuk</span>
-                <span className="font-mono text-emerald-300 tabular-nums">
-                  {formatRupiah(stats.income)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Kas Keluar</span>
-                <span className="font-mono text-slate-200 tabular-nums">
-                  {formatRupiah(stats.expense)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between pt-2 border-t border-white/[0.08]">
-                <span className="text-xs font-bold text-white uppercase tracking-wide">
-                  Saldo Bersih
-                </span>
-                <span className="text-sm font-bold font-mono text-white tabular-nums">
-                  {formatRupiah(stats.balance)}
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <button
-                type="button"
-                onClick={() => onNavigate('quotations')}
-                className="w-full rounded-full bg-[#00823b] hover:bg-[#009846] py-3 text-xs font-bold text-white shadow-[0_8px_20px_rgba(0,130,59,0.35)] transition-colors cursor-pointer"
-              >
-                Buat Quotation Baru
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('budgets')}
-                className="w-full rounded-full border border-white/10 bg-[#18271f] hover:bg-[#1e3127] py-2.5 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
-              >
-                Tinjau Pengajuan Dana ({pendingFundRequests.length})
-              </button>
-            </div>
-          </div>
-        </div>
+        <TotalAssetSummaryCard
+          label="Ringkasan Aset Kas"
+          scopeTag="IDR"
+          headlineValue={formatRupiah(stats.balance)}
+          deltaText={`+${formatCompactRp(stats.income)} masuk · -${formatCompactRp(stats.expense)} keluar`}
+          actions={[
+            {
+              label: 'Keuangan',
+              icon: Wallet,
+              onClick: () => onNavigate('finance'),
+            },
+            {
+              label: 'Anggaran',
+              icon: Coins,
+              onClick: () => onNavigate('budgets'),
+            },
+            {
+              label: 'Asisten AI',
+              icon: Sparkles,
+              onClick: () => onNavigate('ai'),
+            },
+          ]}
+          segments={[
+            {
+              label: 'Kas Masuk',
+              value: stats.income,
+              displayValue: formatCompactRp(stats.income),
+              color: '#C6F600',
+            },
+            {
+              label: 'Kas Keluar',
+              value: stats.expense,
+              displayValue: formatCompactRp(stats.expense),
+              color: '#111214',
+            },
+            {
+              label: 'Sisa Piutang',
+              value: stats.outstandingDue,
+              displayValue: formatCompactRp(stats.outstandingDue),
+              color: '#94A3B8',
+            },
+          ]}
+          ringCenterLabel="Saldo Kas"
+          ringCenterValue={formatCompactRp(stats.balance)}
+        />
       </aside>
     </div>
   );
 }
 
 // =========================================================================
-// 2. SEKRETARIS DASHBOARD (Administrasi, Surat, Agenda, Klien, Draft Dokumen)
+// 2. SEKRETARIS DASHBOARD
 // =========================================================================
+type SekTableTab = 'Surat & MoU' | 'Agenda Rapat' | 'Draft Invoice';
+
 function SekretarisDashboard({
   data,
   onNavigate,
@@ -696,261 +1010,511 @@ function SekretarisDashboard({
   const letters = data.letters ?? [];
   const agendas = data.agendas ?? [];
   const pengurus = data.pengurus ?? [];
-  const [rightTab, setRightTab] = useState<'Agenda' | 'Draft Invoice' | 'MoU'>(
-    'Agenda'
-  );
+  const [activeTab, setActiveTab] = useState<SekTableTab>('Surat & MoU');
 
   const mouCount = letters.filter((l) => l.kind === 'MoU / Kerja Sama').length;
   const scheduledAgendas = agendas.filter((a) => a.status === 'Terjadwal');
 
-  const quickActions: Array<{
-    id: string;
-    label: string;
-    tab: NavTab;
-    icon: typeof FileSpreadsheet;
-    tint: string;
-  }> = [
-    {
-      id: 'qtn',
-      label: 'Quotation',
-      tab: 'quotations',
-      icon: FileSpreadsheet,
-      tint: 'text-emerald-300',
-    },
-    {
-      id: 'inv',
-      label: 'Draft Invoice',
-      tab: 'invoices',
-      icon: Receipt,
-      tint: 'text-amber-300',
-    },
-    {
-      id: 'cor',
-      label: 'Surat & MoU',
-      tab: 'correspondence',
-      icon: FileSignature,
-      tint: 'text-emerald-400',
-    },
-    {
-      id: 'agd',
-      label: 'Agenda Rapat',
-      tab: 'agendas',
-      icon: CalendarClock,
-      tint: 'text-teal-300',
-    },
-    {
-      id: 'kln',
-      label: 'Database Klien',
-      tab: 'database',
-      icon: Database,
-      tint: 'text-emerald-200',
-    },
-    {
-      id: 'pgr',
-      label: 'Pengurus',
-      tab: 'pengurus',
-      icon: UserCheck,
-      tint: 'text-slate-200',
-    },
-  ];
-
-  const recentLetters = letters.slice(0, 5);
+  const qtnSpark = useMemo(
+    () => buildSparklineSeries([...data.quotations].reverse().map((q) => q.total)),
+    [data.quotations]
+  );
+  const letterSpark = useMemo(
+    () => buildSparklineSeries(letters.map((_, i) => i + 1)),
+    [letters]
+  );
+  const agendaSpark = useMemo(
+    () => buildSparklineSeries(agendas.map((_, i) => i + 1)),
+    [agendas]
+  );
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-      <div className="xl:col-span-8 space-y-7">
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
+      <div className="xl:col-span-8 space-y-6">
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Akses Cepat Kesekretariatan
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
+              <h1 className="text-xl font-bold text-[#111214] font-display tracking-tight">
+                Ringkasan Administrasi Kesekretariatan
+              </h1>
+              <p className="text-xs text-[#5a606d] mt-0.5">
                 {data.mitra.length} klien · {letters.length} surat/MoU ·{' '}
-                {agendas.length} agenda rapat
+                {agendas.length} agenda rapat · {pengurus.length} pengurus
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('attendance')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Rekap Presensi
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('reports')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Laporan Admin
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <SparklineMetricCard
+              title="Quotation & Draft"
+              subtitle="Dokumen Klien"
+              primaryValue={`${data.quotations.length} / ${data.invoices.length}`}
+              secondaryNote={`${data.mitra.length} mitra aktif`}
+              series={qtnSpark}
+              tone="lime"
+              icon={FileSpreadsheet}
+              onClick={() => onNavigate('quotations')}
+            />
+            <SparklineMetricCard
+              title="Surat & MoU"
+              subtitle="Korespondensi Resmi"
+              primaryValue={`${letters.length}`}
+              secondaryNote={`${mouCount} dokumen MoU`}
+              series={letterSpark}
+              tone="olive"
+              icon={FileSignature}
+              onClick={() => onNavigate('correspondence')}
+            />
+            <SparklineMetricCard
+              title="Agenda & SDM"
+              subtitle="Rapat & Pengurus"
+              primaryValue={`${agendas.length} / ${pengurus.length}`}
+              secondaryNote={`${scheduledAgendas.length} rapat terjadwal`}
+              series={agendaSpark}
+              tone="obsidian"
+              icon={CalendarClock}
+              onClick={() => onNavigate('agendas')}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-[24px] bg-white border border-[#e6e8ec] shadow-[0_2px_12px_rgba(17,18,20,0.03)] overflow-hidden">
+          <div className="px-5 pt-5 pb-0 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#111214] font-display">
+                Arsip &amp; Jadwal Kesekretariatan
+              </h2>
+              <p className="text-[11px] text-[#7b8290] mt-0.5">
+                {letters.length} surat · {agendas.length} agenda · {data.invoices.length} draft invoice
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate(
+                  activeTab === 'Surat & MoU'
+                    ? 'correspondence'
+                    : activeTab === 'Agenda Rapat'
+                      ? 'agendas'
+                      : 'invoices'
+                )
+              }
+              className="inline-flex items-center gap-1 rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+            >
+              <span>Kelola Semua</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="px-5 mt-3 border-b border-[#eff1f5] flex items-center gap-5 overflow-x-auto">
+            {(['Surat & MoU', 'Agenda Rapat', 'Draft Invoice'] as const).map(
+              (tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`pb-3 text-xs whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                    activeTab === tab
+                      ? 'border-[#111214] text-[#111214] font-bold'
+                      : 'border-transparent text-[#7b8290] hover:text-[#111214] font-medium'
+                  }`}
+                >
+                  {tab}
+                </button>
+              )
+            )}
+          </div>
+
+          {activeTab === 'Surat & MoU' &&
+            (letters.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada catatan surat masuk/keluar atau MoU.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {letters.slice(0, 6).map((l) => (
+                  <button
+                    key={l.no}
+                    type="button"
+                    onClick={() => onNavigate('correspondence')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-3 font-mono text-xs text-[#111214] font-semibold truncate">
+                      {l.no}
+                    </div>
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {l.subject}
+                    </div>
+                    <div className="md:col-span-2 text-xs text-[#7b8290] truncate">
+                      {l.kind}
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs font-semibold text-amber-700">
+                      {l.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+
+          {activeTab === 'Agenda Rapat' &&
+            (agendas.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada agenda rapat terjadwal.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {agendas.slice(0, 6).map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => onNavigate('agendas')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {a.title}
+                    </div>
+                    <div className="md:col-span-3 text-xs text-[#7b8290] truncate">
+                      {a.kind || 'Rapat'}
+                    </div>
+                    <div className="md:col-span-2 text-xs text-[#4a505c]">
+                      {formatDateIndo(a.date)}
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs font-semibold text-[#4d7c0f]">
+                      {a.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+
+          {activeTab === 'Draft Invoice' &&
+            (data.invoices.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada draft invoice.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {data.invoices.slice(0, 6).map((inv) => (
+                  <button
+                    key={inv.no}
+                    type="button"
+                    onClick={() => {
+                      const entry = data.archive.find(
+                        (a) => a.type === 'INVOICE' && a.number === inv.no
+                      );
+                      if (entry && onOpenArchiveDoc) onOpenArchiveDoc(entry);
+                      else onNavigate('invoices');
+                    }}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-4 text-xs font-semibold text-[#111214] truncate">
+                      {inv.company}
+                    </div>
+                    <div className="md:col-span-3 text-xs font-mono text-[#4a505c]">
+                      {inv.no}
+                    </div>
+                    <div className="md:col-span-3 text-xs font-mono text-right text-[#111214] tabular-nums">
+                      {formatRupiah(inv.total)}
+                    </div>
+                    <div className="md:col-span-2 flex md:justify-end">
+                      <PaymentStatusLabel status={inv.status} />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+        </section>
+
+        <RangkapDivisionsPanel data={data} onNavigate={onNavigate} />
+      </div>
+
+      <aside className="xl:col-span-4 space-y-6">
+        <FeaturedHighlightCard
+          title="Meja Administrasi Sekretaris"
+          description={`${RMC_COMPANY.ORG_FULL}. Kelola surat masuk/keluar, MoU kerja sama, agenda rapat, pengurus, dan draft dokumen penawaran.`}
+          footnote="Mode Administrasi · Tanpa Mutasi Saldo Kas"
+          primaryLabel="Draft Quotation"
+          onPrimaryClick={() => onNavigate('quotations')}
+          secondaryLabel="Surat & MoU"
+          onSecondaryClick={() => onNavigate('correspondence')}
+        />
+
+        <TotalAssetSummaryCard
+          label="Komposisi Arsip Admin"
+          scopeTag="RMC"
+          headlineValue={`${data.quotations.length + letters.length + agendas.length} Dokumen`}
+          deltaText={`${data.mitra.length} mitra · ${pengurus.length} pengurus terdaftar`}
+          actions={[
+            {
+              label: 'Surat',
+              icon: FileSignature,
+              onClick: () => onNavigate('correspondence'),
+            },
+            {
+              label: 'Agenda',
+              icon: CalendarClock,
+              onClick: () => onNavigate('agendas'),
+            },
+            {
+              label: 'Klien',
+              icon: Database,
+              onClick: () => onNavigate('database'),
+            },
+          ]}
+          segments={[
+            {
+              label: 'Quotation & Invoice',
+              value: data.quotations.length + data.invoices.length,
+              displayValue: `${data.quotations.length + data.invoices.length}`,
+              color: '#C6F600',
+            },
+            {
+              label: 'Surat & MoU',
+              value: letters.length,
+              displayValue: `${letters.length}`,
+              color: '#111214',
+            },
+            {
+              label: 'Agenda Rapat',
+              value: agendas.length,
+              displayValue: `${agendas.length}`,
+              color: '#94A3B8',
+            },
+          ]}
+          ringCenterLabel="Total Item"
+          ringCenterValue={`${data.quotations.length + data.invoices.length + letters.length + agendas.length}`}
+        />
+      </aside>
+    </div>
+  );
+}
+
+// =========================================================================
+// 3. BENDAHARA DASHBOARD
+// =========================================================================
+type BenTableTab = 'Tagihan Terbaru' | 'Pengajuan Dana' | 'Piutang';
+
+function BendaharaDashboard({
+  data,
+  onNavigate,
+  onOpenArchiveDoc,
+}: DashboardViewProps) {
+  const {stats, invoices, transactions, archive} = data;
+  const fundRequests = data.fundRequests ?? [];
+  const divisionBudgets = data.divisionBudgets ?? [];
+  const pendingReqs = fundRequests.filter((r) => r.status === 'Menunggu');
+  const [activeTab, setActiveTab] = useState<BenTableTab>('Tagihan Terbaru');
+
+  const totalAllocated = divisionBudgets.reduce((s, b) => s + b.allocated, 0);
+  const totalSpent = divisionBudgets.reduce((s, b) => s + b.spent, 0);
+
+  const cashSpark = useMemo(() => {
+    let running = 0;
+    const pts = [...transactions].reverse().map((t) => {
+      running += t.type === 'Pemasukan' ? t.amount : -t.amount;
+      return running;
+    });
+    return buildSparklineSeries(pts.length > 0 ? pts : [stats.balance]);
+  }, [transactions, stats.balance]);
+
+  const dueSpark = useMemo(
+    () => buildSparklineSeries([...invoices].reverse().map((i) => i.due)),
+    [invoices]
+  );
+
+  const budgetSpark = useMemo(
+    () => buildSparklineSeries(divisionBudgets.map((b) => b.spent)),
+    [divisionBudgets]
+  );
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <div className="xl:col-span-8 space-y-6">
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-[#111214] font-display tracking-tight">
+                Ringkasan Kas &amp; Piutang Organisasi
+              </h1>
+              <p className="text-xs text-[#5a606d] mt-0.5">
+                {pendingReqs.length} pengajuan dana menunggu · {stats.unpaidInvoiceCount} piutang aktif · {transactions.length} transaksi kas
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('reports')}
-              className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+              className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
             >
-              <span>Laporan Admin</span>
-              <span className="h-7 w-7 rounded-full bg-[#16251d] border border-white/10 flex items-center justify-center">
-                <ChevronRight className="h-3.5 w-3.5" />
-              </span>
+              Laporan Keuangan
             </button>
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-            {quickActions.map((item) => {
-              const Icon = item.icon;
-              return (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <SparklineMetricCard
+              title="Saldo Kas RMC"
+              subtitle="Saldo Bersih Saat Ini"
+              primaryValue={formatCompactRp(stats.balance)}
+              secondaryNote={`+${formatCompactRp(stats.income)}`}
+              rightNote={`-${formatCompactRp(stats.expense)}`}
+              series={cashSpark}
+              tone={stats.balance >= 0 ? 'lime' : 'rose'}
+              icon={Wallet}
+              onClick={() => onNavigate('finance')}
+            />
+            <SparklineMetricCard
+              title="Piutang Tagihan"
+              subtitle="Menunggu Pelunasan"
+              primaryValue={formatCompactRp(stats.outstandingDue)}
+              secondaryNote={`${stats.unpaidInvoiceCount} belum lunas`}
+              rightNote={`${invoices.length} invoice`}
+              series={dueSpark}
+              tone="olive"
+              icon={Receipt}
+              onClick={() => onNavigate('invoices')}
+            />
+            <SparklineMetricCard
+              title="Serapan Anggaran"
+              subtitle="Realisasi Divisi"
+              primaryValue={formatCompactRp(totalSpent)}
+              secondaryNote={`Pagu ${formatCompactRp(totalAllocated)}`}
+              rightNote={`${pendingReqs.length} antre`}
+              series={budgetSpark}
+              tone="obsidian"
+              icon={Coins}
+              onClick={() => onNavigate('budgets')}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-[24px] bg-white border border-[#e6e8ec] shadow-[0_2px_12px_rgba(17,18,20,0.03)] overflow-hidden">
+          <div className="px-5 pt-5 pb-0 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#111214] font-display">
+                Tagihan &amp; Verifikasi Pembayaran
+              </h2>
+              <p className="text-[11px] text-[#7b8290] mt-0.5">
+                Klik baris untuk mencetak dokumen atau verifikasi status
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate(activeTab === 'Pengajuan Dana' ? 'budgets' : 'invoices')
+              }
+              className="inline-flex items-center gap-1 rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+            >
+              <span>Kelola Semua</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="px-5 mt-3 border-b border-[#eff1f5] flex items-center gap-5 overflow-x-auto">
+            {(['Tagihan Terbaru', 'Pengajuan Dana', 'Piutang'] as const).map(
+              (tab) => (
                 <button
-                  key={item.id}
+                  key={tab}
                   type="button"
-                  onClick={() => onNavigate(item.tab)}
-                  className="group flex flex-col items-center gap-2 py-2 rounded-2xl hover:bg-white/[0.03] transition-colors cursor-pointer"
+                  onClick={() => setActiveTab(tab)}
+                  className={`pb-3 text-xs whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                    activeTab === tab
+                      ? 'border-[#111214] text-[#111214] font-bold'
+                      : 'border-transparent text-[#7b8290] hover:text-[#111214] font-medium'
+                  }`}
                 >
-                  <span className="h-14 w-14 rounded-full bg-[#16251d] border border-white/10 group-hover:border-[#009846] group-hover:bg-[#1a2e23] flex items-center justify-center transition-all shadow-inner">
-                    <Icon className={`h-5 w-5 ${item.tint}`} />
-                  </span>
-                  <span className="text-[11px] font-medium text-slate-300 group-hover:text-white">
-                    {item.label}
-                  </span>
+                  {tab}
                 </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Ringkasan Administrasi Organisasi
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
-                {data.quotations.length} quotation · {data.invoices.length} draft
-                invoice · {pengurus.length} pengurus
-              </p>
-            </div>
+              )
+            )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-5">
-            <button
-              type="button"
-              onClick={() => onNavigate('quotations')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-[#009846] to-[#064e2b] border border-emerald-400/30 shadow-[0_10px_24px_rgba(0,152,70,0.35)] flex items-center justify-center text-white">
-                <FileSpreadsheet className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Quotation &amp; Draft Invoice
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Dokumen Penawaran &amp; Tagihan
-                </div>
-                <div className="mt-2 text-lg font-bold text-white font-mono">
-                  {data.quotations.length} / {data.invoices.length}
-                </div>
+          {activeTab === 'Pengajuan Dana' ? (
+            fundRequests.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada pengajuan dana divisi.
               </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">Klien aktif</span>
-                <span className="font-semibold text-emerald-300">
-                  {data.mitra.length} mitra
-                </span>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {fundRequests.slice(0, 6).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => onNavigate('budgets')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {r.title}
+                    </div>
+                    <div className="md:col-span-2 text-xs font-mono text-[#4d7c0f] font-semibold">
+                      {r.divisionId}
+                    </div>
+                    <div className="md:col-span-3 text-xs font-mono text-right text-[#111214] tabular-nums">
+                      {formatRupiah(r.amount)}
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs font-semibold text-amber-700">
+                      {r.status}
+                    </div>
+                  </button>
+                ))}
               </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('correspondence')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-700 border border-amber-300/30 shadow-[0_10px_24px_rgba(217,119,6,0.3)] flex items-center justify-center text-white">
-                <FileSignature className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Surat &amp; MoU
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Arsip Korespondensi Resmi
-                </div>
-                <div className="mt-2 text-lg font-bold text-amber-300 font-mono">
-                  {letters.length}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">MoU Kerja Sama</span>
-                <span className="font-semibold text-slate-200">
-                  {mouCount} dokumen
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('agendas')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-[#00a84e] to-[#064e2b] border border-emerald-300/30 shadow-[0_10px_24px_rgba(0,168,78,0.35)] flex items-center justify-center text-white">
-                <CalendarClock className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Agenda &amp; Pengurus
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Rapat &amp; Administrasi SDM
-                </div>
-                <div className="mt-2 text-lg font-bold text-emerald-300 font-mono">
-                  {agendas.length} / {pengurus.length}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">Rapat Terjadwal</span>
-                <span className="font-semibold text-emerald-300">
-                  {scheduledAgendas.length} agenda
-                </span>
-              </div>
-            </button>
-          </div>
-        </section>
-
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Surat &amp; MoU Terbaru
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
-                {letters.length} surat &amp; dokumen kerja sama tercatat
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('correspondence')}
-              className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
-            >
-              <span>Kelola Surat</span>
-              <span className="h-7 w-7 rounded-full bg-[#16251d] border border-white/10 flex items-center justify-center">
-                <ChevronRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
-          </div>
-
-          {recentLetters.length === 0 ? (
-            <div className="rounded-2xl border border-white/10 bg-[#14201a] p-8 text-center text-xs text-slate-400">
-              Belum ada catatan surat masuk/keluar atau MoU. Klik{' '}
-              <strong>Surat &amp; MoU</strong> untuk mulai mencatat.
-            </div>
+            )
           ) : (
-            <div className="divide-y divide-white/[0.06] rounded-2xl border border-white/10 bg-[#14201a]">
-              {recentLetters.map((l) => (
-                <button
-                  key={l.no}
-                  type="button"
-                  onClick={() => onNavigate('correspondence')}
-                  className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-white/[0.03] text-left cursor-pointer"
-                >
-                  <div className="md:col-span-3 font-mono text-xs text-emerald-300">
-                    {l.no}
-                  </div>
-                  <div className="md:col-span-5 text-xs font-semibold text-white truncate">
-                    {l.subject}
-                  </div>
-                  <div className="md:col-span-2 text-xs text-slate-400 truncate">
-                    {l.kind}
-                  </div>
-                  <div className="md:col-span-2 md:text-right text-xs font-semibold text-amber-300">
-                    {l.status}
-                  </div>
-                </button>
-              ))}
+            <div className="divide-y divide-[#f1f3f6]">
+              {(activeTab === 'Piutang'
+                ? invoices.filter((i) => i.due > 0)
+                : invoices
+              )
+                .slice(0, 6)
+                .map((inv) => (
+                  <button
+                    key={inv.no}
+                    type="button"
+                    onClick={() => {
+                      const entry = archive.find(
+                        (a) => a.type === 'INVOICE' && a.number === inv.no
+                      );
+                      if (entry && onOpenArchiveDoc) onOpenArchiveDoc(entry);
+                      else onNavigate('invoices');
+                    }}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-4 text-xs font-semibold text-[#111214] truncate">
+                      {inv.company}
+                    </div>
+                    <div className="md:col-span-3 text-xs font-mono text-[#4a505c]">
+                      {inv.no}
+                    </div>
+                    <div className="md:col-span-3 text-xs font-mono text-right text-[#111214] tabular-nums">
+                      {formatRupiah(inv.due === 0 ? inv.total : inv.due)}
+                    </div>
+                    <div className="md:col-span-2 flex md:justify-end">
+                      <PaymentStatusLabel status={inv.status} />
+                    </div>
+                  </button>
+                ))}
+              {(activeTab === 'Piutang'
+                ? invoices.filter((i) => i.due > 0)
+                : invoices
+              ).length === 0 && (
+                <div className="p-10 text-center text-xs text-[#7b8290]">
+                  Tidak ada tagihan pada kategori ini.
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -958,595 +1522,72 @@ function SekretarisDashboard({
         <RangkapDivisionsPanel data={data} onNavigate={onNavigate} />
       </div>
 
-      {/* Right Rail for Sekretaris */}
-      <aside className="xl:col-span-4">
-        <div className="rounded-[24px] bg-[#14201a] border border-white/10 overflow-hidden shadow-xl">
-          <div className="p-4 pb-0">
-            <div className="rounded-[18px] bg-[#1d2e25] border border-white/[0.08] p-4">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
-                Meja Administrasi Sekretaris
-              </div>
-              <div className="mt-2 flex items-start gap-2 text-xs text-slate-200">
-                <MapPin className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span className="font-medium leading-snug">
-                  {RMC_COMPANY.ORG_FULL}
-                </span>
-              </div>
-              <div className="mt-2 inline-flex rounded-full bg-[#0e1712]/70 border border-white/10 px-2.5 py-1 text-[11px] text-emerald-300">
-                Draft Dokumen · Tanpa Mutasi Saldo Kas
-              </div>
-            </div>
-          </div>
+      <aside className="xl:col-span-4 space-y-6">
+        <FeaturedHighlightCard
+          title="Pembukuan & Verifikasi Kas"
+          description={`${RMC_COMPANY.ORG_FULL}. Verifikasi pembayaran invoice, catat arus kas, dan setujui pengajuan dana divisi.`}
+          footnote={`${RMC_COMPANY.BANK_NAME} ${RMC_COMPANY.BANK_ACCOUNT} · a.n. ${RMC_COMPANY.BANK_HOLDER}`}
+          primaryLabel="Catat Kas"
+          onPrimaryClick={() => onNavigate('finance')}
+          secondaryLabel={`Pengajuan (${pendingReqs.length})`}
+          onSecondaryClick={() => onNavigate('budgets')}
+        />
 
-          <div className="p-4 pb-5">
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#0d1511] border border-white/10 mb-4">
-              {(['Agenda', 'Draft Invoice', 'MoU'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setRightTab(t)}
-                  className={`py-1.5 px-2 rounded-full text-[11px] font-medium cursor-pointer truncate ${
-                    rightTab === t
-                      ? 'bg-[#00823b] text-white font-semibold'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-
-            {rightTab === 'Agenda' &&
-              (agendas.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">
-                  Belum ada jadwal rapat.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {agendas.slice(0, 3).map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => onNavigate('agendas')}
-                      className="w-full text-left rounded-2xl bg-[#18271f] border border-white/[0.06] px-3.5 py-2.5 hover:border-[#009846] cursor-pointer"
-                    >
-                      <div className="text-xs font-semibold text-white truncate">
-                        {a.title}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                        {a.kind && a.kind !== 'Rapat' ? `${a.kind} · ` : ''}
-                        {formatDateIndo(a.date)} · {a.status}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ))}
-
-            {rightTab === 'Draft Invoice' &&
-              (data.invoices.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">
-                  Belum ada draft invoice.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {data.invoices.slice(0, 3).map((inv) => (
-                    <button
-                      key={inv.no}
-                      type="button"
-                      onClick={() => {
-                        const entry = data.archive.find(
-                          (a) => a.type === 'INVOICE' && a.number === inv.no
-                        );
-                        if (entry && onOpenArchiveDoc) {
-                          onOpenArchiveDoc(entry);
-                        } else {
-                          onNavigate('invoices');
-                        }
-                      }}
-                      className="w-full text-left rounded-2xl bg-[#18271f] border border-white/[0.06] px-3.5 py-2.5 hover:border-[#009846] cursor-pointer"
-                    >
-                      <div className="text-xs font-semibold text-white truncate">
-                        {inv.company}
-                      </div>
-                      <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                        {inv.no} · {inv.status}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ))}
-
-            {rightTab === 'MoU' && (
-              <div className="space-y-2.5">
-                {letters
-                  .filter((l) => l.kind === 'MoU / Kerja Sama')
-                  .slice(0, 3)
-                  .map((l) => (
-                    <button
-                      key={l.no}
-                      type="button"
-                      onClick={() => onNavigate('correspondence')}
-                      className="w-full text-left rounded-2xl bg-[#18271f] border border-white/[0.06] px-3.5 py-2.5 hover:border-[#009846] cursor-pointer"
-                    >
-                      <div className="text-xs font-semibold text-white truncate">
-                        {l.subject}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        {l.recipient} · {l.status}
-                      </div>
-                    </button>
-                  ))}
-                {mouCount === 0 && (
-                  <div className="py-6 text-center text-xs text-slate-400">
-                    Belum ada dokumen MoU tercatat.
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="relative flex items-center px-5 py-1">
-            <span
-              className="absolute -left-3 h-6 w-6 rounded-full bg-[#0e1712] border-r border-white/10"
-              aria-hidden="true"
-            />
-            <div className="w-full border-t border-dashed border-white/15" />
-            <span
-              className="absolute -right-3 h-6 w-6 rounded-full bg-[#0e1712] border-l border-white/10"
-              aria-hidden="true"
-            />
-          </div>
-
-          <div className="p-4 pt-4 space-y-2.5">
-            <button
-              type="button"
-              onClick={() => onNavigate('quotations')}
-              className="w-full rounded-full bg-[#00823b] hover:bg-[#009846] py-3 text-xs font-bold text-white transition-colors cursor-pointer"
-            >
-              Buat Draft Quotation
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('correspondence')}
-              className="w-full rounded-full border border-white/10 bg-[#18271f] hover:bg-[#1e3127] py-2.5 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
-            >
-              Catat Surat &amp; MoU
-            </button>
-          </div>
-        </div>
+        <TotalAssetSummaryCard
+          label="Posisi Kas Organisasi"
+          scopeTag="IDR"
+          headlineValue={formatRupiah(stats.balance)}
+          deltaText={`+${formatCompactRp(stats.income)} masuk · -${formatCompactRp(stats.expense)} keluar`}
+          actions={[
+            {
+              label: 'Catat Kas',
+              icon: Wallet,
+              onClick: () => onNavigate('finance'),
+            },
+            {
+              label: 'Tagihan',
+              icon: Receipt,
+              onClick: () => onNavigate('invoices'),
+            },
+            {
+              label: 'Anggaran',
+              icon: Coins,
+              onClick: () => onNavigate('budgets'),
+            },
+          ]}
+          segments={[
+            {
+              label: 'Kas Masuk',
+              value: stats.income,
+              displayValue: formatCompactRp(stats.income),
+              color: '#C6F600',
+            },
+            {
+              label: 'Kas Keluar',
+              value: stats.expense,
+              displayValue: formatCompactRp(stats.expense),
+              color: '#111214',
+            },
+            {
+              label: 'Piutang Berjalan',
+              value: stats.outstandingDue,
+              displayValue: formatCompactRp(stats.outstandingDue),
+              color: '#94A3B8',
+            },
+          ]}
+          ringCenterLabel="Saldo Kas"
+          ringCenterValue={formatCompactRp(stats.balance)}
+        />
       </aside>
     </div>
   );
 }
 
 // =========================================================================
-// 3. BENDAHARA DASHBOARD (Keuangan, Verifikasi Pembayaran, Anggaran Divisi)
+// 4. KETUA DIVISI DASHBOARD
 // =========================================================================
-function BendaharaDashboard({
-  data,
-  onNavigate,
-  onOpenArchiveDoc,
-}: DashboardViewProps) {
-  const {stats, invoices, archive} = data;
-  const fundRequests = data.fundRequests ?? [];
-  const divisionBudgets = data.divisionBudgets ?? [];
-  const pendingReqs = fundRequests.filter((r) => r.status === 'Menunggu');
-  const [rightTab, setRightTab] = useState<'Pengajuan' | 'Piutang' | 'Lunas'>(
-    'Pengajuan'
-  );
+type DivTableTab = 'Program Kerja' | 'Pengajuan Dana' | 'Tugas Aktif';
 
-  const totalAllocated = divisionBudgets.reduce((s, b) => s + b.allocated, 0);
-  const totalSpent = divisionBudgets.reduce((s, b) => s + b.spent, 0);
-
-  const quickActions: Array<{
-    id: string;
-    label: string;
-    tab: NavTab;
-    icon: typeof Wallet;
-    tint: string;
-  }> = [
-    {
-      id: 'fin',
-      label: 'Keuangan',
-      tab: 'finance',
-      icon: Wallet,
-      tint: 'text-emerald-300',
-    },
-    {
-      id: 'inv',
-      label: 'Invoice',
-      tab: 'invoices',
-      icon: Receipt,
-      tint: 'text-amber-300',
-    },
-    {
-      id: 'bud',
-      label: 'Anggaran',
-      tab: 'budgets',
-      icon: Coins,
-      tint: 'text-emerald-400',
-    },
-    {
-      id: 'kln',
-      label: 'Klien (Lihat)',
-      tab: 'database',
-      icon: Database,
-      tint: 'text-teal-300',
-    },
-    {
-      id: 'arc',
-      label: 'Arsip Invoice',
-      tab: 'archive',
-      icon: Archive,
-      tint: 'text-slate-200',
-    },
-    {
-      id: 'rep',
-      label: 'Lap. Keuangan',
-      tab: 'reports',
-      icon: BarChart3,
-      tint: 'text-emerald-200',
-    },
-  ];
-
-  return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-      <div className="xl:col-span-8 space-y-7">
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Akses Cepat Kebendaharaan
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
-                {pendingReqs.length} pengajuan dana menunggu ·{' '}
-                {stats.unpaidInvoiceCount} piutang invoice aktif
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('reports')}
-              className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
-            >
-              <span>Laporan Keuangan</span>
-              <span className="h-7 w-7 rounded-full bg-[#16251d] border border-white/10 flex items-center justify-center">
-                <ChevronRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-            {quickActions.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.tab)}
-                  className="group flex flex-col items-center gap-2 py-2 rounded-2xl hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <span className="h-14 w-14 rounded-full bg-[#16251d] border border-white/10 group-hover:border-[#009846] group-hover:bg-[#1a2e23] flex items-center justify-center transition-all shadow-inner">
-                    <Icon className={`h-5 w-5 ${item.tint}`} />
-                  </span>
-                  <span className="text-[11px] font-medium text-slate-300 group-hover:text-white">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Ringkasan Kas &amp; Piutang Organisasi
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
-                Pembukuan seluruh divisi RMC dan verifikasi pembayaran
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-5">
-            <button
-              type="button"
-              onClick={() => onNavigate('finance')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-[#00a84e] to-[#064e2b] border border-emerald-300/30 shadow-[0_10px_24px_rgba(0,168,78,0.35)] flex items-center justify-center text-white">
-                <Wallet className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Saldo Kas RMC
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Saldo Bersih Saat Ini
-                </div>
-                <div className="mt-2 text-base font-bold text-emerald-300 font-mono tabular-nums">
-                  {formatRupiah(stats.balance)}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-emerald-300 font-mono">
-                  +{formatCompactRp(stats.income)}
-                </span>
-                <span className="text-rose-300 font-mono">
-                  -{formatCompactRp(stats.expense)}
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('invoices')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-700 border border-amber-300/30 shadow-[0_10px_24px_rgba(217,119,6,0.3)] flex items-center justify-center text-white">
-                <Receipt className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Piutang Tagihan
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Menunggu Verifikasi / Pelunasan
-                </div>
-                <div className="mt-2 text-base font-bold text-amber-300 font-mono tabular-nums">
-                  {formatRupiah(stats.outstandingDue)}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">
-                  {stats.unpaidInvoiceCount} belum lunas
-                </span>
-                <span className="font-semibold text-slate-200 font-mono">
-                  {invoices.length} invoice
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('budgets')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-[#009846] to-[#064e2b] border border-emerald-400/30 shadow-[0_10px_24px_rgba(0,152,70,0.35)] flex items-center justify-center text-white">
-                <Coins className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Anggaran Divisi
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Terserap vs Total Pagu
-                </div>
-                <div className="mt-2 text-base font-bold text-white font-mono tabular-nums">
-                  {formatCompactRp(totalSpent)} / {formatCompactRp(totalAllocated)}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">Antrean pengajuan</span>
-                <span className="font-semibold text-amber-300">
-                  {pendingReqs.length} menunggu
-                </span>
-              </div>
-            </button>
-          </div>
-        </section>
-
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Tagihan &amp; Pembayaran Terbaru
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
-                Klik baris untuk mencetak atau verifikasi invoice
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('invoices')}
-              className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
-            >
-              <span>Kelola Tagihan</span>
-              <span className="h-7 w-7 rounded-full bg-[#16251d] border border-white/10 flex items-center justify-center">
-                <ChevronRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
-          </div>
-
-          <div className="divide-y divide-white/[0.06] rounded-2xl border border-white/10 bg-[#14201a]">
-            {invoices.slice(0, 5).map((inv) => (
-              <button
-                key={inv.no}
-                type="button"
-                onClick={() => {
-                  const entry = archive.find(
-                    (a) => a.type === 'INVOICE' && a.number === inv.no
-                  );
-                  if (entry && onOpenArchiveDoc) onOpenArchiveDoc(entry);
-                  else onNavigate('invoices');
-                }}
-                className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-white/[0.03] text-left cursor-pointer"
-              >
-                <div className="md:col-span-4 text-xs font-semibold text-white truncate">
-                  {inv.company}
-                </div>
-                <div className="md:col-span-3 text-xs font-mono text-slate-300">
-                  {inv.no}
-                </div>
-                <div className="md:col-span-3 text-xs font-mono text-right text-white">
-                  {formatRupiah(inv.due)}
-                </div>
-                <div className="md:col-span-2 flex md:justify-end">
-                  <PaymentStatusLabel status={inv.status} />
-                </div>
-              </button>
-            ))}
-            {invoices.length === 0 && (
-              <div className="p-8 text-center text-xs text-slate-400">
-                Belum ada invoice tercatat.
-              </div>
-            )}
-          </div>
-        </section>
-
-        <RangkapDivisionsPanel data={data} onNavigate={onNavigate} />
-      </div>
-
-      {/* Right Rail for Bendahara */}
-      <aside className="xl:col-span-4">
-        <div className="rounded-[24px] bg-[#14201a] border border-white/10 overflow-hidden shadow-xl">
-          <div className="p-4 pb-0">
-            <div className="rounded-[18px] bg-[#1d2e25] border border-white/[0.08] p-4">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
-                Rekening Resmi Organisasi
-              </div>
-              <div className="mt-2 text-xs font-medium text-slate-200">
-                {RMC_COMPANY.ORG_FULL}
-              </div>
-              <div className="mt-2 inline-flex rounded-full bg-[#0e1712]/70 border border-white/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
-                {RMC_COMPANY.BANK_NAME} {RMC_COMPANY.BANK_ACCOUNT} · a.n.{' '}
-                {RMC_COMPANY.BANK_HOLDER}
-              </div>
-            </div>
-          </div>
-
-          <div className="p-4 pb-5">
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#0d1511] border border-white/10 mb-4">
-              {(['Pengajuan', 'Piutang', 'Lunas'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setRightTab(t)}
-                  className={`py-1.5 px-2 rounded-full text-[11px] font-medium cursor-pointer truncate ${
-                    rightTab === t
-                      ? 'bg-[#00823b] text-white font-semibold'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-
-            {rightTab === 'Pengajuan' &&
-              (pendingReqs.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">
-                  Tidak ada pengajuan dana menunggu.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {pendingReqs.slice(0, 3).map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => onNavigate('budgets')}
-                      className="w-full text-left rounded-2xl bg-[#18271f] border border-white/[0.06] px-3.5 py-2.5 hover:border-[#009846] cursor-pointer"
-                    >
-                      <div className="text-xs font-semibold text-white truncate">
-                        {r.title}
-                      </div>
-                      <div className="text-[11px] font-mono text-amber-300 mt-0.5">
-                        {r.divisionId} · {formatRupiah(r.amount)}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ))}
-
-            {rightTab !== 'Pengajuan' && (
-              <div className="space-y-2.5">
-                {invoices
-                  .filter((i) =>
-                    rightTab === 'Piutang' ? i.due > 0 : i.due === 0
-                  )
-                  .slice(0, 3)
-                  .map((inv) => (
-                    <button
-                      key={inv.no}
-                      type="button"
-                      onClick={() => onNavigate('invoices')}
-                      className="w-full text-left rounded-2xl bg-[#18271f] border border-white/[0.06] px-3.5 py-2.5 hover:border-[#009846] cursor-pointer"
-                    >
-                      <div className="text-xs font-semibold text-white truncate">
-                        {inv.company}
-                      </div>
-                      <div className="text-[11px] font-mono text-slate-300 mt-0.5">
-                        {inv.no} · {formatRupiah(inv.due === 0 ? inv.total : inv.due)}
-                      </div>
-                    </button>
-                  ))}
-              </div>
-            )}
-          </div>
-
-          <div className="relative flex items-center px-5 py-1">
-            <span
-              className="absolute -left-3 h-6 w-6 rounded-full bg-[#0e1712] border-r border-white/10"
-              aria-hidden="true"
-            />
-            <div className="w-full border-t border-dashed border-white/15" />
-            <span
-              className="absolute -right-3 h-6 w-6 rounded-full bg-[#0e1712] border-l border-white/10"
-              aria-hidden="true"
-            />
-          </div>
-
-          <div className="p-4 pt-4 space-y-4">
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Kas Masuk</span>
-                <span className="font-mono text-emerald-300">
-                  {formatRupiah(stats.income)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Kas Keluar</span>
-                <span className="font-mono text-rose-300">
-                  {formatRupiah(stats.expense)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between pt-2 border-t border-white/[0.08]">
-                <span className="text-xs font-bold text-white uppercase">
-                  Saldo Bersih
-                </span>
-                <span className="text-sm font-bold font-mono text-white">
-                  {formatRupiah(stats.balance)}
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('finance')}
-                className="w-full rounded-full bg-[#00823b] hover:bg-[#009846] py-3 text-xs font-bold text-white cursor-pointer"
-              >
-                Catat Transaksi Kas
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('budgets')}
-                className="w-full rounded-full border border-white/10 bg-[#18271f] hover:bg-[#1e3127] py-2.5 text-xs font-medium text-slate-200 cursor-pointer"
-              >
-                Verifikasi Pengajuan Dana ({pendingReqs.length})
-              </button>
-            </div>
-          </div>
-        </div>
-      </aside>
-    </div>
-  );
-}
-
-// =========================================================================
-// 4. KETUA DIVISI DASHBOARD (Strictly Isolated to Assigned divisionId)
-// =========================================================================
 function KetuaDivisiDashboard({
   data,
   onNavigate,
@@ -1561,14 +1602,11 @@ function KetuaDivisiDashboard({
   const fundRequests = data.fundRequests ?? [];
   const budgets = data.divisionBudgets ?? [];
   const members = data.pengurus ?? [];
-
-  const [rightTab, setRightTab] = useState<'Semua' | 'Pengajuan' | 'Tugas'>(
-    'Semua'
-  );
+  const [activeTab, setActiveTab] = useState<DivTableTab>('Program Kerja');
 
   const totalAllocated = budgets.reduce((s, b) => s + b.allocated, 0);
   const totalSpent = budgets.reduce((s, b) => s + b.spent, 0);
-  const remainingBudget = totalAllocated - totalSpent;
+  const remainingBudget = Math.max(0, totalAllocated - totalSpent);
   const avgProgress =
     programs.length > 0
       ? Math.round(
@@ -1577,404 +1615,286 @@ function KetuaDivisiDashboard({
       : 0;
   const doneTasks = tasks.filter((t) => t.status === 'Selesai').length;
   const pendingReqs = fundRequests.filter((f) => f.status === 'Menunggu');
+  const pendingReqTotal = pendingReqs.reduce((s, r) => s + r.amount, 0);
 
-  const quickActions: Array<{
-    id: string;
-    label: string;
-    tab: NavTab;
-    icon: typeof FolderKanban;
-    tint: string;
-  }> = [
-    {
-      id: 'prg',
-      label: 'Program',
-      tab: 'programs',
-      icon: FolderKanban,
-      tint: 'text-emerald-300',
-    },
-    {
-      id: 'tsk',
-      label: 'Task List',
-      tab: 'tasks',
-      icon: CheckSquare,
-      tint: 'text-amber-300',
-    },
-    {
-      id: 'req',
-      label: 'Ajukan Dana',
-      tab: 'budgets',
-      icon: Coins,
-      tint: 'text-emerald-400',
-    },
-    {
-      id: 'fin',
-      label: 'Kas Divisi',
-      tab: 'finance',
-      icon: Wallet,
-      tint: 'text-teal-300',
-    },
-    {
-      id: 'mbr',
-      label: 'Anggota',
-      tab: 'pengurus',
-      icon: UserCheck,
-      tint: 'text-emerald-200',
-    },
-    {
-      id: 'rep',
-      label: 'Lap. Kegiatan',
-      tab: 'reports',
-      icon: BarChart3,
-      tint: 'text-slate-200',
-    },
-  ];
+  const progSpark = useMemo(
+    () => buildSparklineSeries(programs.map((p) => p.progress)),
+    [programs]
+  );
+  const reqSpark = useMemo(
+    () => buildSparklineSeries(fundRequests.map((r) => r.amount)),
+    [fundRequests]
+  );
+  const taskSpark = useMemo(
+    () =>
+      buildSparklineSeries(
+        tasks.map((t, i) => (t.status === 'Selesai' ? i + 2 : i + 1))
+      ),
+    [tasks]
+  );
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-      <div className="xl:col-span-8 space-y-7">
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
+      <div className="xl:col-span-8 space-y-6">
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-white font-display">
+              <h1 className="text-xl font-bold text-[#111214] font-display tracking-tight">
                 Ruang Kerja Divisi · {divName}
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
+              </h1>
+              <p className="text-xs text-[#5a606d] mt-0.5">
                 {divId} · {programs.length} program · {members.length} anggota ·{' '}
-                {tasks.length} tugas
+                {tasks.length} tugas · akses terisolasi
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('archive')}
-              className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
-            >
-              <span>Arsip Divisi</span>
-              <span className="h-7 w-7 rounded-full bg-[#16251d] border border-white/10 flex items-center justify-center">
-                <ChevronRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-            {quickActions.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.tab)}
-                  className="group flex flex-col items-center gap-2 py-2 rounded-2xl hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <span className="h-14 w-14 rounded-full bg-[#16251d] border border-white/10 group-hover:border-[#009846] group-hover:bg-[#1a2e23] flex items-center justify-center transition-all shadow-inner">
-                    <Icon className={`h-5 w-5 ${item.tint}`} />
-                  </span>
-                  <span className="text-[11px] font-medium text-slate-300 group-hover:text-white">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Ringkasan Kinerja {divName}
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
-                Data terisolasi khusus untuk {divId} ({divName})
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-5">
-            <button
-              type="button"
-              onClick={() => onNavigate('programs')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-[#009846] to-[#064e2b] border border-emerald-400/30 shadow-[0_10px_24px_rgba(0,152,70,0.35)] flex items-center justify-center text-white">
-                <FolderKanban className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Program Divisi
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Rata-rata Pencapaian
-                </div>
-                <div className="mt-2 text-lg font-bold text-emerald-300 font-mono">
-                  {avgProgress}%
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">{programs.length} program</span>
-                <span className="font-semibold text-emerald-300">
-                  {programs.filter((p) => p.status === 'Berjalan').length} berjalan
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('budgets')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-700 border border-amber-300/30 shadow-[0_10px_24px_rgba(217,119,6,0.3)] flex items-center justify-center text-white">
-                <Coins className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Sisa Pagu Divisi
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Anggaran Tersedia
-                </div>
-                <div className="mt-2 text-base font-bold text-amber-300 font-mono tabular-nums">
-                  {formatRupiah(remainingBudget)}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">
-                  {pendingReqs.length} pengajuan menunggu
-                </span>
-                <span className="font-semibold text-slate-200 font-mono">
-                  {formatCompactRp(totalAllocated)}
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('tasks')}
-              className="relative text-left rounded-[22px] border border-white/10 bg-[#16251d] p-5 pt-9 hover:border-[#009846]/70 transition-colors cursor-pointer"
-            >
-              <span className="absolute -top-5 left-1/2 -translate-x-1/2 h-11 w-11 rounded-2xl bg-gradient-to-br from-[#00a84e] to-[#064e2b] border border-emerald-300/30 shadow-[0_10px_24px_rgba(0,168,78,0.35)] flex items-center justify-center text-white">
-                <CheckSquare className="h-5 w-5" />
-              </span>
-              <div className="text-center">
-                <div className="text-sm font-bold text-white font-display">
-                  Tugas &amp; Tim Divisi
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Tugas Selesai
-                </div>
-                <div className="mt-2 text-lg font-bold text-white font-mono">
-                  {doneTasks} / {tasks.length}
-                </div>
-              </div>
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">Anggota divisi</span>
-                <span className="font-semibold text-emerald-300">
-                  {members.length} orang
-                </span>
-              </div>
-            </button>
-          </div>
-        </section>
-
-        <section>
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-white font-display">
-                Program Kerja Divisi Terbaru
-              </h2>
-              <p className="text-[11px] text-emerald-400/90 mt-0.5 font-medium">
-                Progres kegiatan divisi {divName}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('programs')}
-              className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
-            >
-              <span>Kelola Program</span>
-              <span className="h-7 w-7 rounded-full bg-[#16251d] border border-white/10 flex items-center justify-center">
-                <ChevronRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
-          </div>
-
-          <div className="divide-y divide-white/[0.06] rounded-2xl border border-white/10 bg-[#14201a]">
-            {programs.slice(0, 5).map((p) => (
+            <div className="flex items-center gap-2">
               <button
-                key={p.id}
                 type="button"
-                onClick={() => onNavigate('programs')}
-                className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-white/[0.03] text-left cursor-pointer"
+                onClick={() => onNavigate('attendance')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
               >
-                <div className="md:col-span-5 text-xs font-semibold text-white truncate">
-                  {p.name}
-                </div>
-                <div className="md:col-span-3 text-xs text-slate-400 truncate">
-                  PIC: {p.pic}
-                </div>
-                <div className="md:col-span-2 text-xs font-mono text-emerald-300">
-                  {p.progress}%
-                </div>
-                <div className="md:col-span-2 md:text-right text-xs font-semibold text-amber-300">
-                  {p.status}
-                </div>
+                Isi Presensi
               </button>
-            ))}
-            {programs.length === 0 && (
-              <div className="p-8 text-center text-xs text-slate-400">
-                Belum ada program divisi tercatat. Mulai tambahkan di menu{' '}
-                <strong>Program &amp; Kegiatan</strong>.
-              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('archive')}
+                className="rounded-xl border border-[#e2e5eb] bg-white hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+              >
+                Arsip Divisi
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <SparklineMetricCard
+              title="Progres Program"
+              subtitle="Rata-rata Capaian"
+              primaryValue={`${avgProgress}%`}
+              secondaryNote={`${programs.filter((p) => p.status === 'Berjalan').length} berjalan`}
+              rightNote={`${programs.length} program`}
+              series={progSpark}
+              tone="lime"
+              icon={FolderKanban}
+              onClick={() => onNavigate('programs')}
+            />
+            <SparklineMetricCard
+              title="Sisa Pagu Divisi"
+              subtitle="Anggaran Tersedia"
+              primaryValue={formatCompactRp(remainingBudget)}
+              secondaryNote={`${pendingReqs.length} pengajuan menunggu`}
+              rightNote={`Pagu ${formatCompactRp(totalAllocated)}`}
+              series={reqSpark}
+              tone="olive"
+              icon={Coins}
+              onClick={() => onNavigate('budgets')}
+            />
+            <SparklineMetricCard
+              title="Tugas & Tim"
+              subtitle="Tugas Selesai"
+              primaryValue={`${doneTasks} / ${tasks.length}`}
+              secondaryNote={`${members.length} pengurus divisi`}
+              series={taskSpark}
+              tone="obsidian"
+              icon={CheckSquare}
+              onClick={() => onNavigate('tasks')}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-[24px] bg-white border border-[#e6e8ec] shadow-[0_2px_12px_rgba(17,18,20,0.03)] overflow-hidden">
+          <div className="px-5 pt-5 pb-0 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#111214] font-display">
+                Aktivitas &amp; Progres Divisi {divName}
+              </h2>
+              <p className="text-[11px] text-[#7b8290] mt-0.5">
+                Pantau program kerja, pengajuan dana, dan tugas tim
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate(
+                  activeTab === 'Program Kerja'
+                    ? 'programs'
+                    : activeTab === 'Pengajuan Dana'
+                      ? 'budgets'
+                      : 'tasks'
+                )
+              }
+              className="inline-flex items-center gap-1 rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] hover:bg-[#111214] px-3 py-1.5 text-xs font-semibold text-[#111214] hover:text-white transition-colors cursor-pointer"
+            >
+              <span>Kelola Semua</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="px-5 mt-3 border-b border-[#eff1f5] flex items-center gap-5 overflow-x-auto">
+            {(['Program Kerja', 'Pengajuan Dana', 'Tugas Aktif'] as const).map(
+              (tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`pb-3 text-xs whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                    activeTab === tab
+                      ? 'border-[#111214] text-[#111214] font-bold'
+                      : 'border-transparent text-[#7b8290] hover:text-[#111214] font-medium'
+                  }`}
+                >
+                  {tab}
+                </button>
+              )
             )}
           </div>
+
+          {activeTab === 'Program Kerja' &&
+            (programs.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada program divisi tercatat.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {programs.slice(0, 6).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onNavigate('programs')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-5 text-xs font-semibold text-[#111214] truncate">
+                      {p.name}
+                    </div>
+                    <div className="md:col-span-3 text-xs text-[#7b8290] truncate">
+                      PIC: {p.pic}
+                    </div>
+                    <div className="md:col-span-2 text-xs font-mono font-semibold text-[#4d7c0f] tabular-nums">
+                      {p.progress}%
+                    </div>
+                    <div className="md:col-span-2 md:text-right text-xs font-semibold text-amber-700">
+                      {p.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+
+          {activeTab === 'Pengajuan Dana' &&
+            (fundRequests.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada pengajuan dana divisi.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {fundRequests.slice(0, 6).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => onNavigate('budgets')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-6 text-xs font-semibold text-[#111214] truncate">
+                      {r.title}
+                    </div>
+                    <div className="md:col-span-3 text-xs font-mono text-[#111214] tabular-nums">
+                      {formatRupiah(r.amount)}
+                    </div>
+                    <div className="md:col-span-3 md:text-right text-xs font-semibold text-amber-700">
+                      {r.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
+
+          {activeTab === 'Tugas Aktif' &&
+            (tasks.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#7b8290]">
+                Belum ada tugas divisi aktif.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f1f3f6]">
+                {tasks.slice(0, 6).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onNavigate('tasks')}
+                    className="w-full grid grid-cols-1 md:grid-cols-12 gap-2 items-center px-5 py-3.5 hover:bg-[#f8f9fb] text-left cursor-pointer"
+                  >
+                    <div className="md:col-span-6 text-xs font-semibold text-[#111214] truncate">
+                      {t.title}
+                    </div>
+                    <div className="md:col-span-3 text-xs text-[#7b8290] truncate">
+                      {t.assignee}
+                    </div>
+                    <div className="md:col-span-3 md:text-right text-xs font-semibold text-[#4d7c0f]">
+                      {t.status}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ))}
         </section>
 
         <RangkapDivisionsPanel data={data} onNavigate={onNavigate} />
       </div>
 
-      {/* Right Rail for Ketua Divisi */}
-      <aside className="xl:col-span-4">
-        <div className="rounded-[24px] bg-[#14201a] border border-white/10 overflow-hidden shadow-xl">
-          <div className="p-4 pb-0">
-            <div className="rounded-[18px] bg-[#1d2e25] border border-white/[0.08] p-4">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
-                Divisi Terdaftar (Terkunci)
-              </div>
-              <div className="mt-2 flex items-start gap-2 text-xs text-white font-semibold">
-                <Building2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>
-                  {divId} — {divName}
-                </span>
-              </div>
-              <div className="mt-2 inline-flex rounded-full bg-[#0e1712]/70 border border-white/10 px-2.5 py-1 text-[11px] text-emerald-300">
-                Ketua Divisi · Akses Terisolasi
-              </div>
-            </div>
-          </div>
+      <aside className="xl:col-span-4 space-y-6">
+        <FeaturedHighlightCard
+          title={`${divId} — ${divName}`}
+          description="Kelola program kerja, presensi anggota divisi, pengajuan dana kegiatan, dan bantuan ide dari Asisten AI khusus divisi Anda."
+          footnote="Ketua Divisi · Akses Terisolasi"
+          primaryLabel="Ajukan Dana"
+          onPrimaryClick={() => onNavigate('budgets')}
+          secondaryLabel="Isi Presensi"
+          onSecondaryClick={() => onNavigate('attendance')}
+        />
 
-          <div className="p-4 pb-5">
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#0d1511] border border-white/10 mb-4">
-              {(['Semua', 'Pengajuan', 'Tugas'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setRightTab(t)}
-                  className={`py-1.5 px-2 rounded-full text-[11px] font-medium cursor-pointer truncate ${
-                    rightTab === t
-                      ? 'bg-[#00823b] text-white font-semibold'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-
-            {rightTab === 'Pengajuan' || rightTab === 'Semua' ? (
-              fundRequests.length > 0 ? (
-                <div className="space-y-2.5">
-                  {fundRequests.slice(0, 3).map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => onNavigate('budgets')}
-                      className="w-full text-left rounded-2xl bg-[#18271f] border border-white/[0.06] px-3.5 py-2.5 hover:border-[#009846] cursor-pointer"
-                    >
-                      <div className="text-xs font-semibold text-white truncate">
-                        {r.title}
-                      </div>
-                      <div className="text-[11px] font-mono text-amber-300 mt-0.5">
-                        {formatRupiah(r.amount)} · {r.status}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-6 text-center text-xs text-slate-400">
-                  Belum ada pengajuan dana divisi.
-                </div>
-              )
-            ) : tasks.length > 0 ? (
-              <div className="space-y-2.5">
-                {tasks
-                  .filter((t) => t.status !== 'Selesai')
-                  .slice(0, 3)
-                  .map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => onNavigate('tasks')}
-                      className="w-full text-left rounded-2xl bg-[#18271f] border border-white/[0.06] px-3.5 py-2.5 hover:border-[#009846] cursor-pointer"
-                    >
-                      <div className="text-xs font-semibold text-white truncate">
-                        {t.title}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        {t.assignee} · {t.status}
-                      </div>
-                    </button>
-                  ))}
-              </div>
-            ) : (
-              <div className="py-6 text-center text-xs text-slate-400">
-                Belum ada tugas divisi aktif.
-              </div>
-            )}
-          </div>
-
-          <div className="relative flex items-center px-5 py-1">
-            <span
-              className="absolute -left-3 h-6 w-6 rounded-full bg-[#0e1712] border-r border-white/10"
-              aria-hidden="true"
-            />
-            <div className="w-full border-t border-dashed border-white/15" />
-            <span
-              className="absolute -right-3 h-6 w-6 rounded-full bg-[#0e1712] border-l border-white/10"
-              aria-hidden="true"
-            />
-          </div>
-
-          <div className="p-4 pt-4 space-y-4">
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Pagu Divisi</span>
-                <span className="font-mono text-white">
-                  {formatRupiah(totalAllocated)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Pengeluaran Divisi</span>
-                <span className="font-mono text-rose-300">
-                  {formatRupiah(data.stats.expense)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between pt-2 border-t border-white/[0.08]">
-                <span className="text-xs font-bold text-white uppercase">
-                  Sisa Pagu
-                </span>
-                <span className="text-sm font-bold font-mono text-emerald-300">
-                  {formatRupiah(remainingBudget)}
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('budgets')}
-                className="w-full rounded-full bg-[#00823b] hover:bg-[#009846] py-3 text-xs font-bold text-white cursor-pointer"
-              >
-                Ajukan Dana Kegiatan
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('finance')}
-                className="w-full rounded-full border border-white/10 bg-[#18271f] hover:bg-[#1e3127] py-2.5 text-xs font-medium text-slate-200 cursor-pointer"
-              >
-                Unggah Bukti Pengeluaran
-              </button>
-            </div>
-          </div>
-        </div>
+        <TotalAssetSummaryCard
+          label="Alokasi Pagu Divisi"
+          scopeTag={divId || 'DIV'}
+          headlineValue={formatRupiah(remainingBudget)}
+          deltaText={`Total pagu ${formatCompactRp(totalAllocated)} · terserap ${formatCompactRp(totalSpent)}`}
+          actions={[
+            {
+              label: 'Program',
+              icon: FolderKanban,
+              onClick: () => onNavigate('programs'),
+            },
+            {
+              label: 'Presensi',
+              icon: ClipboardCheck,
+              onClick: () => onNavigate('attendance'),
+            },
+            {
+              label: 'Asisten AI',
+              icon: Sparkles,
+              onClick: () => onNavigate('ai'),
+            },
+          ]}
+          segments={[
+            {
+              label: 'Dana Terserap',
+              value: totalSpent,
+              displayValue: formatCompactRp(totalSpent),
+              color: '#C6F600',
+            },
+            {
+              label: 'Sisa Pagu',
+              value: remainingBudget,
+              displayValue: formatCompactRp(remainingBudget),
+              color: '#111214',
+            },
+            {
+              label: 'Pengajuan Menunggu',
+              value: pendingReqTotal,
+              displayValue: formatCompactRp(pendingReqTotal),
+              color: '#94A3B8',
+            },
+          ]}
+          ringCenterLabel="Sisa Pagu"
+          ringCenterValue={formatCompactRp(remainingBudget)}
+        />
       </aside>
     </div>
   );

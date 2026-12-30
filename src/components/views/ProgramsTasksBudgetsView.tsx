@@ -240,8 +240,8 @@ export function ProgramsView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -250,14 +250,14 @@ export function ProgramsView({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display">
+          <h2 className="text-base font-bold text-[#111214] font-display">
             {isKetuaDivisi
               ? `Program & Kegiatan · ${getDivisionNameById(lockedDivId)}`
               : isManagement
                 ? `Program & Kegiatan Seluruh Divisi (${programs.length})`
                 : `Program & Kegiatan Divisi Diikuti (${programs.length})`}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             Rencana kerja, timeline pelaksanaan, progres pencapaian, dan estimasi
             kebutuhan anggaran program.
           </p>
@@ -267,7 +267,7 @@ export function ProgramsView({
           <button
             type="button"
             onClick={() => (showForm ? setShowForm(false) : openNew())}
-            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
           >
             {showForm ? (
               <>
@@ -285,15 +285,15 @@ export function ProgramsView({
       </div>
 
       {showForm && canEdit && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-bold text-white font-display">
+            <h3 className="text-base font-bold text-[#111214] font-display">
               {editing ? `Edit Program · ${editing.id}` : 'Tambah Program Kerja'}
             </h3>
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="text-slate-400 hover:text-white cursor-pointer"
+              className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -303,7 +303,7 @@ export function ProgramsView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-5">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Nama Program / Kegiatan *
               </label>
               <input
@@ -312,23 +312,23 @@ export function ProgramsView({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: Kajian Akbar Ramadhan RMC"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Divisi
               </label>
               {isKetuaDivisi ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-[#0d1511] px-3 py-2 text-xs font-medium text-emerald-300">
+                <div className="rounded-xl border border-emerald-200 bg-[#f6f7f9] px-3 py-2 text-xs font-medium text-[#3f6212]">
                   {lockedDivId} — {getDivisionNameById(lockedDivId)}
                 </div>
               ) : (
                 <select
                   value={divisionId}
                   onChange={(e) => setDivisionId(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 >
                   {RMC_DIVISIONS.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -340,49 +340,49 @@ export function ProgramsView({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 PIC Kegiatan
               </label>
               <input
                 type="text"
                 value={pic}
                 onChange={(e) => setPic(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Tanggal Mulai
               </label>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Target Selesai
               </label>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Status
               </label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as ProgramStatus)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 <option value="Direncanakan">Direncanakan</option>
                 <option value="Berjalan">Berjalan</option>
@@ -392,7 +392,7 @@ export function ProgramsView({
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Progres ({progress}%)
               </label>
               <input
@@ -403,12 +403,12 @@ export function ProgramsView({
                 onChange={(e) =>
                   setProgress(Math.max(0, Math.min(100, Number(e.target.value) || 0)))
                 }
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs font-mono text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Estimasi Biaya (Rp)
               </label>
               <RupiahInput
@@ -421,7 +421,7 @@ export function ProgramsView({
             </div>
 
             <div className="md:col-span-12">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Deskripsi &amp; Target Output
               </label>
               <input
@@ -429,7 +429,7 @@ export function ProgramsView({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Ringkasan target peserta, KPI, atau rincian pelaksanaan"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
@@ -437,14 +437,14 @@ export function ProgramsView({
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Simpan Program'}
               </button>
@@ -456,20 +456,20 @@ export function ProgramsView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari program atau PIC..."
-              className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-60 focus:border-[#009846] focus:outline-none"
+              className="pl-10 pr-4 py-2 rounded-full border border-[#dce0e6] bg-[#f6f7f9] text-xs text-[#181a1f] placeholder:text-[#868d9b] w-60 focus:border-[#111214] focus:outline-none"
             />
           </div>
           {(isManagement || filterDivOptions.length > 1) && (
             <select
               value={divFilter}
               onChange={(e) => setDivFilter(e.target.value)}
-              className="rounded-full border border-white/15 bg-[#14201a] px-3.5 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+              className="rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3.5 py-2 text-xs text-[#262a32] focus:border-[#111214] focus:outline-none"
             >
               <option value="Semua">Semua Divisi</option>
               {filterDivOptions.map((d) => (
@@ -481,7 +481,7 @@ export function ProgramsView({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] rounded-full">
           {(['Semua', 'Direncanakan', 'Berjalan', 'Selesai', 'Ditunda'] as const).map(
             (st) => (
               <button
@@ -490,8 +490,8 @@ export function ProgramsView({
                 onClick={() => setStatusFilter(st)}
                 className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer ${
                   statusFilter === st
-                    ? 'bg-[#00823b] text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-[#111214] text-white font-semibold'
+                    : 'text-[#6b7280] hover:text-[#111214]'
                 }`}
               >
                 {st}
@@ -502,8 +502,8 @@ export function ProgramsView({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-[#14201a] p-10 text-center text-sm text-slate-400">
-          <FolderKanban className="h-6 w-6 text-emerald-300 mx-auto mb-2" />
+        <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-10 text-center text-sm text-[#6b7280]">
+          <FolderKanban className="h-6 w-6 text-[#3f6212] mx-auto mb-2" />
           Belum ada program kerja yang tercatat.
         </div>
       ) : (
@@ -511,34 +511,34 @@ export function ProgramsView({
           {filtered.map((p) => (
             <article
               key={p.id}
-              className="rounded-2xl border border-white/10 bg-[#14201a] p-5 space-y-3"
+              className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5 space-y-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2 text-[11px]">
-                    <span className="font-mono font-bold text-emerald-300">
+                    <span className="font-mono font-bold text-[#3f6212]">
                       {p.id}
                     </span>
-                    <span className="text-slate-400">· {p.divisionId}</span>
+                    <span className="text-[#6b7280]">· {p.divisionId}</span>
                     <span
                       className={`font-semibold ${
                         p.status === 'Selesai'
-                          ? 'text-emerald-300'
+                          ? 'text-[#3f6212]'
                           : p.status === 'Berjalan'
-                            ? 'text-amber-300'
+                            ? 'text-amber-700'
                             : p.status === 'Ditunda'
-                              ? 'text-rose-300'
-                              : 'text-slate-300'
+                              ? 'text-rose-700'
+                              : 'text-[#4a505c]'
                       }`}
                     >
                       · {p.status}
                     </span>
                   </div>
-                  <h3 className="text-sm font-bold text-white font-display mt-1">
+                  <h3 className="text-sm font-bold text-[#111214] font-display mt-1">
                     {p.name}
                   </h3>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    PIC: <span className="text-slate-200">{p.pic}</span> ·{' '}
+                  <div className="text-[11px] text-[#6b7280] mt-0.5">
+                    PIC: <span className="text-[#262a32]">{p.pic}</span> ·{' '}
                     {formatDateIndo(p.startDate)} – {formatDateIndo(p.endDate)}
                   </div>
                 </div>
@@ -547,49 +547,49 @@ export function ProgramsView({
                     <button
                       type="button"
                       onClick={() => openEdit(p)}
-                      className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                      className="rounded-lg border border-[#dce0e6] bg-[#f2f4f7] p-1.5 text-[#4a505c] hover:text-[#111214] cursor-pointer"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(p)}
-                      className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                      className="rounded-lg border border-rose-200 bg-rose-50/80 p-1.5 text-rose-700 hover:bg-rose-100 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ) : (
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-[#7b8290]">
                     Anggota (Lihat)
                   </span>
                 )}
               </div>
 
               {p.description && (
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <p className="text-xs text-[#4a505c] leading-relaxed">
                   {p.description}
                 </p>
               )}
 
               <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-400">Pencapaian Progres</span>
-                  <span className="font-mono font-semibold text-emerald-300">
+                  <span className="text-[#6b7280]">Pencapaian Progres</span>
+                  <span className="font-mono font-semibold text-[#3f6212]">
                     {p.progress}%
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-[#0d1511] overflow-hidden">
+                <div className="h-2 rounded-full bg-[#f6f7f9] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[#00823b]"
+                    className="h-full rounded-full bg-[#111214]"
                     style={{width: `${p.progress}%`}}
                   />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between text-xs">
-                <span className="text-slate-400">Estimasi Anggaran</span>
-                <span className="font-mono font-semibold text-white">
+              <div className="pt-2 border-t border-[#eef0f4] flex items-center justify-between text-xs">
+                <span className="text-[#6b7280]">Estimasi Anggaran</span>
+                <span className="font-mono font-semibold text-[#111214]">
                   {formatRupiah(p.budget)}
                 </span>
               </div>
@@ -812,8 +812,8 @@ export function TasksView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -822,14 +822,14 @@ export function TasksView({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display">
+          <h2 className="text-base font-bold text-[#111214] font-display">
             {isKetuaDivisi
               ? `Task Management · ${getDivisionNameById(lockedDivId)}`
               : isManagement
                 ? `Task Management Divisi (${tasks.length})`
                 : `Task Management · Divisi Diikuti (${tasks.length})`}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             Delegasi tugas anggota divisi, tenggat waktu, prioritas, dan status
             penyelesaian.
           </p>
@@ -839,7 +839,7 @@ export function TasksView({
           <button
             type="button"
             onClick={() => (showForm ? setShowForm(false) : openNew())}
-            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
           >
             {showForm ? (
               <>
@@ -857,8 +857,8 @@ export function TasksView({
       </div>
 
       {showForm && canEdit && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
-          <h3 className="text-base font-bold text-white font-display mb-4">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
+          <h3 className="text-base font-bold text-[#111214] font-display mb-4">
             {editing ? `Edit Tugas · ${editing.id}` : 'Tambah Tugas Anggota'}
           </h3>
           <form
@@ -866,7 +866,7 @@ export function TasksView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-5">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Judul Tugas *
               </label>
               <input
@@ -875,12 +875,12 @@ export function TasksView({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Contoh: Desain poster publikasi acara"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Penanggung Jawab (Anggota)
               </label>
               <input
@@ -889,7 +889,7 @@ export function TasksView({
                 value={assignee}
                 onChange={(e) => setAssignee(e.target.value)}
                 placeholder="Nama anggota"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
               <datalist id="division-member-names">
                 {members.map((m) => (
@@ -899,18 +899,18 @@ export function TasksView({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Divisi
               </label>
               {!isManagement && editableDivOptions.length <= 1 ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-[#0d1511] px-3 py-2 text-xs font-medium text-emerald-300">
+                <div className="rounded-xl border border-emerald-200 bg-[#f6f7f9] px-3 py-2 text-xs font-medium text-[#3f6212]">
                   {editableDivOptions[0]?.id || lockedDivId}
                 </div>
               ) : (
                 <select
                   value={divisionId}
                   onChange={(e) => setDivisionId(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 >
                   {editableDivOptions.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -922,13 +922,13 @@ export function TasksView({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Program Terkait
               </label>
               <select
                 value={programId}
                 onChange={(e) => setProgramId(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 <option value="">— Tugas Umum Divisi —</option>
                 {programs
@@ -942,25 +942,25 @@ export function TasksView({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Deadline
               </label>
               <input
                 type="date"
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Prioritas
               </label>
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 <option value="Rendah">Rendah</option>
                 <option value="Sedang">Sedang</option>
@@ -969,13 +969,13 @@ export function TasksView({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Status
               </label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as TaskStatus)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 <option value="Todo">Todo</option>
                 <option value="Dikerjakan">Dikerjakan</option>
@@ -985,7 +985,7 @@ export function TasksView({
             </div>
 
             <div className="md:col-span-12">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Catatan Tugas
               </label>
               <input
@@ -993,7 +993,7 @@ export function TasksView({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Brief atau tautan file kerja"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
@@ -1001,14 +1001,14 @@ export function TasksView({
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Simpan Tugas'}
               </button>
@@ -1018,7 +1018,7 @@ export function TasksView({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full w-fit">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] rounded-full w-fit">
           {(['Semua', 'Todo', 'Dikerjakan', 'Review', 'Selesai'] as const).map(
             (st) => (
               <button
@@ -1027,8 +1027,8 @@ export function TasksView({
                 onClick={() => setStatusFilter(st)}
                 className={`px-3.5 py-1.5 text-xs font-medium rounded-full cursor-pointer ${
                   statusFilter === st
-                    ? 'bg-[#00823b] text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-[#111214] text-white font-semibold'
+                    : 'text-[#6b7280] hover:text-[#111214]'
                 }`}
               >
                 {st}
@@ -1041,7 +1041,7 @@ export function TasksView({
           <select
             value={divFilter}
             onChange={(e) => setDivFilter(e.target.value)}
-            className="rounded-full border border-white/15 bg-[#14201a] px-3.5 py-2 text-xs text-slate-200 focus:border-[#009846] focus:outline-none"
+            className="rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3.5 py-2 text-xs text-[#262a32] focus:border-[#111214] focus:outline-none"
           >
             <option value="Semua">Semua Divisi</option>
             {editableDivOptions.map((d) => (
@@ -1053,16 +1053,16 @@ export function TasksView({
         )}
       </div>
 
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">
-            <ClipboardList className="h-6 w-6 text-emerald-300 mx-auto mb-2" />
+          <div className="p-10 text-center text-sm text-[#6b7280]">
+            <ClipboardList className="h-6 w-6 text-[#3f6212] mx-auto mb-2" />
             Belum ada tugas tercatat.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">ID</th>
                   <th className="px-4 py-3 font-medium">Tugas &amp; Catatan</th>
@@ -1076,7 +1076,7 @@ export function TasksView({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {filtered.map((t) => {
                   const canMutateTask =
                     isManagement || viewableDivIds.includes(t.divisionId);
@@ -1084,33 +1084,33 @@ export function TasksView({
                     isManagement ||
                     (isKetuaDivisi && t.divisionId === lockedDivId);
                   return (
-                    <tr key={t.id} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
+                    <tr key={t.id} className="hover:bg-[#f4f5f8]">
+                      <td className="px-4 py-3 font-mono text-[#3f6212] whitespace-nowrap">
                         {t.id}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-white">{t.title}</div>
+                        <div className="font-semibold text-[#111214]">{t.title}</div>
                         {t.notes && (
-                          <div className="text-[11px] text-slate-400 mt-0.5">
+                          <div className="text-[11px] text-[#6b7280] mt-0.5">
                             {t.notes}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono text-[#4a505c] whitespace-nowrap">
                         {t.divisionId}
                       </td>
-                      <td className="px-4 py-3 text-slate-200">{t.assignee}</td>
-                      <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
+                      <td className="px-4 py-3 text-[#262a32]">{t.assignee}</td>
+                      <td className="px-4 py-3 text-[#6b7280] whitespace-nowrap">
                         {formatDateIndo(t.deadline)}
                       </td>
                       <td className="px-4 py-3">
                         <span
                           className={`font-semibold ${
                             t.priority === 'Tinggi'
-                              ? 'text-rose-300'
+                              ? 'text-rose-700'
                               : t.priority === 'Sedang'
-                                ? 'text-amber-300'
-                                : 'text-slate-300'
+                                ? 'text-amber-700'
+                                : 'text-[#4a505c]'
                           }`}
                         >
                           {t.priority}
@@ -1126,7 +1126,7 @@ export function TasksView({
                               e.target.value as TaskStatus
                             )
                           }
-                          className="rounded-lg border border-white/15 bg-[#0d1511] px-2.5 py-1 text-xs text-slate-100 disabled:opacity-60"
+                          className="rounded-lg border border-[#dce0e6] bg-[#f6f7f9] px-2.5 py-1 text-xs text-[#181a1f] disabled:opacity-60"
                         >
                           <option value="Todo">Todo</option>
                           <option value="Dikerjakan">Dikerjakan</option>
@@ -1141,7 +1141,7 @@ export function TasksView({
                               <button
                                 type="button"
                                 onClick={() => openEdit(t)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
                               >
                                 <Pencil className="h-3 w-3" />
                                 Edit
@@ -1151,7 +1151,7 @@ export function TasksView({
                               <button
                                 type="button"
                                 onClick={() => handleDelete(t)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
                               >
                                 <Trash2 className="h-3 w-3" />
                                 Hapus
@@ -1448,8 +1448,8 @@ export function BudgetsView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm flex flex-wrap items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           <span>{feedback.text}</span>
@@ -1459,7 +1459,7 @@ export function BudgetsView({
               <button
                 type="button"
                 onClick={() => onOpenFundRequestLetter(lastSubmittedReq)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#064e2b] hover:bg-emerald-100 px-3.5 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#111214] hover:bg-emerald-100 px-3.5 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
               >
                 <FileText className="h-3.5 w-3.5" />
                 Unduh Surat PDF ({lastSubmittedReq.id})
@@ -1471,14 +1471,14 @@ export function BudgetsView({
       {/* Header & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display">
+          <h2 className="text-base font-bold text-[#111214] font-display">
             {isKetuaDivisi
               ? `Anggaran & Pengajuan Dana · ${getDivisionNameById(lockedDivId)}`
               : isSekretaris
                 ? 'Pengajuan Anggaran Divisi & Surat PDF'
                 : 'Anggaran Divisi & Persetujuan Pengajuan Dana'}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             {isKetuaDivisi
               ? 'Pantau pagu anggaran divisi Anda, ajukan kebutuhan dana program, dan unduh Surat Pengajuan Anggaran (PDF).'
               : isSekretaris
@@ -1492,7 +1492,7 @@ export function BudgetsView({
             <button
               type="button"
               onClick={() => setShowBudgetForm((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#14201a] hover:border-[#009846] px-4 py-2 text-xs font-semibold text-emerald-300 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-full border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] hover:border-[#111214] px-4 py-2 text-xs font-semibold text-[#3f6212] cursor-pointer whitespace-nowrap"
             >
               <Wallet className="h-3.5 w-3.5" />
               {showBudgetForm ? 'Tutup Form Pagu' : 'Atur Pagu Divisi'}
@@ -1502,7 +1502,7 @@ export function BudgetsView({
             <button
               type="button"
               onClick={() => setShowReqForm((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
             >
               <Send className="h-3.5 w-3.5" />
               {showReqForm ? 'Tutup Form Pengajuan' : 'Ajukan Dana Baru'}
@@ -1513,8 +1513,8 @@ export function BudgetsView({
 
       {/* Pagu Budget Form (Management & Bendahara) */}
       {showBudgetForm && canEditPagu && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
-          <h3 className="text-base font-bold text-white font-display mb-4">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
+          <h3 className="text-base font-bold text-[#111214] font-display mb-4">
             Tetapkan / Perbarui Pagu Anggaran Divisi
           </h3>
           <form
@@ -1522,13 +1522,13 @@ export function BudgetsView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Divisi RMC
               </label>
               <select
                 value={bDivisionId}
                 onChange={(e) => setBDivisionId(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 {RMC_DIVISIONS.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -1538,7 +1538,7 @@ export function BudgetsView({
               </select>
             </div>
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Periode / Tahun
               </label>
               <input
@@ -1546,11 +1546,11 @@ export function BudgetsView({
                 required
                 value={bPeriod}
                 onChange={(e) => setBPeriod(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs font-mono text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Pagu Anggaran (Rp)
               </label>
               <RupiahInput
@@ -1563,7 +1563,7 @@ export function BudgetsView({
               />
             </div>
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Catatan
               </label>
               <input
@@ -1571,14 +1571,14 @@ export function BudgetsView({
                 value={bNotes}
                 onChange={(e) => setBNotes(e.target.value)}
                 placeholder="Alokasi tahunan"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
             <div className="md:col-span-12 flex justify-end">
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Menyimpan...' : 'Simpan Pagu Anggaran'}
               </button>
@@ -1589,8 +1589,8 @@ export function BudgetsView({
 
       {/* Submit Fund Request Form */}
       {showReqForm && canSubmitRequest && (
-        <section className="rounded-2xl border border-emerald-500/25 bg-[#14201a] p-6">
-          <h3 className="text-base font-bold text-white font-display mb-4">
+        <section className="rounded-2xl border border-emerald-200 bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
+          <h3 className="text-base font-bold text-[#111214] font-display mb-4">
             Form Pengajuan Dana Kegiatan
           </h3>
           <form
@@ -1598,7 +1598,7 @@ export function BudgetsView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-4">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Judul Kebutuhan Dana *
               </label>
               <input
@@ -1607,23 +1607,23 @@ export function BudgetsView({
                 value={rTitle}
                 onChange={(e) => setRTitle(e.target.value)}
                 placeholder="Contoh: Akomodasi & Konsumsi Event"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Divisi
               </label>
               {isKetuaDivisi ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-[#0d1511] px-3 py-2 text-xs font-medium text-emerald-300">
+                <div className="rounded-xl border border-emerald-200 bg-[#f6f7f9] px-3 py-2 text-xs font-medium text-[#3f6212]">
                   {lockedDivId} — {getDivisionNameById(lockedDivId)}
                 </div>
               ) : (
                 <select
                   value={rDivisionId}
                   onChange={(e) => setRDivisionId(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 >
                   {RMC_DIVISIONS.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -1635,13 +1635,13 @@ export function BudgetsView({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Program Terkait
               </label>
               <select
                 value={rProgramId}
                 onChange={(e) => setRProgramId(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               >
                 <option value="">— Operasional Umum Divisi —</option>
                 {programs
@@ -1655,7 +1655,7 @@ export function BudgetsView({
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Nominal (Rp) *
               </label>
               <RupiahInput
@@ -1669,7 +1669,7 @@ export function BudgetsView({
             </div>
 
             <div className="md:col-span-12">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Rincian / RAB Singkat
               </label>
               <input
@@ -1677,7 +1677,7 @@ export function BudgetsView({
                 value={rNotes}
                 onChange={(e) => setRNotes(e.target.value)}
                 placeholder="Jelaskan rincian penggunaan dana yang diajukan"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
@@ -1685,7 +1685,7 @@ export function BudgetsView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? 'Mengirim...' : 'Kirim Pengajuan Dana'}
               </button>
@@ -1696,11 +1696,11 @@ export function BudgetsView({
 
       {/* Division Budget Realization Cards */}
       <section className="space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6b7280]">
           Realisasi Pagu Anggaran {isKetuaDivisi ? 'Divisi' : 'Seluruh Divisi'}
         </h3>
         {budgets.length === 0 ? (
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-6 text-xs text-slate-400">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6 text-xs text-[#6b7280]">
             Belum ada pagu anggaran divisi yang ditetapkan.
           </div>
         ) : (
@@ -1714,26 +1714,26 @@ export function BudgetsView({
               return (
                 <div
                   key={b.id}
-                  className="rounded-2xl border border-white/10 bg-[#14201a] p-5 space-y-3"
+                  className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-5 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="font-mono text-[11px] font-bold text-emerald-300">
+                      <div className="font-mono text-[11px] font-bold text-[#3f6212]">
                         {b.divisionId} · Periode {b.period}
                       </div>
-                      <div className="text-sm font-bold text-white font-display mt-0.5">
+                      <div className="text-sm font-bold text-[#111214] font-display mt-0.5">
                         {getDivisionNameById(b.divisionId)}
                       </div>
                     </div>
-                    <span className="font-mono text-xs font-semibold text-slate-300">
+                    <span className="font-mono text-xs font-semibold text-[#4a505c]">
                       {pct}%
                     </span>
                   </div>
 
-                  <div className="h-2 rounded-full bg-[#0d1511] overflow-hidden">
+                  <div className="h-2 rounded-full bg-[#f6f7f9] overflow-hidden">
                     <div
                       className={`h-full rounded-full ${
-                        pct >= 90 ? 'bg-amber-400' : 'bg-[#00823b]'
+                        pct >= 90 ? 'bg-amber-400' : 'bg-[#111214]'
                       }`}
                       style={{width: `${pct}%`}}
                     />
@@ -1741,22 +1741,22 @@ export function BudgetsView({
 
                   <div className="grid grid-cols-3 gap-2 text-[11px]">
                     <div>
-                      <div className="text-slate-400">Pagu</div>
-                      <div className="font-mono font-semibold text-white">
+                      <div className="text-[#6b7280]">Pagu</div>
+                      <div className="font-mono font-semibold text-[#111214]">
                         {formatRupiah(b.allocated)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-400">Terserap</div>
-                      <div className="font-mono font-semibold text-amber-300">
+                      <div className="text-[#6b7280]">Terserap</div>
+                      <div className="font-mono font-semibold text-amber-700">
                         {formatRupiah(b.spent)}
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-slate-400">Sisa</div>
+                      <div className="text-[#6b7280]">Sisa</div>
                       <div
                         className={`font-mono font-semibold ${
-                          rem >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                          rem >= 0 ? 'text-[#3f6212]' : 'text-rose-700'
                         }`}
                       >
                         {formatRupiah(rem)}
@@ -1773,24 +1773,24 @@ export function BudgetsView({
       {/* Process Request Modal (Management / Bendahara) */}
       {procReq && canApproveRequest && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-40 bg-[#111214]/40 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-white font-display">
+                <h3 className="text-base font-bold text-[#111214] font-display">
                   Proses Pengajuan · {procReq.id}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#6b7280] mt-0.5">
                   {procReq.title} · {formatRupiah(procReq.amount)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setProcReq(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1798,7 +1798,7 @@ export function BudgetsView({
 
             <form onSubmit={handleProcessRequest} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   Keputusan
                 </label>
                 <select
@@ -1806,7 +1806,7 @@ export function BudgetsView({
                   onChange={(e) =>
                     setProcStatus(e.target.value as FundRequestStatus)
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 >
                   <option value="Disetujui">Setujui</option>
                   <option value="Dicairkan">
@@ -1817,19 +1817,19 @@ export function BudgetsView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   Catatan Persetujuan / Alasan
                 </label>
                 <input
                   type="text"
                   value={procNotes}
                   onChange={(e) => setProcNotes(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   Link / Referensi Bukti Transfer Pencairan
                 </label>
                 <input
@@ -1837,7 +1837,7 @@ export function BudgetsView({
                   value={procProof}
                   onChange={(e) => setProcProof(e.target.value)}
                   placeholder="https://... atau No. Ref Transfer"
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                  className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                 />
               </div>
 
@@ -1845,14 +1845,14 @@ export function BudgetsView({
                 <button
                   type="button"
                   onClick={() => setProcReq(null)}
-                  className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                  className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                  className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? 'Memproses...' : 'Simpan Keputusan'}
                 </button>
@@ -1863,9 +1863,9 @@ export function BudgetsView({
       )}
 
       {/* Fund Requests Table */}
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
-        <div className="px-6 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-white">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#e6e8ec] flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-semibold text-[#111214]">
             Daftar Pengajuan Dana ({filteredRequests.length})
           </h3>
           <div className="flex flex-wrap items-center gap-2">
@@ -1873,7 +1873,7 @@ export function BudgetsView({
               <select
                 value={reqDivFilter}
                 onChange={(e) => setReqDivFilter(e.target.value)}
-                className="rounded-full border border-white/15 bg-[#0d1511] px-3 py-1.5 text-[11px] text-slate-200 focus:border-[#009846] focus:outline-none"
+                className="rounded-full border border-[#dce0e6] bg-[#f6f7f9] px-3 py-1.5 text-[11px] text-[#262a32] focus:border-[#111214] focus:outline-none"
               >
                 <option value="Semua">Semua Divisi</option>
                 {RMC_DIVISIONS.map((d) => (
@@ -1883,7 +1883,7 @@ export function BudgetsView({
                 ))}
               </select>
             )}
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0d1511] border border-white/10 rounded-full">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#f6f7f9] border border-[#e6e8ec] rounded-full">
               {(['Semua', 'Menunggu', 'Disetujui', 'Dicairkan', 'Ditolak'] as const).map(
                 (st) => (
                   <button
@@ -1892,8 +1892,8 @@ export function BudgetsView({
                     onClick={() => setReqFilter(st)}
                     className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer ${
                       reqFilter === st
-                        ? 'bg-[#00823b] text-white font-semibold'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-[#111214] text-white font-semibold'
+                        : 'text-[#6b7280] hover:text-[#111214]'
                     }`}
                   >
                     {st}
@@ -1905,13 +1905,13 @@ export function BudgetsView({
         </div>
 
         {filteredRequests.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">
+          <div className="p-10 text-center text-sm text-[#6b7280]">
             Belum ada pengajuan dana divisi.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">ID</th>
                   <th className="px-4 py-3 font-medium">Tanggal</th>
@@ -1928,51 +1928,51 @@ export function BudgetsView({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {filteredRequests.map((r) => {
                   const isSelfSubmitter =
                     r.requestedBy.toLowerCase() ===
                       data.user.userId.toLowerCase() &&
                     data.user.role !== 'Management';
                   return (
-                    <tr key={r.id} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-mono text-emerald-300 whitespace-nowrap">
+                    <tr key={r.id} className="hover:bg-[#f4f5f8]">
+                      <td className="px-4 py-3 font-mono text-[#3f6212] whitespace-nowrap">
                         {r.id}
                       </td>
-                      <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
+                      <td className="px-4 py-3 text-[#6b7280] whitespace-nowrap">
                         {formatDateIndo(r.requestDate)}
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-200 whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono text-[#262a32] whitespace-nowrap">
                         {r.divisionId}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-white">{r.title}</div>
+                        <div className="font-semibold text-[#111214]">{r.title}</div>
                         {r.notes && (
-                          <div className="text-[11px] text-slate-400 mt-0.5">
+                          <div className="text-[11px] text-[#6b7280] mt-0.5">
                             {r.notes}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-white whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-mono font-semibold text-[#111214] whitespace-nowrap">
                         {formatRupiah(r.amount)}
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-300">
+                      <td className="px-4 py-3 font-mono text-[#4a505c]">
                         {r.requestedBy}
                       </td>
                       <td className="px-4 py-3">
                         <div
                           className={`font-semibold ${
                             r.status === 'Dicairkan' || r.status === 'Disetujui'
-                              ? 'text-emerald-300'
+                              ? 'text-[#3f6212]'
                               : r.status === 'Ditolak'
-                                ? 'text-rose-300'
-                                : 'text-amber-300'
+                                ? 'text-rose-700'
+                                : 'text-amber-700'
                           }`}
                         >
                           {r.status}
                         </div>
                         {r.processedBy && (
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[11px] text-[#6b7280]">
                             oleh {r.processedBy}
                           </div>
                         )}
@@ -1982,13 +1982,13 @@ export function BudgetsView({
                               href={r.disbursementProof}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-[11px] text-amber-300 hover:underline mt-0.5"
+                              className="inline-flex items-center gap-1 text-[11px] text-amber-700 hover:underline mt-0.5"
                             >
                               <ExternalLink className="h-3 w-3" />
                               Bukti Cair
                             </a>
                           ) : (
-                            <div className="text-[11px] text-slate-400">
+                            <div className="text-[11px] text-[#6b7280]">
                               Ref: {r.disbursementProof}
                             </div>
                           ))}
@@ -2001,19 +2001,19 @@ export function BudgetsView({
                           <button
                             type="button"
                             onClick={() => onOpenFundRequestLetter(r)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-[#00823b] hover:border-[#009846] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-[#3f6212] hover:bg-[#111214] hover:border-[#111214] hover:text-[#111214] transition-colors cursor-pointer whitespace-nowrap"
                           >
                             <FileText className="h-3.5 w-3.5" />
                             Surat PDF
                           </button>
                         ) : (
-                          <span className="text-[11px] text-slate-500">—</span>
+                          <span className="text-[11px] text-[#7b8290]">—</span>
                         )}
                       </td>
                       {canApproveRequest && (
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           {isSelfSubmitter ? (
-                            <span className="text-[11px] text-slate-500">
+                            <span className="text-[11px] text-[#7b8290]">
                               Tidak bisa setujui sendiri
                             </span>
                           ) : (
@@ -2030,7 +2030,7 @@ export function BudgetsView({
                                   setProcNotes(r.notes || '');
                                   setProcProof(r.disbursementProof || '');
                                 }}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#00823b] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#009846] cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#111214] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#24272d] cursor-pointer"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 Proses
@@ -2044,7 +2044,7 @@ export function BudgetsView({
                                     setProcNotes('');
                                     setProcProof('');
                                   }}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/80 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
                                 >
                                   <XCircle className="h-3.5 w-3.5" />
                                   Tolak

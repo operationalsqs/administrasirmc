@@ -11,9 +11,8 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
-  User,
 } from 'lucide-react';
-import robloxBackdrop from '../assets/images/rmc_roblox_backdrop_1796799025343.jpg';
+import islamicGameBg from '../assets/images/rmc_islamic_game_bg.jpg';
 import {googleSignIn} from '../lib/firebaseAuth.ts';
 import {
   connectSheetViaRmcServer,
@@ -69,6 +68,29 @@ interface AuthScreenProps {
   onLoginSuccess: (user: SessionUser) => void;
   onServerLoginSuccess?: (user: SessionUser, serverToken: string) => void;
   onConfirm: (req: ConfirmRequest) => void;
+}
+
+function GoogleIcon({className = 'h-4 w-4'}: {className?: string}) {
+  return (
+    <svg className={`${className} shrink-0`} viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
+  );
 }
 
 export function AuthScreen({
@@ -369,164 +391,212 @@ export function AuthScreen({
   }
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#050807] flex items-center justify-center p-4 sm:p-8 lg:p-12">
-      {/* Ambient blurred outer backdrop matching reference frame composition */}
-      <div
-        className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#0e1114] flex items-center justify-center p-4 sm:p-6 md:p-10">
+      {/* Full-bleed aesthetic Islamic Game World background */}
+      <img
+        src={islamicGameBg}
+        alt=""
         aria-hidden="true"
-      >
-        <img
-          src={robloxBackdrop}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-left opacity-30 blur-2xl scale-110"
-        />
-        <div className="absolute inset-0 bg-[#040705]/70" />
-      </div>
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center scale-[1.04]"
+      />
+      {/* Deep twilight atmospheric vignette */}
+      <div
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_22%_82%,rgba(204,255,0,0.14),transparent_48%),linear-gradient(135deg,rgba(10,13,16,0.72)_0%,rgba(10,13,16,0.48)_50%,rgba(10,13,16,0.8)_100%)] backdrop-blur-[3px]"
+        aria-hidden="true"
+      />
 
-      {/* Main Framed Rounded Container */}
-      <div className="relative z-10 w-full max-w-[1060px] rounded-[28px] border border-white/15 bg-[#070b09] shadow-[0_32px_90px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col min-h-[600px]">
-        {/* Roblox Character Artwork Layer inside frame */}
+      {/* Main Floating Split Login Card — Islamic Game Atmospheric Interior (no plain white) */}
+      <div className="relative z-10 w-full max-w-[980px] rounded-[28px] overflow-hidden border border-white/20 bg-[#101518]/85 shadow-[0_32px_90px_rgba(0,0,0,0.62)] p-4 sm:p-5 md:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-2 min-h-[590px]">
+        {/* Soft Islamic Game Artwork Layer Flowing Inside the Card Behind the Form */}
+        <img
+          src={islamicGameBg}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-35"
+        />
         <div
-          className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_82%_18%,rgba(204,255,0,0.14),transparent_44%),linear-gradient(125deg,rgba(13,17,20,0.72)_0%,rgba(14,19,22,0.84)_55%,rgba(11,14,17,0.92)_100%)] backdrop-blur-[6px]"
+          aria-hidden="true"
+        />
+        {/* Subtle Islamic Geometric Star-Lattice Pattern Overlay */}
+        <svg
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.06]"
           aria-hidden="true"
         >
+          <defs>
+            <pattern
+              id="rmc-islamic-grid"
+              width="64"
+              height="64"
+              patternUnits="userSpaceOnUse"
+            >
+              <path
+                d="M32 4 L40 24 L60 32 L40 40 L32 60 L24 40 L4 32 L24 24 Z"
+                fill="none"
+                stroke="#CCFF00"
+                strokeWidth="1"
+              />
+              <circle
+                cx="32"
+                cy="32"
+                r="6"
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="0.7"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#rmc-islamic-grid)" />
+        </svg>
+
+        {/* Left Diagonal-Slanted Visual Showcase Panel (visible from md:768px+ upward) */}
+        <div
+          className="relative z-10 hidden md:flex md:col-span-5 rounded-[22px] overflow-hidden bg-[#111214] flex-col justify-between p-5 lg:p-6 text-white min-h-[530px] shadow-[0_14px_40px_rgba(0,0,0,0.45)]"
+          style={{clipPath: 'polygon(0 0, 100% 0, 84% 100%, 0 100%)'}}
+        >
           <img
-            src={robloxBackdrop}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover object-[18%_center] lg:object-left opacity-80 lg:opacity-95"
+            src={islamicGameBg}
+            alt="Roblox Muslim Community Islamic Game World"
+            className="absolute inset-0 h-full w-full object-cover object-[62%_center]"
           />
-          {/* Mobile dark scrim for readability; Desktop smooth right-side dark fade */}
-          <div className="absolute inset-0 bg-[#070b09]/75 lg:bg-gradient-to-r lg:from-transparent lg:via-[#070b09]/65 lg:to-[#070b09]" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_30%,rgba(0,152,70,0.14),transparent_55%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_95%,rgba(204,255,0,0.22),transparent_48%),linear-gradient(180deg,rgba(14,18,21,0.65)_0%,rgba(14,18,21,0.12)_45%,rgba(14,18,21,0.88)_100%)]" />
+
+          {/* Top bar over slanted visual */}
+          <div className="relative z-10 flex items-center justify-between gap-2 pr-4">
+            <RmcLogo onDark className="h-7 w-auto max-w-[138px]" />
+            <div className="flex items-center gap-2 text-[11px]">
+              {spreadsheetId && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyShareLink()}
+                    className="font-medium text-white/85 hover:text-[#CCFF00] transition-colors cursor-pointer"
+                  >
+                    {copiedLink ? 'Tersalin' : 'Salin Link'}
+                  </button>
+                  <a
+                    href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-lg border border-white/35 bg-white/10 hover:bg-[#CCFF00] hover:text-[#111214] hover:border-[#CCFF00] px-2.5 py-1 font-semibold text-white transition-colors"
+                  >
+                    Sheets
+                  </a>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom-left identity badge */}
+          <div className="relative z-10 pr-12 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-full bg-[#CCFF00] text-[#111214] font-bold font-display text-xs flex items-center justify-center shrink-0 shadow-[0_6px_18px_rgba(204,255,0,0.35)]">
+                RMC
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-white truncate">
+                  {RMC_COMPANY.COMPANY}
+                </div>
+                <div className="text-[11px] text-white/75 truncate">
+                  {RMC_COMPANY.ORG_FULL}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Minimal Top Header inside Frame */}
-        <header className="relative z-10 px-6 sm:px-10 pt-6 pb-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <RmcLogo onDark className="h-8 w-auto max-w-[165px] shrink-0" />
-            <div className="hidden md:flex items-center gap-5 text-xs text-slate-300 font-medium">
-              <span className="text-white font-semibold">
-                {RMC_COMPANY.COMPANY}
-              </span>
-              <span className="text-slate-400">{RMC_COMPANY.ORG_FULL}</span>
+        {/* Right Centered Form Panel — Frosted Islamic Game Glass */}
+        <div className="relative z-10 md:col-span-7 flex flex-col justify-between px-3 sm:px-6 lg:px-8 py-3 md:py-4 text-white">
+          {/* Top-right compact utility bar */}
+          <div className="flex items-center justify-between md:justify-end gap-2.5">
+            <div className="md:hidden">
+              <RmcLogo onDark className="h-7 w-auto" />
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px]">
+              {spreadsheetId ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyShareLink()}
+                    className="md:hidden inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 font-semibold text-white hover:bg-white/15 cursor-pointer"
+                  >
+                    {copiedLink ? (
+                      <Check className="h-3.5 w-3.5 text-[#CCFF00]" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-[#CCFF00]" />
+                    )}
+                    <span>{copiedLink ? 'Tersalin' : 'Link'}</span>
+                  </button>
+                  <a
+                    href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/[0.08] hover:bg-white/15 px-2.5 py-1.5 font-medium text-white/90 max-w-[165px]"
+                  >
+                    <span className="truncate">
+                      {spreadsheetTitle || 'Database RMC'}
+                    </span>
+                    <ExternalLink className="h-3 w-3 shrink-0 text-[#CCFF00]" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={onResetSpreadsheet}
+                    className="rounded-lg border border-white/25 bg-white/10 hover:bg-[#CCFF00] hover:text-[#111214] hover:border-[#CCFF00] px-2.5 py-1.5 font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Ganti Sheet
+                  </button>
+                </>
+              ) : (
+                <span className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 font-mono font-semibold text-[#CCFF00]">
+                  ID
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
-            {spreadsheetId ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyShareLink()}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 font-medium text-white hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {copiedLink ? (
-                    <>
-                      <Check className="h-3 w-3 text-emerald-300" />
-                      <span>Link Tersalin</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3 w-3" />
-                      <span>Salin Link</span>
-                    </>
-                  )}
-                </button>
-                <a
-                  href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap max-w-[180px]"
-                >
-                  <span className="truncate">
-                    {spreadsheetTitle || 'Sheet RMC'}
-                  </span>
-                  <ExternalLink className="h-3 w-3 shrink-0" />
-                </a>
-                <button
-                  type="button"
-                  onClick={onResetSpreadsheet}
-                  className="rounded-full bg-white text-slate-900 px-3.5 py-1.5 font-semibold hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  Ganti Sheet
-                </button>
-              </>
-            ) : (
-              <span className="rounded-full border border-emerald-400/30 bg-[#00823b]/25 px-3.5 py-1.5 text-[11px] font-semibold text-emerald-200 whitespace-nowrap">
-                Portal Administrasi
-              </span>
-            )}
-          </div>
-        </header>
-
-        {/* Two-Column Split Body */}
-        <div className="relative z-10 flex-1 grid grid-cols-1 lg:grid-cols-12 items-center px-6 sm:px-10 py-6 lg:py-10 gap-8">
-          {/* Left Side: Open Showcase over Roblox Character */}
-          <div className="hidden lg:flex lg:col-span-6 flex-col justify-end self-stretch pb-2 pr-6">
-            <div className="max-w-xs rounded-2xl bg-[#070b09]/65 backdrop-blur-md border border-white/10 px-4 py-3 text-xs text-slate-200">
-              <div className="font-bold text-white font-display">
-                {RMC_COMPANY.ORG_FULL}
-              </div>
-              <div className="mt-0.5 text-[11px] text-emerald-300/90">
-                Sistem Quotation, Invoice &amp; Keuangan Terintegrasi
-              </div>
-            </div>
-          </div>
-
-          {/* Right Side: Clean Reference-Style Auth Form */}
-          <div className="lg:col-span-6 w-full max-w-[380px] mx-auto lg:ml-auto lg:mr-4">
+          {/* Centered Form Content */}
+          <div className="w-full max-w-[380px] mx-auto my-auto py-6">
             {(error || sheetError) && (
               <div
                 role="alert"
-                className="mb-4 rounded-xl border border-red-300/40 bg-red-950/80 px-4 py-3 text-xs text-red-100"
+                className="mb-4 rounded-xl border border-rose-400/40 bg-rose-950/75 px-4 py-3 text-xs text-rose-100"
               >
                 {error || sheetError}
               </div>
             )}
 
             {successMsg && (
-              <div className="mb-4 rounded-xl border border-emerald-300/40 bg-emerald-950/80 px-4 py-3 text-xs text-emerald-100">
+              <div className="mb-4 rounded-xl border border-[#CCFF00]/40 bg-[#CCFF00]/15 px-4 py-3 text-xs text-[#f2ffbd]">
                 {successMsg}
               </div>
             )}
 
             {appsScriptChecking && !spreadsheetId ? (
-              <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-10 text-center space-y-3">
-                <RefreshCw className="h-7 w-7 text-emerald-400 animate-spin mx-auto" />
-                <div className="text-sm font-semibold text-white">
+              <div className="rounded-2xl border border-white/15 bg-white/[0.06] px-6 py-10 text-center space-y-3">
+                <RefreshCw className="h-7 w-7 text-[#CCFF00] animate-spin mx-auto" />
+                <div className="text-sm font-bold text-white">
                   Menyiapkan Halaman Login RMC...
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-white/70">
                   Menghubungkan ke database Google Sheets resmi RMC.
                 </p>
               </div>
             ) : spreadsheetId ? (
               <div>
-                <div className="text-center mb-6">
-                  <h1 className="text-2xl sm:text-[26px] font-bold font-display tracking-tight text-white leading-snug">
-                    {needsSetup ? (
-                      <>
-                        Aktivasi Akun
-                        <br />
-                        Management RMC
-                      </>
-                    ) : (
-                      <>
-                        Halo !
-                        <br />
-                        Selamat Datang
-                      </>
-                    )}
+                <div className="text-center mb-7">
+                  <h1 className="text-2xl sm:text-[26px] font-bold font-display tracking-tight text-white">
+                    {needsSetup
+                      ? 'Aktivasi Akun RMC'
+                      : 'Selamat Datang di RMC'}
                   </h1>
-                  <p className="mt-1.5 text-xs text-slate-300">
+                  <p className="mt-1.5 text-xs text-white/75">
                     {needsSetup
                       ? 'Tab Users masih kosong. Buat akun Management pertama.'
-                      : 'Masuk dengan User ID & password Administrasi RMC Anda.'}
+                      : 'Masuk dengan User ID & kata sandi Administrasi RMC Anda.'}
                   </p>
                   {googleUser?.email && (
-                    <div className="mt-1.5 text-[11px] font-medium text-emerald-300 truncate">
+                    <div className="mt-1.5 text-[11px] font-semibold text-[#CCFF00] truncate">
                       {googleUser.email}
                     </div>
                   )}
@@ -536,7 +606,7 @@ export function AuthScreen({
                   onSubmit={needsSetup ? handleSetupAdmin : handleRmcLogin}
                   className="space-y-3.5"
                 >
-                  <div className="relative">
+                  <div>
                     <label htmlFor="auth-userid" className="sr-only">
                       User ID
                     </label>
@@ -547,10 +617,9 @@ export function AuthScreen({
                       autoComplete="username"
                       value={userId}
                       onChange={(e) => setUserId(e.target.value)}
-                      placeholder="Masukkan User ID"
-                      className="w-full rounded-xl bg-white px-4 py-3 pr-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#009846]"
+                      placeholder="User ID"
+                      className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-4 py-3 text-sm text-white placeholder:text-white/55 focus:bg-white/[0.13] focus:border-[#CCFF00] focus:outline-none focus:ring-2 focus:ring-[#CCFF00]/30 transition-all"
                     />
-                    <User className="h-4 w-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
 
                   {needsSetup && (
@@ -565,7 +634,7 @@ export function AuthScreen({
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Nama Lengkap (cth: Muhammad Alfi Maulana)"
-                        className="w-full rounded-xl bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#009846]"
+                        className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-4 py-3 text-sm text-white placeholder:text-white/55 focus:bg-white/[0.13] focus:border-[#CCFF00] focus:outline-none focus:ring-2 focus:ring-[#CCFF00]/30 transition-all"
                       />
                     </div>
                   )}
@@ -578,7 +647,9 @@ export function AuthScreen({
                       id="auth-password"
                       type={showPassword ? 'text' : 'password'}
                       required
-                      autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                      autoComplete={
+                        needsSetup ? 'new-password' : 'current-password'
+                      }
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={
@@ -586,15 +657,17 @@ export function AuthScreen({
                           ? 'Password (minimal 10 karakter)'
                           : 'Password'
                       }
-                      className="w-full rounded-xl bg-white px-4 py-3 pr-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#009846]"
+                      className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-4 py-3 pr-10 text-sm text-white placeholder:text-white/55 focus:bg-white/[0.13] focus:border-[#CCFF00] focus:outline-none focus:ring-2 focus:ring-[#CCFF00]/30 transition-all"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       aria-label={
-                        showPassword ? 'Sembunyikan password' : 'Lihat password'
+                        showPassword
+                          ? 'Sembunyikan password'
+                          : 'Lihat password'
                       }
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer p-0.5"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-white/60 hover:text-[#CCFF00] cursor-pointer p-0.5"
                     >
                       {showPassword ? (
                         <EyeOff className="h-4 w-4" />
@@ -606,7 +679,10 @@ export function AuthScreen({
 
                   {needsSetup && (
                     <div className="relative">
-                      <label htmlFor="auth-confirm-password" className="sr-only">
+                      <label
+                        htmlFor="auth-confirm-password"
+                        className="sr-only"
+                      >
                         Konfirmasi Password
                       </label>
                       <input
@@ -617,102 +693,99 @@ export function AuthScreen({
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Ulangi Password"
-                        className="w-full rounded-xl bg-white px-4 py-3 pr-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#009846]"
+                        className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-4 py-3 pr-10 text-sm text-white placeholder:text-white/55 focus:bg-white/[0.13] focus:border-[#CCFF00] focus:outline-none focus:ring-2 focus:ring-[#CCFF00]/30 transition-all"
                       />
-                      <Lock className="h-4 w-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Lock className="h-4 w-4 text-white/60 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
                   )}
 
+                  {/* Right-aligned subtle helper link */}
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyShareLink()}
+                      className="text-[11px] font-semibold text-[#CCFF00]/90 hover:text-[#CCFF00] transition-colors cursor-pointer"
+                    >
+                      {copiedLink
+                        ? 'Link login pendek tersalin!'
+                        : 'Salin Link Login RMC'}
+                    </button>
+                  </div>
+
+                  {/* Divider + Google button */}
+                  {!remoteLoginActive && (
+                    <>
+                      <div className="flex items-center gap-3 py-1 text-[11px] text-white/55">
+                        <span className="h-px flex-1 bg-white/15" />
+                        <span>Atau</span>
+                        <span className="h-px flex-1 bg-white/15" />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleGoogleLogin()}
+                        disabled={loading}
+                        className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/25 bg-white/[0.08] hover:bg-white/[0.15] px-4 py-3 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <span>
+                          {accessToken
+                            ? 'Ganti Akun Google'
+                            : 'Masuk dengan Google'}
+                        </span>
+                        <GoogleIcon />
+                      </button>
+                    </>
+                  )}
+
+                  {/* Primary Electric Acid-Lime CTA */}
                   <div className="pt-1">
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#00823b] hover:bg-[#009846] px-4 py-3 text-sm font-bold text-white shadow-lg disabled:opacity-60 transition-colors cursor-pointer"
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#CCFF00] hover:bg-[#b8eb00] px-4 py-3.5 text-sm font-bold text-[#111214] shadow-[0_10px_28px_rgba(204,255,0,0.34)] disabled:opacity-60 transition-colors cursor-pointer"
                     >
-                      {needsSetup ? (
-                        <ShieldCheck className="h-4 w-4" />
-                      ) : null}
+                      {needsSetup ? <ShieldCheck className="h-4 w-4" /> : null}
                       {loading
                         ? 'Memproses...'
                         : needsSetup
                           ? 'Buat Akun Management'
-                          : 'Sign In'}
+                          : 'Masuk'}
                     </button>
                   </div>
 
-                  {!remoteLoginActive && (
-                    <div className="pt-2 space-y-3">
-                      <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                        <span className="h-px flex-1 bg-white/15" />
-                        <span>
-                          {accessToken
-                            ? 'Akun Google Terhubung'
-                            : 'atau hubungkan Google'}
-                        </span>
-                        <span className="h-px flex-1 bg-white/15" />
-                      </div>
-
-                      <div className="flex items-center justify-center gap-3">
+                  {/* Centered footer helper line */}
+                  <div className="pt-2 text-center text-[11px] text-white/70">
+                    {googleUser && !remoteLoginActive ? (
+                      <>
+                        Terhubung via Google ·{' '}
                         <button
                           type="button"
-                          onClick={() => void handleGoogleLogin()}
-                          disabled={loading}
-                          className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-5 py-2.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 shadow-sm cursor-pointer disabled:opacity-60"
+                          onClick={() => void onGoogleDisconnect()}
+                          className="font-bold text-[#CCFF00] hover:underline cursor-pointer"
                         >
-                          <svg
-                            className="h-4 w-4 shrink-0"
-                            viewBox="0 0 48 48"
-                            aria-hidden="true"
-                          >
-                            <path
-                              fill="#EA4335"
-                              d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                            />
-                            <path
-                              fill="#4285F4"
-                              d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                            />
-                            <path
-                              fill="#FBBC05"
-                              d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                            />
-                            <path
-                              fill="#34A853"
-                              d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                            />
-                          </svg>
-                          <span>
-                            {accessToken
-                              ? 'Ganti Akun Google'
-                              : 'Sign in with Google'}
-                          </span>
+                          Putus Akun
                         </button>
-
-                        {googleUser && (
-                          <button
-                            type="button"
-                            onClick={() => void onGoogleDisconnect()}
-                            className="text-[11px] font-medium text-emerald-300 hover:underline cursor-pointer whitespace-nowrap"
-                          >
-                            Putus Akun
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                      </>
+                    ) : (
+                      <>
+                        Belum punya akun?{' '}
+                        <span className="font-bold text-[#CCFF00]">
+                          Hubungi Management RMC
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </form>
               </div>
             ) : !remoteLoginActive && !accessToken ? (
               <div className="text-center">
-                <div className="inline-flex items-center justify-center h-11 w-11 rounded-xl bg-[#00823b]/25 border border-[#009846]/50 text-emerald-300 mb-3">
+                <div className="inline-flex items-center justify-center h-12 w-12 rounded-2xl bg-[#CCFF00] text-[#111214] mb-4 shadow-[0_8px_22px_rgba(204,255,0,0.3)]">
                   <FileSpreadsheet className="h-5 w-5" />
                 </div>
                 <h1 className="text-2xl sm:text-[26px] font-bold font-display text-white leading-snug">
-                  Halo !
-                  <br />
                   Hubungkan Google Sheets
                 </h1>
-                <p className="mt-2 text-xs text-slate-300 leading-relaxed mb-7">
+                <p className="mt-2 text-xs text-white/75 leading-relaxed mb-7">
                   Masuk dengan akun Google Anda agar sistem Administrasi RMC
                   dapat membaca dan menyimpan data langsung ke Google
                   Spreadsheet RMC.
@@ -722,32 +795,11 @@ export function AuthScreen({
                   type="button"
                   disabled={loading}
                   onClick={handleGoogleLogin}
-                  className="w-full flex items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009846] disabled:opacity-60 transition-colors cursor-pointer shadow-lg"
+                  className="w-full flex items-center justify-center gap-3 rounded-xl bg-[#CCFF00] hover:bg-[#b8eb00] px-4 py-3.5 text-sm font-bold text-[#111214] shadow-[0_10px_28px_rgba(204,255,0,0.34)] disabled:opacity-60 transition-colors cursor-pointer"
                 >
-                  <svg
-                    className="h-5 w-5 shrink-0"
-                    viewBox="0 0 48 48"
-                    aria-hidden="true"
-                  >
-                    <path
-                      fill="#EA4335"
-                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                    />
-                    <path
-                      fill="#4285F4"
-                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                    />
-                  </svg>
+                  <GoogleIcon className="h-4 w-4" />
                   <span>
-                    {loading ? 'Menghubungkan...' : 'Sign in with Google'}
+                    {loading ? 'Menghubungkan...' : 'Masuk dengan Google'}
                   </span>
                 </button>
               </div>
@@ -756,7 +808,9 @@ export function AuthScreen({
                 {!serverMode && (
                   <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/15 text-xs">
                     <div className="min-w-0">
-                      <div className="text-slate-400">Akun Google terhubung</div>
+                      <div className="text-white/60">
+                        Akun Google terhubung
+                      </div>
                       <div className="font-semibold text-white truncate">
                         {googleUser?.email || googleUser?.displayName}
                       </div>
@@ -764,7 +818,7 @@ export function AuthScreen({
                     <button
                       type="button"
                       onClick={() => void onGoogleDisconnect()}
-                      className="text-emerald-300 hover:underline font-medium cursor-pointer whitespace-nowrap"
+                      className="text-[#CCFF00] hover:underline font-bold cursor-pointer whitespace-nowrap"
                     >
                       Ganti Akun
                     </button>
@@ -775,7 +829,7 @@ export function AuthScreen({
                   <h1 className="text-xl font-bold text-white font-display">
                     Pilih Database Google Sheets
                   </h1>
-                  <p className="text-xs text-slate-300 mt-1">
+                  <p className="text-xs text-white/75 mt-1">
                     {serverMode
                       ? 'Tempel URL Google Sheet RMC yang sudah dibagikan ke server.'
                       : 'Buat spreadsheet baru atau tempel URL Google Sheet RMC yang sudah ada.'}
@@ -788,21 +842,24 @@ export function AuthScreen({
                       type="button"
                       disabled={loading}
                       onClick={handleCreateNewSheet}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#00823b] hover:bg-[#009846] px-4 py-3 text-xs font-bold text-white disabled:opacity-60 transition-colors cursor-pointer"
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#CCFF00] hover:bg-[#b8eb00] px-4 py-3 text-xs font-bold text-[#111214] shadow-[0_8px_20px_rgba(204,255,0,0.3)] disabled:opacity-60 transition-colors cursor-pointer"
                     >
                       <Plus className="h-4 w-4" />
                       Buat Spreadsheet RMC Baru Otomatis
                     </button>
 
-                    <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                    <div className="flex items-center gap-3 text-[11px] text-white/55">
                       <span className="h-px flex-1 bg-white/15" />
-                      <span>atau hubungkan yang ada</span>
+                      <span>Atau hubungkan yang ada</span>
                       <span className="h-px flex-1 bg-white/15" />
                     </div>
                   </>
                 )}
 
-                <form onSubmit={handleConnectExistingSheet} className="space-y-3">
+                <form
+                  onSubmit={handleConnectExistingSheet}
+                  className="space-y-3"
+                >
                   <div>
                     <label htmlFor="sheet-id-input" className="sr-only">
                       URL atau ID Google Spreadsheet
@@ -814,32 +871,30 @@ export function AuthScreen({
                       value={sheetInput}
                       onChange={(e) => setSheetInput(e.target.value)}
                       placeholder="https://docs.google.com/spreadsheets/d/..."
-                      className="w-full rounded-xl bg-white px-4 py-3 text-xs text-slate-900 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#009846]"
+                      className="w-full rounded-xl border border-white/20 bg-white/[0.08] px-4 py-3 text-xs text-white placeholder:text-white/55 focus:bg-white/[0.13] focus:border-[#CCFF00] focus:outline-none focus:ring-2 focus:ring-[#CCFF00]/30"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-60 transition-colors cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-4 py-3 text-xs font-bold text-white disabled:opacity-60 transition-colors cursor-pointer"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" />
+                    <RefreshCw className="h-3.5 w-3.5 text-[#CCFF00]" />
                     {loading ? 'Menghubungkan...' : 'Hubungkan Spreadsheet'}
                   </button>
                 </form>
               </div>
             )}
           </div>
-        </div>
 
-        {/* Bottom Subtle Info Bar */}
-        <footer className="relative z-10 px-6 sm:px-10 py-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-          <span className="truncate">
-            {RMC_COMPANY.ADDRESS}
-          </span>
-          <span className="shrink-0 text-slate-300">
-            {RMC_COMPANY.EMAIL} · {RMC_COMPANY.PHONE}
-          </span>
-        </footer>
+          {/* Subtle Bottom Contact Line */}
+          <div className="pt-2 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-white/60">
+            <span className="truncate">{RMC_COMPANY.ADDRESS}</span>
+            <span className="shrink-0 font-medium text-white/85">
+              {RMC_COMPANY.EMAIL}
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );

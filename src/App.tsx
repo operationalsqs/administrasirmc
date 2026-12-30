@@ -1301,9 +1301,23 @@ export default function App() {
     sessionUser.divisionId &&
     (sessionUser.divisionName || getDivisionNameById(sessionUser.divisionId));
 
+  const primaryHeaderCta: {label: string; tab: NavTab} =
+    sessionUser.role === 'Bendahara'
+      ? {label: 'Catat Kas', tab: 'finance'}
+      : sessionUser.role === 'Ketua Divisi'
+        ? {label: 'Isi Presensi', tab: 'attendance'}
+        : {label: 'Buat Quotation', tab: 'quotations'};
+
+  const userInitials = sessionUser.name
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
-    <div className="min-h-screen bg-[#060b08] bg-[radial-gradient(circle_at_top_left,rgba(0,152,70,0.16),transparent_42%),radial-gradient(circle_at_bottom_right,rgba(6,78,43,0.18),transparent_45%)] text-slate-100 lg:p-5 flex">
-      <div className="flex-1 flex min-w-0 max-w-[1460px] mx-auto bg-[#0e1712] lg:rounded-[28px] border border-white/10 shadow-[0_30px_90px_rgba(0,0,0,0.75)] overflow-hidden">
+    <div className="min-h-screen bg-[#eceff3] text-[#111214] lg:p-5 flex">
+      <div className="flex-1 flex min-w-0 max-w-[1480px] mx-auto bg-[#f6f7f9] lg:rounded-[28px] border border-[#e2e5eb] shadow-[0_24px_70px_rgba(17,18,20,0.08)] overflow-hidden">
         <ConfirmDialog
           request={confirmReq}
           busy={confirmBusy}
@@ -1332,31 +1346,47 @@ export default function App() {
 
         {mobileMenuOpen && (
           <div
-            className="fixed inset-0 z-30 bg-black/70 backdrop-blur-xs lg:hidden no-print"
+            className="fixed inset-0 z-30 bg-[#111214]/40 backdrop-blur-xs lg:hidden no-print"
             onClick={() => setMobileMenuOpen(false)}
           />
         )}
 
         <aside
-          className={`no-print fixed lg:static inset-y-0 left-0 z-40 w-[238px] shrink-0 bg-[#0a110d] border-r border-white/[0.06] text-slate-200 flex flex-col transition-transform duration-200 ${
+          className={`no-print fixed lg:static inset-y-0 left-0 z-40 w-[244px] shrink-0 bg-white border-r border-[#e8eaef] text-[#111214] flex flex-col transition-transform duration-200 ${
             mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
           }`}
         >
-          <div className="px-5 pt-6 pb-5 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <RmcLogo onDark className="h-9 w-auto max-w-[175px]" />
+          {/* Top User Profile Card */}
+          <div className="px-4 pt-5 pb-4 border-b border-[#eff1f5] flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="flex h-10 w-10 rounded-full bg-[#111214] text-[#CCFF00] font-bold font-display text-xs items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(17,18,20,0.2)]"
+                title={`${sessionUser.name} (${sessionUser.role})`}
+              >
+                {userInitials}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-[#5a606d] truncate">
+                  {sessionUser.role}
+                  {userDivisionLabel ? ` · ${sessionUser.divisionId}` : ''}
+                </div>
+                <div className="text-sm font-bold text-[#111214] font-display truncate">
+                  {sessionUser.name}
+                </div>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden text-slate-400 hover:text-white cursor-pointer"
+              className="lg:hidden text-[#5a606d] hover:text-[#111214] cursor-pointer p-1"
               aria-label="Tutup menu"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
-          <nav className="flex-1 px-3 py-2 space-y-1.5 overflow-y-auto">
+          {/* Primary Vertical Navigation (Lumin jet-black active state + lime icon) */}
+          <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto">
             {visibleNav.map((item) => {
               const Icon = item.icon;
               const active = effectiveTab === item.id;
@@ -1366,23 +1396,17 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => navigateToTab(item.id)}
-                  className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs transition-all cursor-pointer whitespace-nowrap ${
+                  className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'bg-[#16271e] text-emerald-300 font-semibold shadow-sm'
-                      : 'text-slate-400 font-medium hover:bg-white/[0.04] hover:text-slate-100'
+                      ? 'bg-[#111214] text-white font-semibold shadow-[0_6px_16px_rgba(17,18,20,0.16)]'
+                      : 'text-[#5a606d] font-medium hover:bg-[#f3f4f7] hover:text-[#111214]'
                   }`}
                 >
-                  {active && (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full bg-[#009846] shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
                   <span
-                    className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                    className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                       active
-                        ? 'bg-[#00823b] text-white shadow-xs'
-                        : 'bg-white/[0.04] text-slate-400'
+                        ? 'bg-[#CCFF00] text-[#111214]'
+                        : 'bg-[#f3f4f7] text-[#5a606d]'
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -1393,38 +1417,65 @@ export default function App() {
             })}
           </nav>
 
-          <div className="p-4 pt-3 border-t border-white/[0.06] space-y-3 text-xs">
-            <div className="rounded-2xl bg-[#14201a] border border-white/[0.08] px-3 py-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+          {/* Bottom Workspace & Lumin Obsidian-Lime AI Panel */}
+          <div className="p-3.5 pt-3 border-t border-[#eff1f5] space-y-2.5 text-xs">
+            <div className="rounded-2xl bg-[#f6f7f9] border border-[#e6e8ec] px-3.5 py-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-[#7b8290] font-semibold">
                 {sessionUser.role === 'Ketua Divisi'
                   ? 'Divisi Aktif'
-                  : 'Spreadsheet Aktif'}
+                  : 'Database Aktif'}
               </div>
-              <div className="mt-0.5 text-xs font-semibold text-white truncate">
+              <div className="mt-0.5 text-xs font-semibold text-[#111214] truncate">
                 {sessionUser.role === 'Ketua Divisi'
                   ? userDivisionLabel || 'Divisi RMC'
                   : spreadsheetTitle || 'Database RMC'}
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            {canAccessTab(sessionUser, 'ai') && (
+              <button
+                type="button"
+                onClick={() => navigateToTab('ai')}
+                className="w-full rounded-2xl bg-[#111214] hover:bg-[#1c1e22] border border-[#272a30] px-3.5 py-3 text-left transition-colors cursor-pointer group relative overflow-hidden"
+              >
+                <div
+                  className="pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 rounded-full bg-[#CCFF00]/20 blur-xl"
+                  aria-hidden="true"
+                />
+                <div className="relative z-10 flex items-center gap-2.5">
+                  <span className="h-8 w-8 rounded-xl bg-[#CCFF00] text-[#111214] flex items-center justify-center shrink-0 shadow-xs">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white truncate">
+                      Asisten AI RMC
+                    </div>
+                    <div className="text-[11px] text-[#CCFF00]/90 truncate">
+                      Bantu tugas {sessionUser.role}
+                    </div>
+                  </div>
+                </div>
+              </button>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => void refreshData()}
                   title="Sinkronkan ulang data dari Google Sheets"
-                  className="h-9 w-9 rounded-full bg-[#16251d] border border-white/10 text-emerald-300 hover:bg-[#1e3328] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  className="h-8 w-8 rounded-xl bg-[#f4f5f8] border border-[#e5e7eb] text-[#111214] hover:bg-[#111214] hover:text-[#CCFF00] hover:border-[#111214] flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <RefreshCw className="h-4 w-4" />
+                  <RefreshCw className="h-3.5 w-3.5" />
                 </button>
                 <a
                   href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}`}
                   target="_blank"
                   rel="noreferrer"
                   title="Buka Google Sheets aktif"
-                  className="h-9 w-9 rounded-full bg-[#16251d] border border-white/10 text-emerald-300 hover:bg-[#1e3328] hover:text-white flex items-center justify-center transition-colors"
+                  className="h-8 w-8 rounded-xl bg-[#f4f5f8] border border-[#e5e7eb] text-[#111214] hover:bg-[#111214] hover:text-[#CCFF00] hover:border-[#111214] flex items-center justify-center transition-colors"
                 >
-                  <ArrowUpRight className="h-4 w-4" />
+                  <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
                 <button
                   type="button"
@@ -1434,16 +1485,16 @@ export default function App() {
                       ? 'Link Pendek Tersalin!'
                       : 'Salin Link Pendek (administrasirmc)'
                   }
-                  className={`h-9 w-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                  className={`h-8 w-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
                     copiedSheetLink
-                      ? 'bg-[#00823b] border-[#009846] text-white'
-                      : 'bg-[#16251d] border-white/10 text-emerald-300 hover:bg-[#1e3328] hover:text-white'
+                      ? 'bg-[#CCFF00] border-[#b7e800] text-[#111214]'
+                      : 'bg-[#f4f5f8] border-[#e5e7eb] text-[#111214] hover:bg-[#111214] hover:text-[#CCFF00] hover:border-[#111214]'
                   }`}
                 >
                   {copiedSheetLink ? (
-                    <Check className="h-4 w-4" />
+                    <Check className="h-3.5 w-3.5" />
                   ) : (
-                    <Copy className="h-4 w-4" />
+                    <Copy className="h-3.5 w-3.5" />
                   )}
                 </button>
               </div>
@@ -1452,7 +1503,7 @@ export default function App() {
                 type="button"
                 onClick={handleRmcLogout}
                 title="Keluar Akun"
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/30 px-3 py-2 text-[11px] font-medium text-slate-300 hover:text-rose-200 transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#f6f7f9] hover:bg-rose-50 border border-[#e5e7eb] hover:border-rose-200 px-2.5 py-1.5 text-[11px] font-medium text-[#5a606d] hover:text-rose-700 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Keluar
@@ -1462,19 +1513,55 @@ export default function App() {
         </aside>
 
         <div className="no-print flex-1 min-w-0 flex flex-col">
-          <header className="px-5 lg:px-7 pt-5 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/[0.06]">
-            <div className="flex items-center gap-3 min-w-0 flex-1">
+          {/* Top Header Bar (Lumin white bar + Electric Lime primary CTA + crisp search) */}
+          <header className="px-5 lg:px-7 py-4 bg-white/95 backdrop-blur-sm border-b border-[#e8eaef] flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+            <div className="flex items-center gap-3.5 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden rounded-xl border border-white/10 bg-[#14201a] p-2 text-slate-300 hover:text-white cursor-pointer"
+                className="lg:hidden rounded-xl border border-[#e2e5eb] bg-[#f4f5f8] p-2 text-[#111214] hover:bg-[#e9ecf1] cursor-pointer"
                 aria-label="Buka menu navigasi"
               >
                 <Menu className="h-4 w-4" />
               </button>
 
-              <div className="relative flex-1 max-w-md">
-                <div className="flex items-center rounded-full border border-white/10 bg-[#15221b] pl-4 pr-1.5 py-1.5 focus-within:border-[#009846] transition-colors">
+              <RmcLogo className="h-8 w-auto max-w-[156px] shrink-0" />
+
+              {canAccessTab(sessionUser, primaryHeaderCta.tab) && (
+                <button
+                  type="button"
+                  onClick={() => navigateToTab(primaryHeaderCta.tab)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#CCFF00] hover:bg-[#b8eb00] text-[#111214] font-bold px-3.5 py-2 text-xs shadow-[0_6px_16px_rgba(204,255,0,0.32)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <span>{primaryHeaderCta.label}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+
+              <div className="hidden xl:block pl-3 border-l border-[#e8eaef] min-w-0">
+                <div className="text-xs font-bold text-[#111214] font-display truncate">
+                  {activeTabTitle}
+                </div>
+                <div className="text-[11px] text-[#7b8290] truncate">
+                  {RMC_COMPANY.COMPANY}
+                  {userDivisionLabel ? ` · ${userDivisionLabel}` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 flex-1 md:flex-initial md:justify-end">
+              <button
+                type="button"
+                onClick={() => void refreshData()}
+                title="Sinkronkan ulang data"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] hover:bg-[#111214] px-3 py-2 text-xs font-semibold text-[#3b4049] hover:text-white transition-colors cursor-pointer shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Sinkron</span>
+              </button>
+
+              <div className="relative flex-1 md:w-72 lg:w-80">
+                <div className="flex items-center rounded-xl border border-[#e2e5eb] bg-[#f6f7f9] pl-3.5 pr-1.5 py-1.5 focus-within:border-[#111214] focus-within:bg-white transition-colors">
                   <input
                     type="text"
                     value={globalSearch}
@@ -1482,28 +1569,28 @@ export default function App() {
                     placeholder={
                       sessionUser.role === 'Ketua Divisi'
                         ? 'Cari program kerja divisi...'
-                        : 'Cari quotation, invoice, layanan, atau klien...'
+                        : 'Cari quotation, invoice, klien...'
                     }
-                    className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                    className="w-full bg-transparent text-xs text-[#111214] placeholder:text-[#868d9b] focus:outline-none"
                   />
-                  <span className="h-7 w-7 rounded-full bg-[#1f3328] text-emerald-300 flex items-center justify-center shrink-0">
+                  <span className="h-7 w-7 rounded-lg bg-[#111214] text-[#CCFF00] flex items-center justify-center shrink-0">
                     <Search className="h-3.5 w-3.5" />
                   </span>
                 </div>
 
                 {quickSearchResults.length > 0 && (
-                  <div className="absolute left-0 right-0 mt-2 rounded-2xl border border-white/15 bg-[#14201a] shadow-2xl z-50 overflow-hidden divide-y divide-white/[0.06]">
+                  <div className="absolute left-0 right-0 mt-2 rounded-2xl border border-[#dde0e6] bg-white shadow-[0_18px_45px_rgba(17,18,20,0.14)] z-50 overflow-hidden divide-y divide-[#eff1f5]">
                     {quickSearchResults.map((item) => (
                       <button
                         key={item.key}
                         type="button"
                         onClick={item.onSelect}
-                        className="w-full px-4 py-2.5 text-left hover:bg-white/[0.05] transition-colors cursor-pointer"
+                        className="w-full px-4 py-2.5 text-left hover:bg-[#f6f7f9] transition-colors cursor-pointer"
                       >
-                        <div className="text-xs font-semibold text-white truncate">
+                        <div className="text-xs font-semibold text-[#111214] truncate">
                           {item.title}
                         </div>
-                        <div className="text-[11px] text-slate-400 truncate">
+                        <div className="text-[11px] text-[#5a606d] truncate">
                           {item.kind} · {item.subtitle}
                         </div>
                       </button>
@@ -1512,60 +1599,21 @@ export default function App() {
                 )}
               </div>
             </div>
-
-            <div className="flex items-center justify-between md:justify-end gap-3 shrink-0">
-              <div className="text-left md:text-right min-w-0">
-                <div className="text-sm font-bold text-white font-display truncate">
-                  {effectiveTab === 'dashboard'
-                    ? `Halo, ${sessionUser.name}`
-                    : activeTabTitle}
-                </div>
-                <div className="text-[11px] text-slate-400 truncate">
-                  {RMC_COMPANY.COMPANY} ·{' '}
-                  <span className="text-emerald-300 font-medium">
-                    {sessionUser.role}
-                  </span>
-                  {userDivisionLabel ? ` · ${userDivisionLabel}` : ''}
-                  {(sessionUser.memberDivisionIds?.length ?? 0) > 0
-                    ? ` · Anggota: ${sessionUser.memberDivisionIds?.join(', ')}`
-                    : ''}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => void refreshData()}
-                className="sm:hidden inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#15221b] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-[#009846] cursor-pointer"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Sinkron
-              </button>
-
-              <div
-                className="flex h-9 w-9 rounded-full bg-[#00823b] text-white font-bold font-display text-xs items-center justify-center shrink-0 ring-2 ring-[#009846]/30"
-                title={`${sessionUser.name} (${sessionUser.role})`}
-              >
-                {sessionUser.name
-                  .split(/\s+/)
-                  .map((p) => p[0])
-                  .join('')
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </div>
-            </div>
           </header>
 
           <main className="flex-1 px-5 lg:px-7 py-6 max-w-[1440px] w-full mx-auto">
             {toastNotice && (
-              <div className="mb-5 rounded-2xl border border-emerald-500/35 bg-emerald-950/70 px-5 py-3 text-xs text-emerald-200 flex items-center justify-between gap-3">
+              <div className="mb-5 rounded-2xl border border-[#d6ea78] bg-[#f6fddb] px-5 py-3 text-xs text-[#111214] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span className="break-all">{toastNotice}</span>
+                  <span className="h-5 w-5 rounded-full bg-[#111214] text-[#CCFF00] flex items-center justify-center shrink-0">
+                    <Check className="h-3 w-3" />
+                  </span>
+                  <span className="break-all font-semibold">{toastNotice}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setToastNotice(null)}
-                  className="text-emerald-200 hover:text-white cursor-pointer"
+                  className="text-[#5a606d] hover:text-[#111214] cursor-pointer"
                   aria-label="Tutup notifikasi"
                 >
                   <X className="h-4 w-4" />
@@ -1574,15 +1622,15 @@ export default function App() {
             )}
 
             {rbacDeniedNotice && (
-              <div className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-950/60 px-5 py-3.5 text-xs text-rose-200 flex items-center justify-between gap-3">
+              <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3.5 text-xs text-rose-800 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <ShieldAlert className="h-4 w-4 text-rose-300 shrink-0" />
-                  <span>{rbacDeniedNotice}</span>
+                  <ShieldAlert className="h-4 w-4 text-rose-600 shrink-0" />
+                  <span className="font-medium">{rbacDeniedNotice}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setRbacDeniedNotice(null)}
-                  className="text-rose-200 hover:text-white cursor-pointer"
+                  className="text-rose-700 hover:text-rose-950 cursor-pointer"
                   aria-label="Tutup pemberitahuan"
                 >
                   <X className="h-4 w-4" />
@@ -1591,7 +1639,7 @@ export default function App() {
             )}
 
             {oauthNeedsRefresh && !isRemoteSessionToken(accessToken) && (
-              <div className="mb-6 rounded-2xl border border-amber-500/35 bg-amber-950/50 px-5 py-3.5 text-sm text-amber-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-3">
                 <span>
                   Akses Google OAuth perlu disegarkan agar data Google Sheets tetap sinkron. Akun Anda tetap login.
                 </span>
@@ -1599,7 +1647,7 @@ export default function App() {
                   type="button"
                   disabled={refreshingGoogle}
                   onClick={() => void handleRefreshGoogleSession()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold px-3.5 py-2 text-xs transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#111214] hover:bg-[#23262b] text-[#CCFF00] font-semibold px-3.5 py-2 text-xs transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   {refreshingGoogle ? 'Menyegarkan...' : 'Segarkan Akses Google'}
@@ -1608,13 +1656,13 @@ export default function App() {
             )}
 
             {dataError && (
-              <div className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-950/60 px-5 py-3.5 text-sm text-rose-200">
+              <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3.5 text-sm text-rose-800">
                 {dataError}
               </div>
             )}
 
             {!appData ? (
-              <div className="rounded-2xl border border-white/10 bg-[#14201a] p-12 text-center text-sm text-slate-400 space-y-3">
+              <div className="rounded-2xl border border-[#e6e8ec] bg-white p-12 text-center text-sm text-[#5a606d] space-y-3 shadow-[0_2px_10px_rgba(17,18,20,0.03)]">
                 <div>
                   {oauthNeedsRefresh && !isRemoteSessionToken(accessToken)
                     ? 'Akses Google OAuth perlu disegarkan terlebih dahulu. Klik tombol "Segarkan Akses Google" di atas.'
@@ -1626,7 +1674,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => void refreshData()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#00823b] hover:bg-[#009846] text-white font-semibold px-4 py-2 text-xs transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#CCFF00] hover:bg-[#b8eb00] text-[#111214] font-bold px-4 py-2 text-xs transition-colors cursor-pointer"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     Coba Muat Ulang

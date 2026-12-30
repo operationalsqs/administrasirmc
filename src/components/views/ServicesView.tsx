@@ -240,8 +240,8 @@ export function ServicesView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -251,10 +251,10 @@ export function ServicesView({
       {/* Header & Primary Action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-white font-display">
+          <h2 className="text-base font-bold text-[#111214] font-display">
             Katalog Layanan RMC
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-[#6b7280] mt-0.5">
             Daftar layanan dan tarif resmi yang ditawarkan RMC. Otomatis
             tersedia sebagai pilihan saat membuat Quotation.
           </p>
@@ -264,7 +264,7 @@ export function ServicesView({
           <button
             type="button"
             onClick={() => (showForm ? setShowForm(false) : openNewForm())}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {showForm ? (
               <>
@@ -283,27 +283,27 @@ export function ServicesView({
 
       {/* Compact Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-white/10 bg-[#14201a] px-5 py-4">
-          <div className="text-[11px] font-medium text-slate-400">
+        <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-5 py-4">
+          <div className="text-[11px] font-medium text-[#6b7280]">
             Total Layanan Tersedia
           </div>
-          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-white">
+          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#111214]">
             {data.services.length}
           </div>
         </div>
-        <div className="rounded-2xl border border-white/10 bg-[#14201a] px-5 py-4">
-          <div className="text-[11px] font-medium text-slate-400">
+        <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-5 py-4">
+          <div className="text-[11px] font-medium text-[#6b7280]">
             Tarif Terendah
           </div>
-          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-emerald-300">
+          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#3f6212]">
             {data.services.length > 0 ? formatRupiah(priceSummary.min) : '-'}
           </div>
         </div>
-        <div className="rounded-2xl border border-white/10 bg-[#14201a] px-5 py-4">
-          <div className="text-[11px] font-medium text-slate-400">
+        <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-5 py-4">
+          <div className="text-[11px] font-medium text-[#6b7280]">
             Tarif Tertinggi
           </div>
-          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-white">
+          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#111214]">
             {data.services.length > 0 ? formatRupiah(priceSummary.max) : '-'}
           </div>
         </div>
@@ -311,15 +311,15 @@ export function ServicesView({
 
       {/* Add / Edit Form */}
       {showForm && canEdit && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
           <div className="flex items-center justify-between gap-3 mb-4">
             <div>
-              <h3 className="text-base font-bold text-white font-display">
+              <h3 className="text-base font-bold text-[#111214] font-display">
                 {editing
                   ? `Edit Layanan · ${editing.code}`
                   : 'Tambah Layanan Baru'}
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[#6b7280] mt-0.5">
                 Isi nama layanan, satuan, dan harga jual yang ingin ditawarkan
                 ke klien.
               </p>
@@ -327,7 +327,7 @@ export function ServicesView({
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="text-slate-400 hover:text-white cursor-pointer"
+              className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
               aria-label="Tutup form layanan"
             >
               <X className="h-4 w-4" />
@@ -339,7 +339,7 @@ export function ServicesView({
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Kode Layanan *
               </label>
               <input
@@ -349,12 +349,12 @@ export function ServicesView({
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="RMC-001"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono uppercase text-slate-100 placeholder:text-slate-500 disabled:opacity-50 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs font-mono uppercase text-[#181a1f] placeholder:text-[#868d9b] disabled:opacity-50 focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-5">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Nama Layanan *
               </label>
               <input
@@ -363,12 +363,12 @@ export function ServicesView({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: Sponsorship Event Komunitas / Media Partner"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Satuan *
               </label>
               <input
@@ -378,7 +378,7 @@ export function ServicesView({
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
                 placeholder="Per Paket"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
               />
               <datalist id="rmc-service-units">
                 {UNIT_SUGGESTIONS.map((u) => (
@@ -388,7 +388,7 @@ export function ServicesView({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Harga (Rp) *
               </label>
               <RupiahInput
@@ -402,7 +402,7 @@ export function ServicesView({
             </div>
 
             <div className="md:col-span-12">
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 Deskripsi / Catatan
               </label>
               <input
@@ -410,7 +410,7 @@ export function ServicesView({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Detail cakupan layanan, durasi promosi, atau keterangan tambahan"
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
               />
             </div>
 
@@ -418,14 +418,14 @@ export function ServicesView({
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#00823b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                className="rounded-full bg-[#111214] px-5 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer whitespace-nowrap"
               >
                 {submitting
                   ? 'Menyimpan...'
@@ -441,34 +441,34 @@ export function ServicesView({
       {/* Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari kode, nama layanan, atau catatan..."
-            className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-full sm:w-80 focus:border-[#009846] focus:outline-none"
+            className="pl-10 pr-4 py-2 rounded-full border border-[#dce0e6] bg-[#f6f7f9] text-xs text-[#181a1f] placeholder:text-[#868d9b] w-full sm:w-80 focus:border-[#111214] focus:outline-none"
           />
         </div>
-        <div className="text-xs text-slate-400 tabular-nums">
+        <div className="text-xs text-[#6b7280] tabular-nums">
           Menampilkan {filteredServices.length} dari {data.services.length}{' '}
           layanan
         </div>
       </div>
 
       {/* Services Table / Empty State */}
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
         {filteredServices.length === 0 ? (
           <div className="p-12 text-center">
-            <div className="mx-auto mb-3 h-11 w-11 rounded-2xl bg-[#18271f] border border-white/10 text-emerald-300 flex items-center justify-center">
+            <div className="mx-auto mb-3 h-11 w-11 rounded-2xl bg-[#f2f4f7] border border-[#e6e8ec] text-[#3f6212] flex items-center justify-center">
               <Layers className="h-5 w-5" />
             </div>
-            <p className="text-sm font-medium text-white">
+            <p className="text-sm font-medium text-[#111214]">
               {data.services.length === 0
                 ? 'Belum ada layanan yang ditambahkan'
                 : 'Layanan tidak ditemukan'}
             </p>
-            <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+            <p className="text-xs text-[#6b7280] mt-1 max-w-md mx-auto">
               {data.services.length === 0
                 ? 'Tambahkan daftar layanan yang dijual RMC beserta harganya agar langsung tercatat di Google Sheets dan mudah dipilih saat membuat Quotation.'
                 : 'Coba ubah kata kunci pencarian untuk melihat layanan lain.'}
@@ -477,7 +477,7 @@ export function ServicesView({
               <button
                 type="button"
                 onClick={openNewForm}
-                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer"
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
                 Tambah Layanan Pertama
@@ -487,7 +487,7 @@ export function ServicesView({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">Kode</th>
                   <th className="px-4 py-3 font-medium">Nama Layanan</th>
@@ -501,22 +501,22 @@ export function ServicesView({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {filteredServices.map((s) => (
-                  <tr key={s.code} className="hover:bg-white/[0.03]">
-                    <td className="px-4 py-3 font-mono font-semibold text-emerald-300 whitespace-nowrap">
+                  <tr key={s.code} className="hover:bg-[#f4f5f8]">
+                    <td className="px-4 py-3 font-mono font-semibold text-[#3f6212] whitespace-nowrap">
                       {s.code}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-white min-w-[200px]">
+                    <td className="px-4 py-3 font-semibold text-[#111214] min-w-[200px]">
                       {s.name}
                     </td>
-                    <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
+                    <td className="px-4 py-3 text-[#4a505c] whitespace-nowrap">
                       {s.unit || '-'}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-white whitespace-nowrap">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-[#111214] whitespace-nowrap">
                       {formatRupiah(s.price)}
                     </td>
-                    <td className="px-4 py-3 text-slate-400 min-w-[180px]">
+                    <td className="px-4 py-3 text-[#6b7280] min-w-[180px]">
                       {s.note || '-'}
                     </td>
                     {canEdit && (
@@ -525,7 +525,7 @@ export function ServicesView({
                           <button
                             type="button"
                             onClick={() => openEditForm(s)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-[#009846] hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#262a32] hover:border-[#111214] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
                           >
                             <Pencil className="h-3 w-3" />
                             Edit
@@ -534,7 +534,7 @@ export function ServicesView({
                             type="button"
                             onClick={() => handleDelete(s)}
                             disabled={submitting}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer whitespace-nowrap"
                           >
                             <Trash2 className="h-3 w-3" />
                             Hapus

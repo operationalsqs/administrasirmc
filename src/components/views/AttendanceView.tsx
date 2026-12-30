@@ -58,28 +58,28 @@ const STATUS_STYLES: Record<
   {active: string; card: string; short: string}
 > = {
   Hadir: {
-    active: 'bg-[#00823b] text-white border-[#009846] shadow-xs',
-    card: 'border-emerald-500/30 bg-emerald-950/40 text-emerald-200',
+    active: 'bg-[#111214] text-white border-[#111214] shadow-xs',
+    card: 'border-emerald-200 bg-emerald-50 text-[#365314]',
     short: 'H',
   },
   Izin: {
     active: 'bg-sky-600 text-white border-sky-500 shadow-xs',
-    card: 'border-sky-500/30 bg-sky-950/40 text-sky-200',
+    card: 'border-sky-200 bg-sky-50 text-sky-800',
     short: 'I',
   },
   Sakit: {
     active: 'bg-amber-600 text-white border-amber-500 shadow-xs',
-    card: 'border-amber-500/30 bg-amber-950/40 text-amber-200',
+    card: 'border-amber-200 bg-amber-50 text-amber-800',
     short: 'S',
   },
   Alfa: {
     active: 'bg-rose-600 text-white border-rose-500 shadow-xs',
-    card: 'border-rose-500/30 bg-rose-950/40 text-rose-200',
+    card: 'border-rose-200 bg-rose-50 text-rose-800',
     short: 'A',
   },
   Libur: {
     active: 'bg-slate-600 text-white border-slate-500 shadow-xs',
-    card: 'border-white/15 bg-white/[0.04] text-slate-300',
+    card: 'border-[#dce0e6] bg-[#f4f5f8] text-[#4a505c]',
     short: 'L',
   },
 };
@@ -560,14 +560,14 @@ export function AttendanceView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <ClipboardCheck className="h-5 w-5 text-emerald-400" />
-            <h1 className="text-xl sm:text-2xl font-bold text-white font-display tracking-tight">
+            <ClipboardCheck className="h-5 w-5 text-[#3f6212]" />
+            <h1 className="text-xl sm:text-2xl font-bold text-[#111214] font-display tracking-tight">
               {canFill
                 ? 'Presensi & Kehadiran Pengurus'
                 : 'Rekap Presensi Per Divisi'}
             </h1>
           </div>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-[#6b7280] mt-1">
             {canFill
               ? `Pengisian kehadiran harian pengurus ${selectedDivId} — ${activeDivName}, rekap mingguan WhatsApp, dan laporan bulanan PDF.`
               : 'Mode pantau khusus Management & Sekretaris — melihat rekapan presensi per divisi secara mingguan (WA) maupun bulanan (PDF).'}
@@ -578,7 +578,7 @@ export function AttendanceView({
           <div className="flex items-center gap-2">
             <label
               htmlFor="attendance-div-select"
-              className="text-xs font-medium text-slate-400 whitespace-nowrap"
+              className="text-xs font-medium text-[#6b7280] whitespace-nowrap"
             >
               Pilih Divisi:
             </label>
@@ -586,7 +586,7 @@ export function AttendanceView({
               id="attendance-div-select"
               value={selectedDivId}
               onChange={(e) => setSelectedDivId(e.target.value)}
-              className="rounded-xl border border-white/15 bg-[#14201a] px-3 py-2 text-xs font-semibold text-white focus:border-[#009846] focus:outline-none"
+              className="rounded-xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] px-3 py-2 text-xs font-semibold text-[#111214] focus:border-[#111214] focus:outline-none"
             >
               {availableDivisions.map((div) => (
                 <option key={div.id} value={div.id}>
@@ -596,8 +596,8 @@ export function AttendanceView({
             </select>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/50 px-3.5 py-2 text-xs font-semibold text-emerald-200">
-            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+          <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-[#365314]">
+            <ShieldCheck className="h-4 w-4 text-[#3f6212] shrink-0" />
             <span>
               {selectedDivId} · {activeDivName}
             </span>
@@ -617,22 +617,22 @@ export function AttendanceView({
                 onClick={() => setSelectedDivId(div.id)}
                 className={`text-left rounded-2xl border p-3.5 transition-all cursor-pointer ${
                   isSelected
-                    ? 'border-[#009846] bg-[#16271e] text-white shadow-sm'
-                    : 'border-white/10 bg-[#14201a] text-slate-300 hover:border-emerald-500/40 hover:bg-[#182820]'
+                    ? 'border-[#111214] bg-[#f3fcca] text-[#111214] shadow-sm'
+                    : 'border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] text-[#4a505c] hover:border-emerald-300 hover:bg-[#f2f4f7]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-mono font-bold text-emerald-400">
+                  <span className="text-[11px] font-mono font-bold text-[#3f6212]">
                     {div.id}
                   </span>
-                  <span className="text-[11px] font-mono font-bold text-white">
+                  <span className="text-[11px] font-mono font-bold text-[#111214]">
                     {div.rate !== null ? `${div.rate}%` : '—'}
                   </span>
                 </div>
-                <div className="text-xs font-semibold text-white mt-1 line-clamp-1">
+                <div className="text-xs font-semibold text-[#111214] mt-1 line-clamp-1">
                   {div.name}
                 </div>
-                <div className="text-[10.5px] text-slate-400 mt-1">
+                <div className="text-[10.5px] text-[#6b7280] mt-1">
                   {div.datesCount} hari tercatat
                 </div>
               </button>
@@ -642,15 +642,15 @@ export function AttendanceView({
       )}
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#e6e8ec] pb-3">
         {canFill && (
           <button
             type="button"
             onClick={() => setActiveTab('input')}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'input'
-                ? 'bg-[#00823b] text-white shadow-xs'
-                : 'bg-[#14201a] border border-white/10 text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                ? 'bg-[#111214] text-white shadow-xs'
+                : 'bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] text-[#4a505c] hover:text-[#111214] hover:bg-[#eef0f4]'
             }`}
           >
             <ClipboardCheck className="h-4 w-4" />
@@ -662,8 +662,8 @@ export function AttendanceView({
           onClick={() => setActiveTab('weekly')}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
             activeTab === 'weekly'
-              ? 'bg-[#00823b] text-white shadow-xs'
-              : 'bg-[#14201a] border border-white/10 text-slate-300 hover:text-white hover:bg-white/[0.06]'
+              ? 'bg-[#111214] text-white shadow-xs'
+              : 'bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] text-[#4a505c] hover:text-[#111214] hover:bg-[#eef0f4]'
           }`}
         >
           <MessageSquareText className="h-4 w-4" />
@@ -674,8 +674,8 @@ export function AttendanceView({
           onClick={() => setActiveTab('monthly')}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
             activeTab === 'monthly'
-              ? 'bg-[#00823b] text-white shadow-xs'
-              : 'bg-[#14201a] border border-white/10 text-slate-300 hover:text-white hover:bg-white/[0.06]'
+              ? 'bg-[#111214] text-white shadow-xs'
+              : 'bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] text-[#4a505c] hover:text-[#111214] hover:bg-[#eef0f4]'
           }`}
         >
           <FileDown className="h-4 w-4" />
@@ -685,14 +685,14 @@ export function AttendanceView({
 
       {/* TAB 1: ISI PRESENSI (Khusus Ketua Divisi) */}
       {canFill && activeTab === 'input' && (
-        <div className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-white/10 bg-[#101a15] flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-[#e6e8ec] bg-[#f6f7f9] flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-emerald-400" />
+                <Calendar className="h-4 w-4 text-[#3f6212]" />
                 <label
                   htmlFor="attendance-date-input"
-                  className="text-xs font-semibold text-slate-300"
+                  className="text-xs font-semibold text-[#4a505c]"
                 >
                   Tanggal Presensi:
                 </label>
@@ -701,17 +701,17 @@ export function AttendanceView({
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value || todayYmd())}
-                  className="rounded-xl border border-white/15 bg-[#0d1511] px-3 py-1.5 text-xs font-medium text-white focus:border-[#009846] focus:outline-none"
+                  className="rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-1.5 text-xs font-medium text-[#111214] focus:border-[#111214] focus:outline-none"
                 />
               </div>
 
               {existingForDate.size > 0 ? (
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-950/70 border border-emerald-500/35 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-[#3f6212]">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Sudah diisi ({existingForDate.size} pengurus) · Bisa diperbarui
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-950/50 border border-amber-500/30 px-2.5 py-1 text-[11px] font-medium text-amber-200">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-medium text-amber-800">
                   Belum ada catatan pada tanggal ini
                 </span>
               )}
@@ -721,14 +721,14 @@ export function AttendanceView({
               <button
                 type="button"
                 onClick={() => handleSetAllStatus('Hadir')}
-                className="rounded-lg border border-emerald-500/40 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/60 transition-colors cursor-pointer"
+                className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-[#365314] hover:bg-emerald-100 transition-colors cursor-pointer"
               >
                 Semua Hadir
               </button>
               <button
                 type="button"
                 onClick={() => handleSetAllStatus('Libur')}
-                className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 transition-colors cursor-pointer"
+                className="rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-3 py-1.5 text-xs font-semibold text-[#4a505c] hover:bg-[#e9ecf1] transition-colors cursor-pointer"
               >
                 Semua Libur
               </button>
@@ -736,25 +736,25 @@ export function AttendanceView({
           </div>
 
           {error && (
-            <div className="mx-5 mt-4 rounded-xl border border-rose-500/35 bg-rose-950/60 px-4 py-2.5 text-xs font-medium text-rose-200">
+            <div className="mx-5 mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
               {error}
             </div>
           )}
 
           {divisionPengurus.length === 0 ? (
-            <div className="p-10 text-center text-slate-400">
-              <Users className="h-9 w-9 mx-auto text-slate-500 mb-2" />
-              <p className="text-sm font-semibold text-white">
+            <div className="p-10 text-center text-[#6b7280]">
+              <Users className="h-9 w-9 mx-auto text-[#7b8290] mb-2" />
+              <p className="text-sm font-semibold text-[#111214]">
                 Belum ada pengurus aktif di {selectedDivId} — {activeDivName}
               </p>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-[#6b7280] mt-1">
                 Tambahkan anggota terlebih dahulu di menu Database Pengurus agar
                 nama pengurus otomatis muncul di daftar presensi.
               </p>
             </div>
           ) : (
             <>
-              <div className="divide-y divide-white/[0.06]">
+              <div className="divide-y divide-[#f1f3f6]">
                 {divisionPengurus.map((peng, idx) => {
                   const entry = draftMap[peng.id] ?? {
                     status: 'Hadir' as AttendanceStatus,
@@ -763,21 +763,21 @@ export function AttendanceView({
                   return (
                     <div
                       key={peng.id}
-                      className="p-4 sm:px-5 hover:bg-white/[0.02] transition-colors flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-4"
+                      className="p-4 sm:px-5 hover:bg-[#f6f7f9] transition-colors flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-4"
                     >
                       {/* Pengurus Identity */}
                       <div className="flex items-start gap-3 lg:w-[260px] shrink-0">
-                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.06] text-[11px] font-mono font-semibold text-slate-300">
+                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#eef0f4] text-[11px] font-mono font-semibold text-[#4a505c]">
                           {idx + 1}
                         </span>
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-white truncate">
+                          <div className="text-sm font-semibold text-[#111214] truncate">
                             {peng.name}
                           </div>
-                          <div className="text-xs text-slate-400 flex items-center gap-1.5 flex-wrap">
+                          <div className="text-xs text-[#6b7280] flex items-center gap-1.5 flex-wrap">
                             <span>{peng.position}</span>
                             {peng.isSecondary && (
-                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                              <span className="rounded bg-[#e9ecf1] px-1.5 py-0.5 text-[10px] font-medium text-[#3f6212]">
                                 Rangkap
                               </span>
                             )}
@@ -806,7 +806,7 @@ export function AttendanceView({
                               className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                                 isSelected
                                   ? STATUS_STYLES[st].active
-                                  : 'border-white/10 bg-[#0d1511] text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                                  : 'border-[#e6e8ec] bg-[#f6f7f9] text-[#4a505c] hover:bg-[#eef0f4] hover:text-[#111214]'
                               }`}
                             >
                               {st}
@@ -833,7 +833,7 @@ export function AttendanceView({
                           }}
                           placeholder="Keterangan (opsional, misal: izin kuliah / sakit / tepat waktu)"
                           maxLength={300}
-                          className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                          className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-1.5 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                         />
                       </div>
                     </div>
@@ -841,14 +841,14 @@ export function AttendanceView({
                 })}
               </div>
 
-              <div className="p-4 sm:px-5 bg-[#101a15] border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-xs text-slate-400">
+              <div className="p-4 sm:px-5 bg-[#f6f7f9] border-t border-[#e6e8ec] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-[#6b7280]">
                   Menampilkan{' '}
-                  <strong className="text-white">
+                  <strong className="text-[#111214]">
                     {divisionPengurus.length} pengurus aktif
                   </strong>{' '}
                   (urut abjad A–Z) untuk tanggal{' '}
-                  <strong className="text-white">
+                  <strong className="text-[#111214]">
                     {formatDateIndo(selectedDate)}
                   </strong>
                   .
@@ -857,7 +857,7 @@ export function AttendanceView({
                   type="button"
                   disabled={saving}
                   onClick={() => void handleSaveAttendance()}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[#00823b] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[#111214] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   {saving ? (
                     <>
@@ -880,16 +880,16 @@ export function AttendanceView({
       {/* TAB 2: REKAP MINGGUAN (FORMAT WA) */}
       {activeTab === 'weekly' && (
         <div className="space-y-5">
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-400">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#3f6212]">
                 Periode Rekap Mingguan (Senin – Minggu)
               </div>
-              <div className="text-base font-bold text-white mt-0.5 font-display">
+              <div className="text-base font-bold text-[#111214] mt-0.5 font-display">
                 {formatDateIndo(weekRange.start)} s/d{' '}
                 {formatDateIndo(weekRange.end)}
               </div>
-              <div className="text-xs text-slate-400 mt-0.5">
+              <div className="text-xs text-[#6b7280] mt-0.5">
                 {selectedDivId} — {activeDivName} ·{' '}
                 {weeklySummary.recordedDates.length} hari presensi tercatat
               </div>
@@ -899,7 +899,7 @@ export function AttendanceView({
               <button
                 type="button"
                 onClick={() => setWeekAnchor((d) => shiftDateYmd(d, -7))}
-                className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-2.5 py-1.5 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 Minggu Lalu
@@ -909,12 +909,12 @@ export function AttendanceView({
                 value={weekAnchor}
                 onChange={(e) => setWeekAnchor(e.target.value || todayYmd())}
                 aria-label="Pilih tanggal dalam minggu"
-                className="rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-1.5 text-xs font-medium text-white focus:border-[#009846] focus:outline-none"
+                className="rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-2.5 py-1.5 text-xs font-medium text-[#111214] focus:border-[#111214] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setWeekAnchor((d) => shiftDateYmd(d, 7))}
-                className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-2.5 py-1.5 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
               >
                 Minggu Depan
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -922,7 +922,7 @@ export function AttendanceView({
               <button
                 type="button"
                 onClick={() => void handleCopyWaRecap()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] transition-colors cursor-pointer"
               >
                 {copiedWa ? (
                   <>
@@ -949,7 +949,7 @@ export function AttendanceView({
                 <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
                   {st}
                 </div>
-                <div className="text-2xl font-bold font-mono mt-1 text-white">
+                <div className="text-2xl font-bold font-mono mt-1 text-[#111214]">
                   {weeklySummary.totals[st]}
                 </div>
               </div>
@@ -958,17 +958,17 @@ export function AttendanceView({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Table */}
-            <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
-              <div className="px-4 py-3 border-b border-white/10 bg-[#101a15] flex items-center justify-between">
-                <h2 className="text-sm font-bold text-white">
+            <div className="lg:col-span-7 rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#e6e8ec] bg-[#f6f7f9] flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#111214]">
                   Tabel Rekap Mingguan ({weeklySummary.rows.length} Pengurus)
                 </h2>
-                <span className="text-[11px] text-slate-400">Urut Abjad A–Z</span>
+                <span className="text-[11px] text-[#6b7280]">Urut Abjad A–Z</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-white/10 bg-[#0d1511]/60 text-slate-400">
+                    <tr className="border-b border-[#e6e8ec] bg-[#f6f7f9] text-[#6b7280]">
                       <th className="px-3 py-2.5 font-semibold w-9 text-center">
                         No
                       </th>
@@ -980,48 +980,48 @@ export function AttendanceView({
                       <th className="px-2 py-2.5 font-semibold text-center">L</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.06]">
+                  <tbody className="divide-y divide-[#f1f3f6]">
                     {weeklySummary.rows.length === 0 ? (
                       <tr>
                         <td
                           colSpan={7}
-                          className="px-4 py-8 text-center text-slate-400"
+                          className="px-4 py-8 text-center text-[#6b7280]"
                         >
                           Belum ada data pengurus pada divisi ini.
                         </td>
                       </tr>
                     ) : (
                       weeklySummary.rows.map((r, idx) => (
-                        <tr key={r.pengurusId} className="hover:bg-white/[0.02]">
-                          <td className="px-3 py-2.5 text-center font-mono text-slate-500">
+                        <tr key={r.pengurusId} className="hover:bg-[#f6f7f9]">
+                          <td className="px-3 py-2.5 text-center font-mono text-[#7b8290]">
                             {idx + 1}
                           </td>
                           <td className="px-3 py-2.5">
-                            <div className="font-semibold text-white">
+                            <div className="font-semibold text-[#111214]">
                               {r.name}
                             </div>
-                            <div className="text-[11px] text-slate-400">
+                            <div className="text-[11px] text-[#6b7280]">
                               {r.position}
                             </div>
                             {r.notes.length > 0 && (
-                              <div className="text-[11px] text-emerald-300/80 mt-1 italic">
+                              <div className="text-[11px] text-[#3f6212] mt-1 italic">
                                 Ket: {r.notes.join('; ')}
                               </div>
                             )}
                           </td>
-                          <td className="px-2 py-2.5 text-center font-mono font-semibold text-emerald-300">
+                          <td className="px-2 py-2.5 text-center font-mono font-semibold text-[#3f6212]">
                             {r.counts.Hadir}
                           </td>
-                          <td className="px-2 py-2.5 text-center font-mono text-sky-300">
+                          <td className="px-2 py-2.5 text-center font-mono text-sky-700">
                             {r.counts.Izin}
                           </td>
-                          <td className="px-2 py-2.5 text-center font-mono text-amber-300">
+                          <td className="px-2 py-2.5 text-center font-mono text-amber-700">
                             {r.counts.Sakit}
                           </td>
-                          <td className="px-2 py-2.5 text-center font-mono font-semibold text-rose-300">
+                          <td className="px-2 py-2.5 text-center font-mono font-semibold text-rose-700">
                             {r.counts.Alfa}
                           </td>
-                          <td className="px-2 py-2.5 text-center font-mono text-slate-400">
+                          <td className="px-2 py-2.5 text-center font-mono text-[#6b7280]">
                             {r.counts.Libur}
                           </td>
                         </tr>
@@ -1033,18 +1033,18 @@ export function AttendanceView({
             </div>
 
             {/* Live WA Preview */}
-            <div className="lg:col-span-5 rounded-2xl border border-emerald-500/25 bg-[#14201a] overflow-hidden flex flex-col">
-              <div className="px-4 py-3 border-b border-white/10 bg-emerald-950/50 flex items-center justify-between gap-2">
+            <div className="lg:col-span-5 rounded-2xl border border-emerald-200 bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden flex flex-col">
+              <div className="px-4 py-3 border-b border-[#e6e8ec] bg-emerald-50 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <MessageSquareText className="h-4 w-4 text-emerald-400" />
-                  <h2 className="text-sm font-bold text-emerald-200">
+                  <MessageSquareText className="h-4 w-4 text-[#3f6212]" />
+                  <h2 className="text-sm font-bold text-[#365314]">
                     Pratinjau Format WhatsApp
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleCopyWaRecap()}
-                  className="inline-flex items-center gap-1 rounded-full bg-white text-[#064e2b] hover:bg-emerald-100 px-3 py-1 text-[11px] font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full bg-white text-[#111214] hover:bg-emerald-100 px-3 py-1 text-[11px] font-bold cursor-pointer"
                 >
                   {copiedWa ? (
                     <>
@@ -1059,7 +1059,7 @@ export function AttendanceView({
                   )}
                 </button>
               </div>
-              <pre className="p-4 text-xs leading-relaxed text-slate-200 whitespace-pre-wrap font-sans bg-[#0d1511] flex-1 overflow-y-auto max-h-[460px]">
+              <pre className="p-4 text-xs leading-relaxed text-[#262a32] whitespace-pre-wrap font-sans bg-[#f6f7f9] flex-1 overflow-y-auto max-h-[460px]">
                 {whatsappRecapText}
               </pre>
             </div>
@@ -1070,16 +1070,16 @@ export function AttendanceView({
       {/* TAB 3: REKAP BULANAN (PDF) */}
       {activeTab === 'monthly' && (
         <div className="space-y-5">
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-400">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#3f6212]">
                 Periode Rekap Bulanan
               </div>
-              <div className="text-base font-bold text-white mt-0.5 font-display">
+              <div className="text-base font-bold text-[#111214] mt-0.5 font-display">
                 {formatMonthIndo(selectedMonth)} · {selectedDivId} —{' '}
                 {activeDivName}
               </div>
-              <div className="text-xs text-slate-400 mt-0.5">
+              <div className="text-xs text-[#6b7280] mt-0.5">
                 {monthlySummary.recordedDates.length} hari tercatat ·{' '}
                 {monthlySummary.rate !== null
                   ? `Tingkat kehadiran efektif ${monthlySummary.rate}%`
@@ -1095,7 +1095,7 @@ export function AttendanceView({
                   setSelectedMonth(e.target.value || todayYmd().slice(0, 7))
                 }
                 aria-label="Pilih bulan rekap"
-                className="rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-medium text-white focus:border-[#009846] focus:outline-none"
+                className="rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs font-medium text-[#111214] focus:border-[#111214] focus:outline-none"
               />
               <button
                 type="button"
@@ -1105,7 +1105,7 @@ export function AttendanceView({
                     month: selectedMonth,
                   })
                 }
-                className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] transition-colors cursor-pointer"
               >
                 <FileDown className="h-4 w-4" />
                 Unduh / Cetak PDF Bulanan
@@ -1122,34 +1122,34 @@ export function AttendanceView({
                 <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
                   {st}
                 </div>
-                <div className="text-2xl font-bold font-mono mt-1 text-white">
+                <div className="text-2xl font-bold font-mono mt-1 text-[#111214]">
                   {monthlySummary.totals[st]}
                 </div>
               </div>
             ))}
-            <div className="rounded-2xl border border-emerald-500/40 bg-[#16271e] p-3.5 text-emerald-300">
+            <div className="rounded-2xl border border-emerald-300 bg-[#f3fcca] p-3.5 text-[#3f6212]">
               <div className="text-[11px] font-semibold uppercase tracking-wide">
                 Kehadiran
               </div>
-              <div className="text-2xl font-bold font-mono mt-1 text-white">
+              <div className="text-2xl font-bold font-mono mt-1 text-[#111214]">
                 {monthlySummary.rate !== null ? `${monthlySummary.rate}%` : '—'}
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
-            <div className="px-4 py-3 border-b border-white/10 bg-[#101a15] flex items-center justify-between">
-              <h2 className="text-sm font-bold text-white">
+          <div className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#e6e8ec] bg-[#f6f7f9] flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[#111214]">
                 Rincian Kehadiran Bulan {formatMonthIndo(selectedMonth)}
               </h2>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-[#6b7280]">
                 H=Hadir · I=Izin · S=Sakit · A=Alfa · L=Libur
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-white/10 bg-[#0d1511]/60 text-slate-400">
+                  <tr className="border-b border-[#e6e8ec] bg-[#f6f7f9] text-[#6b7280]">
                     <th className="px-3 py-2.5 font-semibold w-10 text-center">
                       No
                     </th>
@@ -1176,47 +1176,47 @@ export function AttendanceView({
                     <th className="px-3 py-2.5 font-semibold">Catatan</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+                <tbody className="divide-y divide-[#f1f3f6]">
                   {monthlySummary.rows.length === 0 ? (
                     <tr>
                       <td
                         colSpan={10}
-                        className="px-4 py-8 text-center text-slate-400"
+                        className="px-4 py-8 text-center text-[#6b7280]"
                       >
                         Belum ada data pengurus pada divisi ini.
                       </td>
                     </tr>
                   ) : (
                     monthlySummary.rows.map((r, idx) => (
-                      <tr key={r.pengurusId} className="hover:bg-white/[0.02]">
-                        <td className="px-3 py-2.5 text-center font-mono text-slate-500">
+                      <tr key={r.pengurusId} className="hover:bg-[#f6f7f9]">
+                        <td className="px-3 py-2.5 text-center font-mono text-[#7b8290]">
                           {idx + 1}
                         </td>
-                        <td className="px-3 py-2.5 font-semibold text-white">
+                        <td className="px-3 py-2.5 font-semibold text-[#111214]">
                           {r.name}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-300">
+                        <td className="px-3 py-2.5 text-[#4a505c]">
                           {r.position}
                         </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-emerald-300">
+                        <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-[#3f6212]">
                           {r.counts.Hadir}
                         </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono text-sky-300">
+                        <td className="px-2.5 py-2.5 text-center font-mono text-sky-700">
                           {r.counts.Izin}
                         </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono text-amber-300">
+                        <td className="px-2.5 py-2.5 text-center font-mono text-amber-700">
                           {r.counts.Sakit}
                         </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-rose-300">
+                        <td className="px-2.5 py-2.5 text-center font-mono font-semibold text-rose-700">
                           {r.counts.Alfa}
                         </td>
-                        <td className="px-2.5 py-2.5 text-center font-mono text-slate-400">
+                        <td className="px-2.5 py-2.5 text-center font-mono text-[#6b7280]">
                           {r.counts.Libur}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-300">
+                        <td className="px-3 py-2.5 text-center font-mono font-bold text-[#3f6212]">
                           {r.pct !== null ? `${r.pct}%` : '—'}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-300 max-w-[260px]">
+                        <td className="px-3 py-2.5 text-[#4a505c] max-w-[260px]">
                           {r.notes.length > 0 ? r.notes.join('; ') : '—'}
                         </td>
                       </tr>

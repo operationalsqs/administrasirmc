@@ -535,8 +535,8 @@ export function InvoiceView({
         <div
           className={`rounded-xl border px-5 py-3.5 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'border-emerald-500/35 bg-emerald-950/60 text-emerald-200'
-              : 'border-rose-500/35 bg-rose-950/60 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-[#365314]'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
           <span>{feedback.text}</span>
@@ -545,7 +545,7 @@ export function InvoiceView({
               <button
                 type="button"
                 onClick={() => openShareModal(actionInvObj)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#00823b] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
               >
                 <Send className="h-3.5 w-3.5" />
                 {actionInvObj.due === 0
@@ -557,7 +557,7 @@ export function InvoiceView({
               <button
                 type="button"
                 onClick={() => handleOpenPdf(actionInvObj.no)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-3 py-1.5 text-xs font-semibold text-[#3f6212] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
               >
                 <FileText className="h-3.5 w-3.5" />
                 Buka PDF
@@ -570,17 +570,17 @@ export function InvoiceView({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari invoice, QTN, atau klien..."
-              className="pl-10 pr-4 py-2 rounded-full border border-white/15 bg-[#0d1511] text-xs text-slate-100 placeholder:text-slate-500 w-64 focus:border-[#009846] focus:outline-none"
+              className="pl-10 pr-4 py-2 rounded-full border border-[#dce0e6] bg-[#f6f7f9] text-xs text-[#181a1f] placeholder:text-[#868d9b] w-64 focus:border-[#111214] focus:outline-none"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#14201a] border border-white/10 rounded-full">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] border border-[#e6e8ec] rounded-full">
             {(
               ['Semua', 'Belum Dibayar', 'Dibayar Sebagian', 'Lunas'] as const
             ).map((st) => (
@@ -590,8 +590,8 @@ export function InvoiceView({
                 onClick={() => setPayFilter(st)}
                 className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                   payFilter === st
-                    ? 'bg-[#00823b] text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-[#111214] text-white font-semibold'
+                    : 'text-[#6b7280] hover:text-[#111214]'
                 }`}
               >
                 {st}
@@ -612,7 +612,7 @@ export function InvoiceView({
               setInitialPaidInput(0);
               setShowBuilder(!showBuilder);
             }}
-            className="inline-flex items-center gap-2 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {showBuilder ? (
               <>
@@ -630,18 +630,18 @@ export function InvoiceView({
       </div>
 
       {showBuilder && canCreateDraft && (
-        <section className="rounded-2xl border border-white/10 bg-[#14201a] p-6">
-          <h2 className="text-base font-bold text-white font-display mb-1">
+        <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6">
+          <h2 className="text-base font-bold text-[#111214] font-display mb-1">
             Terbitkan Invoice Tagihan dari Quotation
           </h2>
-          <p className="text-xs text-slate-400 mb-5">
+          <p className="text-xs text-[#6b7280] mb-5">
             Setiap Quotation yang dibuat langsung siap diterbitkan sebagai
             Invoice Tagihan (status awal <b>Belum Dibayar</b> kecuali Anda
             mengisi DP awal).
           </p>
 
           {eligibleQuotations.length === 0 ? (
-            <div className="rounded-xl border border-amber-500/35 bg-amber-950/40 p-4 text-xs text-amber-200">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
               Semua Quotation yang ada sudah memiliki Invoice Tagihan. Buat
               Quotation baru terlebih dahulu di menu <b>Quotation</b>.
             </div>
@@ -649,14 +649,14 @@ export function InvoiceView({
             <form onSubmit={handleCreateInvoice} className="space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
                 <div className="md:col-span-5">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Pilih Quotation
                   </label>
                   <select
                     required
                     value={activeQtnNo}
                     onChange={(e) => setSelectedQtnNo(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   >
                     {eligibleQuotations.map((q) => (
                       <option key={q.no} value={q.no}>
@@ -667,7 +667,7 @@ export function InvoiceView({
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                     Tanggal Tagihan
                   </label>
                   <input
@@ -675,23 +675,23 @@ export function InvoiceView({
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-4">
                   <div className="flex items-center justify-between mb-1.5 gap-2">
-                    <label className="block text-xs font-medium text-slate-300">
+                    <label className="block text-xs font-medium text-[#4a505c]">
                       Jatuh Tempo
                     </label>
-                    <div className="inline-flex rounded-full border border-white/10 bg-[#0d1511] p-0.5 text-[11px]">
+                    <div className="inline-flex rounded-full border border-[#e6e8ec] bg-[#f6f7f9] p-0.5 text-[11px]">
                       <button
                         type="button"
                         onClick={() => setDueDateMode('date')}
                         className={`px-2.5 py-0.5 rounded-full font-medium cursor-pointer ${
                           dueDateMode === 'date'
-                            ? 'bg-[#00823b] text-white'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-[#111214] text-white'
+                            : 'text-[#6b7280] hover:text-[#111214]'
                         }`}
                       >
                         Pilih Tanggal
@@ -701,8 +701,8 @@ export function InvoiceView({
                         onClick={() => setDueDateMode('custom')}
                         className={`px-2.5 py-0.5 rounded-full font-medium cursor-pointer ${
                           dueDateMode === 'custom'
-                            ? 'bg-[#00823b] text-white'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-[#111214] text-white'
+                            : 'text-[#6b7280] hover:text-[#111214]'
                         }`}
                       >
                         Teks Custom
@@ -717,7 +717,7 @@ export function InvoiceView({
                         required
                         value={dueDate}
                         onChange={(e) => setDueDate(e.target.value)}
-                        className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                        className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                       />
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {[
@@ -733,7 +733,7 @@ export function InvoiceView({
                             onClick={() =>
                               setDueDate(addDaysToYmd(date, preset.days))
                             }
-                            className="rounded-full border border-white/10 bg-[#18271f] px-2.5 py-0.5 text-[11px] font-medium text-slate-300 hover:border-[#009846] hover:text-emerald-300 cursor-pointer"
+                            className="rounded-full border border-[#e6e8ec] bg-[#f2f4f7] px-2.5 py-0.5 text-[11px] font-medium text-[#4a505c] hover:border-[#111214] hover:text-[#3f6212] cursor-pointer"
                           >
                             {preset.label}
                           </button>
@@ -747,40 +747,40 @@ export function InvoiceView({
                       value={dueDateCustom}
                       onChange={(e) => setDueDateCustom(e.target.value)}
                       placeholder="Contoh: H-7 Pelaksanaan / Cash / 7 Hari Kerja"
-                      className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                      className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                     />
                   )}
                 </div>
               </div>
 
               {activeQtn && (
-                <div className="rounded-2xl border border-white/10 bg-[#18271f] p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                <div className="rounded-2xl border border-[#e6e8ec] bg-[#f2f4f7] p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
                   <div className="lg:col-span-5 space-y-1 text-xs">
-                    <div className="font-semibold text-white">
+                    <div className="font-semibold text-[#111214]">
                       Ringkasan Tagihan Client
                     </div>
-                    <div className="text-slate-400">
+                    <div className="text-[#6b7280]">
                       Kepada:{' '}
-                      <span className="font-medium text-slate-200">
+                      <span className="font-medium text-[#262a32]">
                         {activeQtn.company}
                       </span>
                     </div>
                     {((activeQtn.taxAmount ?? 0) !== 0 ||
                       (activeQtn.taxRate ?? 0) > 0) && (
-                      <div className="text-slate-400">
+                      <div className="text-[#6b7280]">
                         {activeQtn.taxLabel ||
                           `Pajak (${activeQtn.taxRate ?? 0}%)`}
                         :{' '}
-                        <span className="font-mono text-slate-200">
+                        <span className="font-mono text-[#262a32]">
                           {(activeQtn.taxAmount ?? 0) < 0
                             ? `- ${formatRupiah(Math.abs(activeQtn.taxAmount ?? 0))}`
                             : formatRupiah(activeQtn.taxAmount ?? 0)}
                         </span>
                       </div>
                     )}
-                    <div className="text-slate-400">
+                    <div className="text-[#6b7280]">
                       Total Quotation:{' '}
-                      <span className="font-mono font-semibold text-white">
+                      <span className="font-mono font-semibold text-[#111214]">
                         {formatRupiah(activeQtn.total)}
                       </span>
                     </div>
@@ -789,7 +789,7 @@ export function InvoiceView({
                   <div className="lg:col-span-4">
                     {canVerifyPayment ? (
                       <>
-                        <label className="block text-xs font-medium text-slate-300 mb-1">
+                        <label className="block text-xs font-medium text-[#4a505c] mb-1">
                           DP / Sudah Dibayar Awal (biarkan 0 untuk tagihan penuh)
                         </label>
                         <div className="flex items-center gap-1.5">
@@ -801,7 +801,7 @@ export function InvoiceView({
                               );
                               setInitialPaidInput(0);
                             }}
-                            className="rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-2 text-xs font-medium text-slate-100"
+                            className="rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-2.5 py-2 text-xs font-medium text-[#181a1f]"
                           >
                             <option value="nominal">Rp</option>
                             <option value="persen">%</option>
@@ -826,18 +826,18 @@ export function InvoiceView({
                                   Math.max(0, Math.min(100, Number(e.target.value) || 0))
                                 )
                               }
-                              className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs font-mono text-slate-100"
+                              className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs font-mono text-[#181a1f]"
                             />
                           )}
                         </div>
                         {initialPaidMode === 'persen' && initialPaidInput > 0 && (
-                          <div className="mt-1 text-[11px] text-slate-400 font-mono">
+                          <div className="mt-1 text-[11px] text-[#6b7280] font-mono">
                             Setara {formatRupiah(computedInitialPaid)}
                           </div>
                         )}
                       </>
                     ) : (
-                      <div className="rounded-xl border border-amber-500/25 bg-amber-950/30 px-3.5 py-2.5 text-[11px] text-amber-200">
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-[11px] text-amber-800">
                         Mode Draft Sekretaris: Invoice diterbitkan dengan status{' '}
                         <strong>Belum Dibayar</strong>. Konfirmasi pembayaran
                         dilakukan oleh Bendahara / Management.
@@ -848,27 +848,27 @@ export function InvoiceView({
                   <div className="lg:col-span-3 lg:text-right">
                     {computedInitialPaid >= activeQtn.total ? (
                       <>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-[#6b7280]">
                           Status Pembayaran
                         </div>
-                        <div className="text-lg font-extrabold font-display text-emerald-300">
+                        <div className="text-lg font-extrabold font-display text-[#3f6212]">
                           LUNAS
                         </div>
-                        <div className="text-[11px] font-medium text-emerald-300 font-mono">
+                        <div className="text-[11px] font-medium text-[#3f6212] font-mono">
                           Dibayar Penuh {formatRupiah(computedInitialPaid)}
                         </div>
                       </>
                     ) : (
                       <>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-[#6b7280]">
                           Sisa yang Ditagihkan
                         </div>
-                        <div className="text-lg font-bold font-mono text-emerald-300">
+                        <div className="text-lg font-bold font-mono text-[#3f6212]">
                           {formatRupiah(Math.max(0, activeQtn.total - computedInitialPaid))}
                         </div>
                         <div
                           className={`text-[11px] font-medium ${
-                            computedInitialPaid > 0 ? 'text-amber-300' : 'text-rose-300'
+                            computedInitialPaid > 0 ? 'text-amber-700' : 'text-rose-700'
                           }`}
                         >
                           {computedInitialPaid === 0
@@ -885,7 +885,7 @@ export function InvoiceView({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-full bg-[#00823b] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                  className="rounded-full bg-[#111214] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting
                     ? 'Menerbitkan...'
@@ -900,56 +900,56 @@ export function InvoiceView({
       {/* Share / Send to Client Modal */}
       {shareInv && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-40 bg-[#111214]/40 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label={`Kirim Tagihan ${shareInv.no}`}
         >
-          <div className="w-full max-w-lg rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg rounded-2xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-base font-bold text-white font-display">
+                <h3 className="text-base font-bold text-[#111214] font-display">
                   {shareInv.due === 0
                     ? 'Kirim Invoice Lunas ke Client'
                     : shareInv.paid > 0
                       ? 'Kirim Tagihan Sisa Pembayaran ke Client'
                       : 'Kirim Invoice Tagihan ke Client'}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#6b7280] mt-0.5">
                   {shareInv.no} · {shareInv.company}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShareInv(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#18271f] p-3.5 grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded-xl border border-[#e6e8ec] bg-[#f2f4f7] p-3.5 grid grid-cols-2 gap-2 text-xs">
               <div>
-                <span className="text-slate-400">PIC:</span>{' '}
-                <span className="font-medium text-white">
+                <span className="text-[#6b7280]">PIC:</span>{' '}
+                <span className="font-medium text-[#111214]">
                   {shareInv.pic || '-'}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400">Jatuh Tempo:</span>{' '}
-                <span className="font-medium text-white">
+                <span className="text-[#6b7280]">Jatuh Tempo:</span>{' '}
+                <span className="font-medium text-[#111214]">
                   {formatDateIndo(shareInv.dueDate)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400">Total Invoice:</span>{' '}
-                <span className="font-mono font-medium text-white">
+                <span className="text-[#6b7280]">Total Invoice:</span>{' '}
+                <span className="font-mono font-medium text-[#111214]">
                   {formatRupiah(shareInv.total)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400">Sudah Dibayar:</span>{' '}
-                <span className="font-mono font-medium text-emerald-300">
+                <span className="text-[#6b7280]">Sudah Dibayar:</span>{' '}
+                <span className="font-mono font-medium text-[#3f6212]">
                   {formatRupiah(shareInv.paid)}
                   {shareInv.total > 0 && shareInv.paid > 0
                     ? ` (${Math.round((shareInv.paid / shareInv.total) * 100)}%)`
@@ -957,23 +957,23 @@ export function InvoiceView({
                 </span>
               </div>
               <div>
-                <span className="text-slate-400">Email:</span>{' '}
-                <span className="font-medium text-white">
+                <span className="text-[#6b7280]">Email:</span>{' '}
+                <span className="font-medium text-[#111214]">
                   {shareInv.email || '-'}
                 </span>
               </div>
               <div>
                 {shareInv.due === 0 ? (
                   <>
-                    <span className="text-slate-400">Status:</span>{' '}
-                    <span className="font-extrabold text-emerald-300 tracking-wide">
+                    <span className="text-[#6b7280]">Status:</span>{' '}
+                    <span className="font-extrabold text-[#3f6212] tracking-wide">
                       LUNAS
                     </span>
                   </>
                 ) : (
                   <>
-                    <span className="text-slate-400">Sisa Tagihan:</span>{' '}
-                    <span className="font-mono font-bold text-amber-300">
+                    <span className="text-[#6b7280]">Sisa Tagihan:</span>{' '}
+                    <span className="font-mono font-bold text-amber-700">
                       {formatRupiah(shareInv.due)}
                     </span>
                   </>
@@ -982,7 +982,7 @@ export function InvoiceView({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                 {shareInv.due === 0
                   ? 'Draft Pesan Pelunasan (Siap Kirim via WhatsApp / Email)'
                   : 'Draft Pesan Tagihan (Siap Kirim via WhatsApp / Email)'}
@@ -991,7 +991,7 @@ export function InvoiceView({
                 readOnly
                 rows={10}
                 value={shareMessage}
-                className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2.5 text-xs text-slate-200 font-sans focus:outline-none"
+                className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2.5 text-xs text-[#262a32] font-sans focus:outline-none"
               />
             </div>
 
@@ -1003,7 +1003,7 @@ export function InvoiceView({
                   setShareInv(null);
                   handleOpenPdf(invNo);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-3.5 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
               >
                 <FileText className="h-3.5 w-3.5" />
                 Unduh / Cetak PDF
@@ -1012,7 +1012,7 @@ export function InvoiceView({
               {shareInv.email && (
                 <a
                   href={`mailto:${encodeURIComponent(shareInv.email)}?subject=${encodeURIComponent(`Invoice Tagihan ${shareInv.no} - ${shareInv.company}`)}&body=${encodeURIComponent(shareMessage)}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-3.5 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] whitespace-nowrap"
                 >
                   <Mail className="h-3.5 w-3.5" />
                   Kirim Email
@@ -1022,7 +1022,7 @@ export function InvoiceView({
               <button
                 type="button"
                 onClick={() => void handleCopyShareMessage(shareInv)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
               >
                 {copiedShare ? (
                   <>
@@ -1044,34 +1044,34 @@ export function InvoiceView({
       {/* Payment Update Modal */}
       {editingInv && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-40 bg-[#111214]/40 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#14201a] p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl border border-[#dce0e6] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-white font-display">
+              <h3 className="text-base font-bold text-[#111214] font-display">
                 Edit Jatuh Tempo & Pembayaran
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingInv(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="text-[#6b7280] hover:text-[#111214] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="text-xs text-slate-300 space-y-1 mb-4 pb-4 border-b border-white/10">
+            <div className="text-xs text-[#4a505c] space-y-1 mb-4 pb-4 border-b border-[#e6e8ec]">
               <div>
                 Nomor:{' '}
-                <span className="font-mono font-semibold text-emerald-300">
+                <span className="font-mono font-semibold text-[#3f6212]">
                   {editingInv.no}
                 </span>
               </div>
               <div>Klien: {editingInv.company}</div>
               <div>
                 Total Tagihan:{' '}
-                <span className="font-mono font-semibold text-white">
+                <span className="font-mono font-semibold text-[#111214]">
                   {formatRupiah(editingInv.total)}
                 </span>
               </div>
@@ -1080,17 +1080,17 @@ export function InvoiceView({
             <form onSubmit={handleUpdatePayment} className="space-y-4">
               <div>
                 <div className="flex items-center justify-between mb-1.5 gap-2">
-                  <label className="block text-xs font-medium text-slate-300">
+                  <label className="block text-xs font-medium text-[#4a505c]">
                     Jatuh Tempo
                   </label>
-                  <div className="inline-flex rounded-full border border-white/10 bg-[#0d1511] p-0.5 text-[11px]">
+                  <div className="inline-flex rounded-full border border-[#e6e8ec] bg-[#f6f7f9] p-0.5 text-[11px]">
                     <button
                       type="button"
                       onClick={() => setEditDueDateMode('date')}
                       className={`px-2.5 py-0.5 rounded-full font-medium cursor-pointer ${
                         editDueDateMode === 'date'
-                          ? 'bg-[#00823b] text-white'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-[#111214] text-white'
+                          : 'text-[#6b7280] hover:text-[#111214]'
                       }`}
                     >
                       Pilih Tanggal
@@ -1100,8 +1100,8 @@ export function InvoiceView({
                       onClick={() => setEditDueDateMode('custom')}
                       className={`px-2.5 py-0.5 rounded-full font-medium cursor-pointer ${
                         editDueDateMode === 'custom'
-                          ? 'bg-[#00823b] text-white'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-[#111214] text-white'
+                          : 'text-[#6b7280] hover:text-[#111214]'
                       }`}
                     >
                       Teks Custom
@@ -1116,7 +1116,7 @@ export function InvoiceView({
                       required
                       value={editDueDate}
                       onChange={(e) => setEditDueDate(e.target.value)}
-                      className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 focus:border-[#009846] focus:outline-none"
+                      className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] focus:border-[#111214] focus:outline-none"
                     />
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {[
@@ -1137,7 +1137,7 @@ export function InvoiceView({
                               )
                             )
                           }
-                          className="rounded-full border border-white/10 bg-[#18271f] px-2.5 py-0.5 text-[11px] font-medium text-slate-300 hover:border-[#009846] hover:text-emerald-300 cursor-pointer"
+                          className="rounded-full border border-[#e6e8ec] bg-[#f2f4f7] px-2.5 py-0.5 text-[11px] font-medium text-[#4a505c] hover:border-[#111214] hover:text-[#3f6212] cursor-pointer"
                         >
                           {preset.label}
                         </button>
@@ -1151,13 +1151,13 @@ export function InvoiceView({
                     value={editDueDateCustom}
                     onChange={(e) => setEditDueDateCustom(e.target.value)}
                     placeholder="Contoh: H-7 Pelaksanaan / Cash / 7 Hari Kerja"
-                    className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#009846] focus:outline-none"
+                    className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-xs text-[#181a1f] placeholder:text-[#868d9b] focus:border-[#111214] focus:outline-none"
                   />
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[#4a505c] mb-1.5">
                   Total Sudah Dibayar Client ({editPaidMode === 'persen' ? '%' : 'Rp'})
                 </label>
                 <div className="flex items-center gap-2">
@@ -1176,7 +1176,7 @@ export function InvoiceView({
                         setEditPaidInput(computedEditedPaid);
                       }
                     }}
-                    className="rounded-xl border border-white/15 bg-[#0d1511] px-2.5 py-2 text-xs font-medium text-slate-100"
+                    className="rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-2.5 py-2 text-xs font-medium text-[#181a1f]"
                   >
                     <option value="nominal">Rp</option>
                     <option value="persen">%</option>
@@ -1203,25 +1203,25 @@ export function InvoiceView({
                           Math.max(0, Math.min(100, Number(e.target.value) || 0))
                         )
                       }
-                      className="w-full rounded-xl border border-white/15 bg-[#0d1511] px-3 py-2 text-sm font-mono text-slate-100"
+                      className="w-full rounded-xl border border-[#dce0e6] bg-[#f6f7f9] px-3 py-2 text-sm font-mono text-[#181a1f]"
                     />
                   )}
                 </div>
-                <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
+                <div className="mt-2 flex items-center justify-between text-xs text-[#6b7280]">
                   <span>
                     Dibayar:{' '}
-                    <span className="font-mono font-semibold text-emerald-300">
+                    <span className="font-mono font-semibold text-[#3f6212]">
                       {formatRupiah(computedEditedPaid)}
                     </span>{' '}
                     {computedEditedPaid >= editingInv.total ? (
                       <>
                         · Status:{' '}
-                        <span className="font-bold text-emerald-300">LUNAS</span>
+                        <span className="font-bold text-[#3f6212]">LUNAS</span>
                       </>
                     ) : (
                       <>
                         · Sisa:{' '}
-                        <span className="font-mono font-semibold text-white">
+                        <span className="font-mono font-semibold text-[#111214]">
                           {formatRupiah(Math.max(0, editingInv.total - computedEditedPaid))}
                         </span>
                       </>
@@ -1233,7 +1233,7 @@ export function InvoiceView({
                       setEditPaidMode('nominal');
                       setEditPaidInput(editingInv.total);
                     }}
-                    className="text-emerald-300 font-semibold hover:underline cursor-pointer"
+                    className="text-[#3f6212] font-semibold hover:underline cursor-pointer"
                   >
                     Lunasi Penuh
                   </button>
@@ -1244,14 +1244,14 @@ export function InvoiceView({
                 <button
                   type="button"
                   onClick={() => setEditingInv(null)}
-                  className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
+                  className="rounded-full border border-[#dce0e6] bg-[#f2f4f7] px-4 py-2 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-full bg-[#00823b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#009846] disabled:opacity-60 cursor-pointer"
+                  className="rounded-full bg-[#111214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#24272d] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
@@ -1261,24 +1261,24 @@ export function InvoiceView({
         </div>
       )}
 
-      <section className="rounded-2xl border border-white/10 bg-[#14201a] overflow-hidden">
-        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-white">
+      <section className="rounded-2xl border border-[#e6e8ec] bg-white shadow-[0_1px_3px_rgba(17,18,20,0.04)] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#e6e8ec] flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[#111214]">
             Daftar Invoice / Tagihan Client
           </h2>
-          <span className="text-xs font-mono text-slate-400">
+          <span className="text-xs font-mono text-[#6b7280]">
             {filteredInvoices.length} tagihan
           </span>
         </div>
 
         {filteredInvoices.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">
+          <div className="p-10 text-center text-sm text-[#6b7280]">
             Belum ada invoice tagihan yang tercatat.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#18271f] text-slate-400 border-b border-white/10">
+              <thead className="bg-[#f2f4f7] text-[#6b7280] border-b border-[#e6e8ec]">
                 <tr>
                   <th className="px-4 py-3 font-medium">No Invoice</th>
                   <th className="px-4 py-3 font-medium">Ref Quotation</th>
@@ -1295,30 +1295,30 @@ export function InvoiceView({
                   <th className="px-4 py-3 font-medium text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.08]">
+              <tbody className="divide-y divide-[#eff1f5]">
                 {filteredInvoices.map((inv) => (
-                  <tr key={inv.no} className="hover:bg-white/[0.03]">
-                    <td className="px-4 py-3 font-mono font-medium text-emerald-300 whitespace-nowrap">
+                  <tr key={inv.no} className="hover:bg-[#f4f5f8]">
+                    <td className="px-4 py-3 font-mono font-medium text-[#3f6212] whitespace-nowrap">
                       {inv.no}
                     </td>
-                    <td className="px-4 py-3 font-mono text-slate-400 whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono text-[#6b7280] whitespace-nowrap">
                       {inv.qtnNo}
                     </td>
-                    <td className="px-4 py-3 font-medium text-white">
+                    <td className="px-4 py-3 font-medium text-[#111214]">
                       {inv.company}
                     </td>
-                    <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
+                    <td className="px-4 py-3 text-[#4a505c] whitespace-nowrap">
                       {formatDateIndo(inv.dueDate)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-slate-100 whitespace-nowrap">
+                    <td className="px-4 py-3 text-right font-mono text-[#181a1f] whitespace-nowrap">
                       {formatRupiah(inv.total)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-emerald-300 whitespace-nowrap">
+                    <td className="px-4 py-3 text-right font-mono text-[#3f6212] whitespace-nowrap">
                       {formatRupiah(inv.paid)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-white whitespace-nowrap">
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-[#111214] whitespace-nowrap">
                       {inv.due === 0 ? (
-                        <span className="font-sans font-semibold text-emerald-300">
+                        <span className="font-sans font-semibold text-[#3f6212]">
                           —
                         </span>
                       ) : (
@@ -1333,7 +1333,7 @@ export function InvoiceView({
                         <button
                           type="button"
                           onClick={() => openShareModal(inv)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#00823b] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#009846] cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#111214] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#24272d] cursor-pointer whitespace-nowrap"
                         >
                           <Send className="h-3.5 w-3.5" />
                           {inv.paid > 0 && inv.due > 0 ? 'Kirim Sisa' : 'Kirim'}
@@ -1341,7 +1341,7 @@ export function InvoiceView({
                         <button
                           type="button"
                           onClick={() => handleOpenPdf(inv.no)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#3f6212] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
                         >
                           <FileText className="h-3.5 w-3.5" />
                           PDF
@@ -1364,7 +1364,7 @@ export function InvoiceView({
                                 isIso ? '' : inv.dueDate || ''
                               );
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#dce0e6] bg-[#f2f4f7] px-2.5 py-1 text-xs font-medium text-[#262a32] hover:bg-[#e9ecf1] cursor-pointer whitespace-nowrap"
                           >
                             <CreditCard className="h-3.5 w-3.5" />
                             Edit / Bayar
@@ -1377,7 +1377,7 @@ export function InvoiceView({
                               handleDeleteInvoice(inv.no, inv.company)
                             }
                             title={`Hapus ${inv.no}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/80 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             Hapus
